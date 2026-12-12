@@ -1,0 +1,450 @@
+#!/usr/bin/env python3
+"""ictrl-setup: iPhone-only setup of iCTRL (agent control of this iPhone).
+
+Runs in a-Shell or a-Shell mini on iOS 27+. One command, run again after each
+thing iOS makes you confirm; every run does as much as it can and says what
+is next:
+
+    ictrl-setup go        advance the setup as far as it can go right now
+    ictrl-setup finish    check the runner, pair if needed, make a test call
+    ictrl-setup check     is the runner answering?
+
+What a run does by itself: downloads the iCTRL packages from the project's
+own GitHub release (refused unless their SHA-256 matches), installs the
+`ictrl` client command, opens siboot to install SideStore, mounts the
+developer disk image through siboot's engine, hands the runner to SideStore,
+starts the runner and pairs with it.
+
+What only the person can do, because iOS asks them: Developer Mode and its
+restart, the pairing code, the Apple Account sign-in, trusting the developer
+profile, confirming the install in SideStore, and the runner's prompts. This
+program never sees or stores a password.
+
+It never waits for typed input: started from a link or a pipe it has none.
+
+Standard library only.
+"""
+
+import hashlib
+import json
+import os
+import runpy
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+
+VERSION = "2.0"
+RELEASE = "v1.98.16"
+BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
+RUNNER_IPA = "iCTRLUITests-Runner.ipa"
+# SHA-256 of the release asset, as GitHub lists it for v1.98.16.
+RUNNER_SHA256 = "67450de1524837b137b1ba0175ed16c8850b951ef0127c7c765aa8f3c4702652"
+CLIENT_IN_IPA = "Payload/iCTRLUITests-Runner.app/PlugIns/iCTRLUITests.xctest/ictrl_rpc.py"
+RUNNER_ID = "com.openminis.ictrl.uitests"  # SideStore adds a team suffix to it
+SIBOOT_LINE = "curl -fsSL https://raw.githubusercontent.com/FrizzleM/siboot/main/ashell/install.sh | sh"
+RUNNER = "127.0.0.1:8200"
+# The runner opens this once its server listens, with ?status=... added, so
+# a-Shell is handed the command `ictrl-finish?status=ready` (or =failed).
+START_URL = "ictrl://start?callback=" + urllib.parse.quote("ashell:ictrl-finish", safe="")
+SIDESTORE_URL = "sidestore://install?url=" + BASE + RUNNER_IPA
+
+IN_ASHELL = os.environ.get("TERM_PROGRAM") == "a-Shell"
+# a-Shell can write in Documents, not in $HOME itself.
+DOCS = os.environ.get("ICTRL_SETUP_DOCS") or os.path.join(os.path.expanduser("~"), "Documents")
+WORK = os.path.join(DOCS, "ictrl")
+BIN = os.path.join(DOCS, "bin")
+CLIENT = os.path.join(WORK, "ictrl_rpc.py")
+SIBOOT_HOME = os.environ.get("SIBOOT_HOME") or os.path.join(DOCS, ".siboot")
+AGAIN = "Then tap Install again (or type: ictrl-setup go)."
+
+CLIENT_WRAPPER = '''#!/usr/bin/env python3
+"""ictrl: the iCTRL client that ships inside the runner package, run so that
+its keys land in Documents (a-Shell cannot write in its home folder)."""
+import os, runpy, sys
+work = %r
+os.environ["HOME"] = work
+sys.argv = [os.path.join(work, "ictrl_rpc.py")] + sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+'''
+
+SETUP_WRAPPER = '''#!/usr/bin/env python3
+"""%s: runs ictrl_setup.py%s."""
+import runpy, sys
+sys.argv = [%r] + %s
+runpy.run_path(sys.argv[0], run_name="__main__")
+'''
+
+
+def say(text=""):
+    print(text, flush=True)
+
+
+def ashell(args, data=None):
+    """Runs one of a-Shell's own commands (openurl, pbcopy); True if it ran."""
+    if not IN_ASHELL:
+        return False
+    try:
+        return subprocess.run(args, input=data, capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def open_app(url):
+    """Hands a link to iOS. a-Shell's openurl does not say whether an app took it."""
+    return ashell(["openurl", url])
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+# ------------------------------------------------------------------ prepare
+
+def fetch_runner():
+    """The runner package in Documents/ictrl, checked; False if it can't be had."""
+    path = os.path.join(WORK, RUNNER_IPA)
+    if os.path.isfile(path) and sha256(path) == RUNNER_SHA256:
+        return True
+    part = path + ".part"
+    say("Downloading %s..." % RUNNER_IPA)
+    try:
+        with urllib.request.urlopen(BASE + RUNNER_IPA, timeout=60) as r, open(part, "wb") as f:
+            shutil.copyfileobj(r, f)
+    except (urllib.error.URLError, OSError) as e:
+        say("The download failed (%s)." % e)
+        return False
+    got = sha256(part)
+    if got != RUNNER_SHA256:
+        os.remove(part)
+        say("CHECKSUM MISMATCH: the file was deleted.")
+        say("  expected %s" % RUNNER_SHA256)
+        say("  got      %s" % got)
+        return False
+    os.replace(part, path)
+    say("%s: checksum OK." % RUNNER_IPA)
+    return True
+
+
+def write_command(name, text):
+    target = os.path.join(BIN, name)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(target, 0o755)
+
+
+def install_commands():
+    """The client, and the commands a-Shell finds in Documents/bin."""
+    with zipfile.ZipFile(os.path.join(WORK, RUNNER_IPA)) as z:
+        data = z.read(CLIENT_IN_IPA)
+    with open(CLIENT, "wb") as f:
+        f.write(data)
+    os.makedirs(BIN, exist_ok=True)
+    me = os.path.join(WORK, "ictrl_setup.py")
+    if os.path.abspath(__file__) != me:
+        shutil.copyfile(os.path.abspath(__file__), me)
+    write_command("ictrl", CLIENT_WRAPPER % WORK)
+    write_command("ictrl-setup", SETUP_WRAPPER % ("ictrl-setup", "", me, "sys.argv[1:]"))
+    # What the runner's callback makes a-Shell run, status and all.
+    for status in ("ready", "failed"):
+        name = "ictrl-finish?status=" + status
+        write_command(name, SETUP_WRAPPER % (name, " finish", me, repr(["finish"])))
+    write_command("ictrl-finish", SETUP_WRAPPER % ("ictrl-finish", " finish", me, repr(["finish"])))
+
+
+def prepare():
+    try:
+        os.makedirs(WORK, exist_ok=True)
+    except OSError as e:
+        say("Can't write in %s: %s" % (DOCS, e))
+        return False
+    if not fetch_runner():
+        say("Check the connection. " + AGAIN)
+        return False
+    install_commands()
+    return True
+
+
+# ------------------------------------------------------------------- siboot
+
+def siboot_build():
+    """The installed siboot build's zip, as its own command finds it, or ""."""
+    app = os.path.join(SIBOOT_HOME, "app")
+    try:
+        with open(os.path.join(app, "current"), encoding="utf-8") as f:
+            name = f.read().strip()
+    except OSError:
+        return ""
+    path = os.path.join(app, name)
+    return path if name.startswith("siboot-") and os.path.isfile(path) else ""
+
+
+def sidestore_recorded():
+    """Whether siboot's own record of what it installed names SideStore."""
+    try:
+        with open(os.path.join(SIBOOT_HOME, "installed.json"), encoding="utf-8") as f:
+            return "sidestore" in f.read().lower()
+    except OSError:
+        return False
+
+
+def run_siboot():
+    """siboot in this Python, as a-Shell runs one command per window."""
+    command = os.path.join(BIN, "siboot")
+    kept = sys.argv
+    sys.argv = [command]
+    try:
+        runpy.run_path(command, run_name="__main__")
+    except SystemExit:
+        pass
+    finally:
+        sys.argv = kept
+
+
+def load_siboot():
+    """Imports the installed siboot build afresh; None if it can't be."""
+    build = siboot_build()
+    if not build:
+        return None
+    for name in [m for m in sys.modules if m == "siboot" or m.startswith("siboot.")]:
+        del sys.modules[name]
+    sys.path[:] = [p for p in sys.path if not (p.endswith(".zip") and "siboot-" in p)]
+    sys.path.insert(0, build)
+    os.environ.setdefault("SIBOOT_HOME", SIBOOT_HOME)
+    try:
+        from siboot import app, held, main, sources
+        from siboot.device import jit, services
+    except Exception as e:  # a build laid out differently from 2.3.0
+        say("This siboot build can't be used from here (%s: %s)." % (type(e).__name__, e))
+        return None
+    return {"app": app, "held": held, "main": main, "sources": sources, "jit": jit, "services": services}
+
+
+def mount_and_look(sb):
+    """Mounts the developer disk image and looks for the runner, as one
+    siboot task without its page. Returns (error or None, runner installed)."""
+    found = {"runner": False}
+
+    def job(x):
+        s = x.device_for_tool()
+        mounted = sb["jit"].ensure_ddi(s, sb["sources"].client(), x.status)
+        if mounted:
+            x.drop_session()
+            s = x.device_for_tool()
+        ids = [str(a.get("CFBundleIdentifier") or "") for a in sb["services"].installed_apps(s)]
+        found["runner"] = any(i.startswith(RUNNER_ID) for i in ids)
+        return "Developer disk image mounted." if mounted else "Developer disk image already mounted."
+
+    sb["held"].start()
+    sb["main"].loopback(True)
+    app = sb["app"].App()
+    app.headless = True
+    error, shown, asked, lost = None, None, None, 0
+    try:
+        if not app.spawn_task("jit", "Mounting the developer disk image", job):
+            return "siboot is busy.", False
+        while True:
+            time.sleep(0.5)
+            state = app.snapshot()
+            task = (state or {}).get("task")
+            if not task:
+                lost += 1
+                if lost >= 20:
+                    return "siboot stopped answering.", False
+                continue
+            lost = 0
+            q = state.get("question")
+            if q and q.get("id") != asked:
+                # No page to answer on: Cancel, and say what it asked.
+                asked = q.get("id")
+                app.answer(asked, None)
+                error = "%s needs an answer on siboot's page." % (q.get("title") or "A question")
+            status = task.get("status")
+            if status and status != shown:
+                shown = status
+                say("  " + status)
+            if not task.get("running"):
+                if task.get("error"):
+                    error = error or " ".join(str(task["error"]).split())
+                else:
+                    say("  " + (task.get("result") or "Done."))
+                return error, found["runner"]
+    finally:
+        app.drop_session()
+        sb["main"].loopback(False)
+        sb["held"].stop()
+
+
+# ------------------------------------------------------------------- runner
+
+def runner_up():
+    """The runner's unauthenticated schema endpoint answering with JSON."""
+    try:
+        with urllib.request.urlopen("http://%s/schema" % RUNNER, timeout=3) as r:
+            json.loads(r.read().decode("utf-8", "replace"))
+        return True
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+
+
+def wait_for_runner(seconds):
+    end = time.time() + seconds
+    while True:
+        if runner_up():
+            return True
+        if time.time() >= end:
+            return False
+        time.sleep(1)
+
+
+def client(*args, quiet=False):
+    """Runs the bundled client in this Python; True if it ended well."""
+    if not os.path.isfile(CLIENT):
+        return False
+    os.environ["HOME"] = WORK
+    kept = sys.argv, sys.stdout
+    sys.argv = [CLIENT] + list(args)
+    if quiet:
+        sys.stdout = open(os.devnull, "w")
+    try:
+        runpy.run_path(CLIENT, run_name="__main__")
+        return True
+    except SystemExit as e:
+        if e.code in (None, 0):
+            return True
+        if not quiet and not isinstance(e.code, int):
+            print(e.code, file=kept[1], flush=True)
+        return False
+    except Exception as e:  # the client's own network errors
+        if not quiet:
+            print("%s: %s" % (type(e).__name__, e), file=kept[1], flush=True)
+        return False
+    finally:
+        if quiet:
+            sys.stdout.close()
+        sys.argv, sys.stdout = kept
+
+
+def check():
+    if runner_up():
+        say("The runner is answering on %s." % RUNNER)
+        return 0
+    say("Nothing is answering on %s." % RUNNER)
+    say(" - After a reboot the developer disk image is gone: tap Install")
+    say("   again (or type: ictrl-setup go) and it is mounted again.")
+    say(" - The runner opens and closes at once: its test bundle wasn't")
+    say("   signed. Update SideStore to its latest release, install again.")
+    say(" - It ran before and stopped: the 7-day certificate ran out.")
+    say("   Refresh it in SideStore.")
+    return 1
+
+
+def finish():
+    if not wait_for_runner(12):
+        return check()
+    if not client("--host", RUNNER, "call", "device_info", quiet=True):
+        say("Pairing. A notification appears on this iPhone: long-press it")
+        say("and choose Allow (you have about a minute).")
+        if not client("--host", RUNNER, "pair", "--plain", "--name", "a-Shell"):
+            say("Pairing didn't complete. Type: ictrl-setup finish")
+            return 1
+    say("Test call (device_info):")
+    if not client("--host", RUNNER, "call", "device_info"):
+        return 1
+    say()
+    say("iCTRL is installed, running and paired. Examples:")
+    say("  ictrl call screen_text")
+    say("  ictrl call launch_app '{\"bundle_id\":\"com.apple.Preferences\"}'")
+    say("iOS pauses a-Shell a few seconds after another app comes to the")
+    say("front, so a script run from here can stall mid-task.")
+    return 0
+
+
+# ----------------------------------------------------------------- the flow
+
+def go():
+    say("ictrl-setup %s, iCTRL %s. Needs iOS 27+, Wi-Fi, a-Shell in front." % (VERSION, RELEASE))
+    if not prepare():
+        return 1
+
+    if runner_up():
+        return finish()
+
+    if not siboot_build():
+        copied = ashell(["pbcopy"], data=SIBOOT_LINE.encode())
+        say("siboot isn't installed. Paste its official line here%s:" % (" (it is on your clipboard)" if copied else ""))
+        say("  " + SIBOOT_LINE)
+        say(AGAIN)
+        return 1
+
+    if not sidestore_recorded():
+        say()
+        say("STEP 1 of 3: SideStore. siboot opens now. On its page:")
+        say("  Install tab > SideStore > Install.")
+        say("It walks you through Loopback in WireGuard, Developer Mode (the")
+        say("iPhone restarts), the pairing code, your Apple Account sign-in,")
+        say("and trusting it in Settings > General > VPN & Device Management.")
+        say("When SideStore is installed: siboot Settings > Quit siboot.")
+        say(AGAIN)
+        say()
+        run_siboot()
+        say()
+        say("siboot closed. " + ("SideStore is installed. " if sidestore_recorded() else "") + AGAIN)
+        return 0
+
+    say()
+    say("STEP 2 of 3: the developer disk image (Loopback must be on in WireGuard).")
+    sb = load_siboot()
+    if sb is None:
+        say("Do it by hand: type siboot, then Tools > JIT > Enable JIT next to")
+        say("SideStore. " + AGAIN)
+        return 1
+    try:
+        error, runner = mount_and_look(sb)
+    except Exception as e:  # siboot's internals moved
+        error, runner = "%s: %s" % (type(e).__name__, e), False
+    if error:
+        say("It didn't mount: " + error)
+        say("Check: Wi-Fi on, Loopback on in WireGuard, SideStore swiped away")
+        say("(it holds Loopback's port while open). " + AGAIN)
+        say("By hand instead: siboot > Tools > JIT > Enable JIT next to SideStore.")
+        return 1
+
+    say()
+    if not runner:
+        say("STEP 3 of 3: the runner. SideStore opens now with the install.")
+        say("First time in SideStore: sign in, and in its settings turn on")
+        say("\"EMProxy (WireGuard) Server\". Confirm the install there.")
+        say("If SideStore doesn't offer it: My Apps > + > On My iPhone >")
+        say("a-Shell > ictrl > %s." % RUNNER_IPA)
+        say(AGAIN)
+        open_app(SIDESTORE_URL)
+        return 0
+
+    say("Starting the runner. The first time it asks for your passcode,")
+    say("notifications and Local Network: allow all three. It brings you")
+    say("back here by itself; if it doesn't, come back and type:")
+    say("  ictrl-setup finish")
+    open_app(START_URL)
+    return 0
+
+
+def main(argv):
+    commands = {"go": go, "finish": finish, "check": check}
+    name = argv[0] if argv else "go"
+    if name not in commands or len(argv) > 1:
+        say(__doc__)
+        return 2
+    return commands[name]()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
