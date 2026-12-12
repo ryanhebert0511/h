@@ -16,6 +16,7 @@
   p { margin: 0.5rem 0; }
   .soft { color: var(--soft); font-size: 0.94rem; }
   .go { display: block; margin: 1.25rem 0 0.5rem; padding: 1rem; border-radius: 14px; background: var(--go); color: var(--go-ink); text-align: center; text-decoration: none; font-weight: 650; font-size: 1.15rem; }
+  .alt { display: block; margin-top: 0.6rem; padding: 0.7rem; border-radius: 12px; border: 1px solid var(--line); text-align: center; text-decoration: none; font-weight: 600; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.1rem; margin-top: 1.25rem; }
   h2 { font-size: 1rem; margin: 0 0 0.4rem; }
   ol { margin: 0.25rem 0 0; padding-left: 1.25rem; }
@@ -53,6 +54,34 @@
   </div>
 
   <div class="card">
+    <h2>Once the first tap has run</h2>
+    <p class="soft">These open a-Shell and run one command each. They exist after the setup has installed its commands.</p>
+    <a class="alt" id="finish" href="#">Pair and test</a>
+    <a class="alt" id="check" href="#">Check the runner</a>
+  </div>
+
+  <div class="card">
+    <h2>After it is installed</h2>
+    <p class="soft">In a-Shell, the <code>ictrl</code> command talks to the runner:</p>
+    <ol>
+      <li><code>ictrl call device_info</code></li>
+      <li><code>ictrl call screen_text</code></li>
+      <li><code>ictrl call launch_app '{"bundle_id":"com.apple.Preferences"}'</code></li>
+    </ol>
+    <p class="soft">iOS pauses a-Shell a few seconds after another app comes to the front, so long scripts run from a-Shell can stall.</p>
+  </div>
+
+  <div class="card">
+    <h2>Keeping it running</h2>
+    <ol>
+      <li><b>After a reboot:</b> turn Loopback on in WireGuard, then tap Install / Continue. It mounts the disk image again and restarts the runner.</li>
+      <li><b>Every 7 days</b> (free Apple Account): refresh the apps in SideStore, or the runner stops opening.</li>
+      <li><b>Runner opens and closes at once:</b> the disk image is not mounted, or SideStore is out of date. Tap Install / Continue; if it repeats, update SideStore and install the runner again.</li>
+      <li><b>The disk image will not mount:</b> check Wi-Fi and Loopback, and swipe SideStore away, since it holds Loopback's port while open.</li>
+    </ol>
+  </div>
+
+  <div class="card">
     <h2>If the button does nothing</h2>
     <p class="soft">Paste this line into a-Shell and press Return. It does the same thing.</p>
     <textarea id="line" rows="3" readonly></textarea>
@@ -60,10 +89,13 @@
   </div>
 
   <p class="soft" style="margin-top:1.5rem">The setup downloads iCTRL from <a href="https://github.com/OpenMinis/iCTRL">OpenMinis/iCTRL</a> and siboot from <a href="https://github.com/FrizzleM/siboot">FrizzleM/siboot</a>. Your Apple Account password is typed into siboot, never into this page or its script.</p>
+  <p class="soft">Setup 2.0 for iCTRL v1.98.16. Not yet run on an iPhone: each step prints what to do by hand if it fails.</p>
 </main>
 <script>
   const line = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/install.sh | sh";
   document.getElementById("go").href = "ashell:" + encodeURIComponent(line);
+  document.getElementById("finish").href = "ashell:" + encodeURIComponent("ictrl-setup finish");
+  document.getElementById("check").href = "ashell:" + encodeURIComponent("ictrl-setup check");
   const box = document.getElementById("line");
   box.value = line;
   document.getElementById("copy").addEventListener("click", async (e) => {
