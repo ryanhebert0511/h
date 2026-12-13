@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iCTRL on this iPhone</title>
+<style>
+  :root { color-scheme: light dark; --ink: #14171a; --soft: #5b6470; --line: #d9dee4; --paper: #f6f7f9; --card: #fff; --go: #0b6b4f; --go-ink: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #eef1f4; --soft: #9aa4b0; --line: #2c333b; --paper: #0f1215; --card: #171b20; --go: #2fbf8f; --go-ink: #04140e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+  h1 { font-size: 1.6rem; line-height: 1.2; margin: 0.5rem 0 0.25rem; text-wrap: balance; }
+  p { margin: 0.5rem 0; }
+  .soft { color: var(--soft); font-size: 0.94rem; }
+  .go { display: block; margin: 1.25rem 0 0.5rem; padding: 1rem; border-radius: 14px; background: var(--go); color: var(--go-ink); text-align: center; text-decoration: none; font-weight: 650; font-size: 1.15rem; }
+  .alt { display: block; margin-top: 0.6rem; padding: 0.7rem; border-radius: 12px; border: 1px solid var(--line); text-align: center; text-decoration: none; font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.1rem; margin-top: 1.25rem; }
+  h2 { font-size: 1rem; margin: 0 0 0.4rem; }
+  ol { margin: 0.25rem 0 0; padding-left: 1.25rem; }
+  li { margin: 0.35rem 0; }
+  a { color: inherit; }
+  code, textarea { font: 0.82rem/1.4 ui-monospace, Menlo, monospace; }
+  textarea { width: 100%; margin-top: 0.5rem; padding: 0.6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); resize: none; }
+  button { margin-top: 0.5rem; padding: 0.55rem 0.9rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 0.94rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>iCTRL on this iPhone, no computer</h1>
+  <p class="soft">One button. Tap it, do what the iPhone asks, come back and tap it again. Each tap carries on from where the setup stands.</p>
+
+  <a class="go" id="go" href="#">Install / Continue</a>
+  <p class="soft">Opens a-Shell and runs the setup. After a reboot, tap it again to bring the runner back.</p>
+
+  <div class="card">
+    <h2>Before the first tap</h2>
+    <ol>
+      <li>iOS 27 or later, on Wi-Fi.</li>
+      <li>Install <a href="https://apps.apple.com/app/id1473805438">a-Shell</a> (or <a href="https://apps.apple.com/app/id1543537943">a-Shell mini</a>) and open it once.</li>
+      <li>Install <a href="https://apps.apple.com/app/id1441195209">WireGuard</a>.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>What the taps do</h2>
+    <ol>
+      <li><b>First tap:</b> siboot opens. Install SideStore there. iOS asks for Developer Mode (restart), a pairing code, your Apple Account, and to trust it.</li>
+      <li><b>Next tap:</b> the developer disk image is mounted, then SideStore opens with the iCTRL runner. Confirm the install.</li>
+      <li><b>Next tap:</b> the runner starts and brings you back. Allow its prompts, then Allow the pairing notification.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>Once the first tap has run</h2>
+    <p class="soft">These open a-Shell and run one command each. They exist after the setup has installed its commands.</p>
+    <a class="alt" id="finish" href="#">Pair and test</a>
+    <a class="alt" id="check" href="#">Check the runner</a>
+  </div>
+
+  <div class="card">
+    <h2>Add the AI that drives it: Minis</h2>
+    <p class="soft">Minis is the on-phone agent iCTRL was written for. Its developer now publishes it as a package you sign yourself. Do this after the runner is paired, with Loopback on.</p>
+    <a class="alt" id="minis" href="#">Install Minis with SideStore</a>
+    <a class="alt" id="minis-basic" href="#">Smaller package, if the first won't open</a>
+    <ol>
+      <li>Confirm the install in SideStore (about 130 MB). It takes the third and last free sideloading slot.</li>
+      <li>In Minis, add a model account or API key.</li>
+      <li>Tell it: <i>My iPhone is running iCTRL at 127.0.0.1:8200, figure out how to drive it.</i></li>
+      <li>Allow the pairing notification.</li>
+    </ol>
+    <p class="soft">Pre-release, published 13 Dec 2026. Install it only from <a href="https://github.com/OpenMinis/OpenMinis/releases">its official releases page</a>.</p>
+  </div>
+
+  <div class="card">
+    <h2>After it is installed</h2>
+    <p class="soft">In a-Shell, the <code>ictrl</code> command talks to the runner:</p>
+    <ol>
+      <li><code>ictrl call device_info</code></li>
+      <li><code>ictrl call screen_text</code></li>
+      <li><code>ictrl call launch_app '{"bundle_id":"com.apple.Preferences"}'</code></li>
+    </ol>
+    <p class="soft">iOS pauses a-Shell a few seconds after another app comes to the front, so long scripts run from a-Shell can stall.</p>
+  </div>
+
+  <div class="card">
+    <h2>Keeping it running</h2>
+    <ol>
+      <li><b>After a reboot:</b> turn Loopback on in WireGuard, then tap Install / Continue. It mounts the disk image again and restarts the runner.</li>
+      <li><b>Every 7 days</b> (free Apple Account): refresh the apps in SideStore, or the runner stops opening.</li>
+      <li><b>Runner opens and closes at once:</b> the disk image is not mounted, or SideStore is out of date. Tap Install / Continue; if it repeats, update SideStore and install the runner again.</li>
+      <li><b>The disk image will not mount:</b> check Wi-Fi and Loopback, and swipe SideStore away, since it holds Loopback's port while open.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>If the button does nothing</h2>
+    <p class="soft">Paste this line into a-Shell and press Return. It does the same thing.</p>
+    <textarea id="line" rows="3" readonly></textarea>
+    <button id="copy" type="button">Copy the line</button>
+  </div>
+
+  <p class="soft" style="margin-top:1.5rem">The setup downloads iCTRL from <a href="https://github.com/OpenMinis/iCTRL">OpenMinis/iCTRL</a> and siboot from <a href="https://github.com/FrizzleM/siboot">FrizzleM/siboot</a>. Your Apple Account password is typed into siboot, never into this page or its script.</p>
+  <p class="soft">Setup 2.3 for iCTRL v1.98.16. Not yet run on an iPhone: each step prints what to do by hand if it fails.</p>
+</main>
+<script>
+  const line = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/install.sh | sh";
+  document.getElementById("go").href = "ashell:" + encodeURIComponent(line);
+  document.getElementById("finish").href = "ashell:" + encodeURIComponent("ictrl-setup finish");
+  document.getElementById("check").href = "ashell:" + encodeURIComponent("ictrl-setup check");
+  const minis = "https://github.com/OpenMinis/OpenMinis/releases/download/ios-v1.17-beta-build16/";
+  document.getElementById("minis").href = "sidestore://install?url=" + minis + "Minis-1.17-16-group-jit.ipa";
+  document.getElementById("minis-basic").href = "sidestore://install?url=" + minis + "Minis-1.17-16-basic-jit.ipa";
+  const box = document.getElementById("line");
+  box.value = line;
+  document.getElementById("copy").addEventListener("click", async (e) => {
+    box.select();
+    try { await navigator.clipboard.writeText(line); e.target.textContent = "Copied"; }
+    catch (err) { document.execCommand("copy"); e.target.textContent = "Copied"; }
+  });
+</script>
+</body>
+</html>
