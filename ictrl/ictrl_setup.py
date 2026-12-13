@@ -11,6 +11,7 @@ is next:
     ictrl-setup minis     hand Minis, the on-phone AI agent, to SideStore
     ictrl-setup minis-basic   the same, as its smallest package
     ictrl-setup have-sidestore   SideStore is already installed: skip that step
+    ictrl-setup why       why siboot's last install stopped, read from its log
 
 What a run does by itself: downloads the iCTRL packages from the project's
 own GitHub release (refused unless their SHA-256 matches), installs the
@@ -42,7 +43,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.3"
+VERSION = "2.4"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -440,6 +441,207 @@ def minis(which="minis"):
     return 0
 
 
+# ------------------------------------------------------- why siboot stopped
+#
+# siboot writes what it did to ~/Documents/.siboot/siboot.log. Its messages on
+# screen are few; the log says which of several causes it was. This reads the
+# log, on the iPhone, and says the cause and the fix. It sends nothing anywhere.
+
+LOG = os.path.join(SIBOOT_HOME, "siboot.log")
+WHY_SHOWN = os.path.join(WORK, "why-shown")
+# The lines `why` puts on the clipboard: none of siboot's Apple Account lines.
+WHY_KEEP = ("siboot ", "page: ", "pair: ", "device: ", "wireguard: ", "held: ", "loopback: ",
+            "install: stopped", "install: done", "install: cancelled", "install: the iPhone")
+STOPPED = "install: stopped: "
+ENDS = ("install: done", "install: cancelled", "install: ended", STOPPED)
+
+
+def _clock(stamp):
+    """Seconds of the day in a siboot log stamp (HH:MM:SS.mmmZ), or None."""
+    if not stamp.endswith("Z"):
+        return None
+    try:
+        h, m, s = stamp[:-1].split(":")
+        return int(h) * 3600 + int(m) * 60 + float(s)
+    except ValueError:
+        return None
+
+
+def read_log(path=None):
+    """siboot's log as (seconds, text, line) triples, oldest first."""
+    try:
+        with open(path or LOG, encoding="utf-8", errors="replace") as f:
+            raw = f.read().splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in raw:
+        stamp, _, text = line.partition(" ")
+        clock = _clock(stamp)
+        out.append((clock, text if clock is not None else line, line))
+    return out
+
+
+def last_stop(entries):
+    """The install siboot gave up on last: (its lines, what it said). (None,
+    None) when no install ran, or the newest one finished or was cancelled."""
+    stop = None
+    for i in range(len(entries) - 1, -1, -1):
+        text = entries[i][1]
+        if text.startswith(STOPPED):
+            stop = i
+            break
+        if text.startswith(ENDS):
+            return None, None
+    if stop is None:
+        return None, None
+    start = 0
+    for i in range(stop - 1, -1, -1):
+        text = entries[i][1]
+        if text == "page: install":
+            start = i
+            break
+        if text.startswith(ENDS) or (text.startswith("siboot ") and " starting " in text):
+            start = i + 1
+            break
+    return entries[start:stop + 1], entries[stop][1][len(STOPPED):]
+
+
+def stop_facts(attempt):
+    """What the log's lines of one install say happened."""
+    f = {"refused": [], "held": [], "searched": False, "found": "", "quiet": "", "nothing": 0,
+         "taken": False, "paired": "", "verified": False, "secs": None}
+    began = attempt[0][0]
+    for clock, text, _ in attempt:
+        if text.startswith("device: port ") and text.endswith(" refused"):
+            f["refused"].append(text.split()[2])
+        elif "knocking on the other dynamic ports" in text:
+            f["searched"] = True
+        elif text.startswith("device: the pairing service answers on "):
+            f["found"] = text.split()[-1]
+        elif text.startswith("device: ") and "(is the loopback on?)" in text:
+            f["quiet"] = text[len("device: "):]
+        elif text.startswith("device: nothing came back"):
+            f["nothing"] += 1
+        elif text.startswith("wireguard: ") and " is taken" in text:
+            f["taken"] = True
+        elif text.startswith("held: iOS stopped "):
+            try:
+                f["held"].append(int(text.split()[-2]))
+            except (ValueError, IndexError):
+                pass
+        elif text.startswith("pair: paired with "):
+            f["paired"] = text[len("pair: paired with "):]
+            began = clock
+        elif text == "device: pair-verify ok":
+            f["verified"] = True
+    end = attempt[-1][0]
+    if began is not None and end is not None:
+        f["secs"] = int((end - began) % 86400 + 0.5)
+    return f
+
+
+def explain(attempt, message):
+    """The cause and the fix, as lines for a phone screen."""
+    f = stop_facts(attempt)
+    took = " (%d s)" % f["secs"] if f["secs"] is not None else ""
+    out = ["WHY SIBOOT STOPPED LAST TIME", "It said: " + message, ""]
+    restart = ["1. Restart the iPhone.",
+               "2. Settings: Wi-Fi on and joined. Turn Cellular Data",
+               "   off for now.",
+               "3. WireGuard: turn Loopback on. Change nothing in it.",
+               "4. Install again. Stay in %s while it runs." % app_name(),
+               "Same stop after that: Settings > Privacy & Security >",
+               "Developer Mode off, restart, on, restart. Install again;",
+               "siboot pairs again by itself."]
+
+    if message.startswith("No connection to the device"):
+        # siboot only says this after its own test connection came back
+        # through Loopback (session.route, then session.endpoint).
+        out += ["Loopback is fine: siboot's test connection through",
+                "WireGuard came back just before this."]
+        if f["refused"]:
+            out += ["The iPhone refused port %s, where its pairing service" % f["refused"][0], "normally is."]
+            if f["searched"]:
+                out += ["siboot searched the other ports and ran out of", "time%s." % took]
+        elif f["quiet"]:
+            out += ["The pairing port took the first knock, then went quiet:", "  " + f["quiet"]]
+        elif f["secs"] is not None and f["secs"] >= 40:
+            out += ["The iPhone's pairing service gave no usable answer", "before siboot's time limit%s." % took]
+        else:
+            out += ["The iPhone's pairing port (49152) gave no answer", "at all%s." % took]
+        if f["held"]:
+            out += ["iOS also paused %s for %d s during it: stay in" % (app_name(), max(f["held"])),
+                    "%s until the step is done." % app_name()]
+        out += ["", "So the fault is the iPhone's own pairing service, not", "WireGuard. Fix, in this order:"] + restart
+    elif message.startswith("The device does not answer through the loopback"):
+        out += ["The iPhone's pairing service is on none of its ports.", "Fix, in this order:"] + restart
+    elif message.startswith("WireGuard is on, but another app answers") or f["taken"]:
+        out += ["Another app holds Loopback's port. Swipe SideStore and",
+                "SideInstaller away in the App Switcher. Install again."]
+    elif message.startswith("Loopback isn't on"):
+        out += ["Loopback carried nothing: off, or its keys were changed.",
+                "1. WireGuard: delete the Loopback tunnel.",
+                "2. siboot: Set up Loopback > Save Loopback.conf.",
+                "3. WireGuard: + > Create from file or archive > pick",
+                "   Loopback.conf (Files > On My iPhone > %s >" % app_name(),
+                "   siboot). Do not edit it. Its public key starts ow01dGyr.",
+                "4. Turn it on. Come back here. Install again."]
+    elif message.startswith("This iPhone is on mobile data"):
+        out += ["Join Wi-Fi. Turn Cellular Data off for now. Install again."]
+    elif f["verified"]:
+        out += ["Good news: the device link opened this time. It stopped",
+                "at a later step. Follow what it said above, then Install",
+                "again."]
+    else:
+        out += ["Follow what it said above, then Install again. If it",
+                "names the device or Loopback, this usually clears it:"] + restart
+    return out
+
+
+def why():
+    entries = read_log()
+    if not entries:
+        say("siboot has no log yet: it hasn't run in this %s." % app_name())
+        return 1
+    attempt, message = last_stop(entries)
+    if attempt is None:
+        say("siboot's last install did not stop on an error.")
+        return 0
+    for line in explain(attempt, message):
+        say(line)
+    kept = [raw for _, text, raw in attempt if text.startswith(WHY_KEEP)]
+    if kept and ashell(["pbcopy"], data=("\n".join(kept) + "\n").encode()):
+        say()
+        say("The %d log lines behind this are on your clipboard." % len(kept))
+    return 0
+
+
+def explain_new_stop():
+    """Before siboot opens again: when its last install stopped and that stop
+    hasn't been explained yet, explains it. True if it did."""
+    attempt, message = last_stop(read_log())
+    if attempt is None:
+        return False
+    mark = attempt[-1][2]
+    try:
+        with open(WHY_SHOWN, encoding="utf-8") as f:
+            if f.read().strip() == mark.strip():
+                return False
+    except OSError:
+        pass
+    say()
+    for line in explain(attempt, message):
+        say(line)
+    try:
+        os.makedirs(WORK, exist_ok=True)
+        with open(WHY_SHOWN, "w", encoding="utf-8") as f:
+            f.write(mark + "\n")
+    except OSError:
+        pass
+    return True
+
+
 # ----------------------------------------------------------------- the flow
 
 def go():
@@ -458,6 +660,11 @@ def go():
         return 1
 
     if not sidestore_recorded():
+        if explain_new_stop():
+            say()
+            say("Done that already? Tap Install again now: siboot opens.")
+            say("(To read this again later, type: ictrl-setup why)")
+            return 1
         say()
         say("STEP 1 of 3: SideStore. siboot opens now. On its page:")
         say("  Install tab > SideStore > Install.")
@@ -519,7 +726,7 @@ def have_sidestore():
 
 
 def main(argv):
-    commands = {"go": go, "finish": finish, "check": check,
+    commands = {"go": go, "finish": finish, "check": check, "why": why,
                 "minis": minis, "minis-basic": lambda: minis("minis-basic"),
                 "have-sidestore": have_sidestore}
     name = argv[0] if argv else "go"
