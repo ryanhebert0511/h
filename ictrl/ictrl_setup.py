@@ -10,6 +10,7 @@ is next:
     ictrl-setup check     is the runner answering?
     ictrl-setup minis     hand Minis, the on-phone AI agent, to SideStore
     ictrl-setup minis-basic   the same, as its smallest package
+    ictrl-setup have-sidestore   SideStore is already installed: skip that step
 
 What a run does by itself: downloads the iCTRL packages from the project's
 own GitHub release (refused unless their SHA-256 matches), installs the
@@ -32,6 +33,7 @@ import json
 import os
 import runpy
 import shutil
+import ssl
 import subprocess
 import sys
 import time
@@ -40,7 +42,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.1"
+VERSION = "2.3"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -78,9 +80,17 @@ CLIENT_WRAPPER = '''#!/usr/bin/env python3
 its keys land in Documents (a-Shell cannot write in its home folder)."""
 import os, runpy, sys
 work = %r
+home = os.environ.get("HOME")
 os.environ["HOME"] = work
 sys.argv = [os.path.join(work, "ictrl_rpc.py")] + sys.argv[1:]
-runpy.run_path(sys.argv[0], run_name="__main__")
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+finally:
+    # a-Shell runs every command in one process: put HOME back.
+    if home is None:
+        os.environ.pop("HOME", None)
+    else:
+        os.environ["HOME"] = home
 '''
 
 SETUP_WRAPPER = '''#!/usr/bin/env python3
@@ -110,6 +120,26 @@ def open_app(url):
     return ashell(["openurl", url])
 
 
+def tls_context():
+    """Python's own trust store, or certifi's where it has none (a-Shell)."""
+    ctx = ssl.create_default_context()
+    if not ctx.cert_store_stats().get("x509_ca"):
+        try:
+            import certifi
+            ctx.load_verify_locations(certifi.where())
+        except (ImportError, OSError):
+            pass
+    return ctx
+
+
+LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def app_name():
+    """a-Shell or a-Shell mini, as Files names its folder."""
+    return "a-Shell mini" if os.environ.get("APPNAME") == "a-Shell-mini" else "a-Shell"
+
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -128,9 +158,10 @@ def fetch_runner():
     part = path + ".part"
     say("Downloading %s..." % RUNNER_IPA)
     try:
-        with urllib.request.urlopen(BASE + RUNNER_IPA, timeout=60) as r, open(part, "wb") as f:
+        with urllib.request.urlopen(BASE + RUNNER_IPA, timeout=60, context=tls_context()) as r, \
+                open(part, "wb") as f:
             shutil.copyfileobj(r, f)
-    except (urllib.error.URLError, OSError) as e:
+    except (urllib.error.URLError, OSError, ValueError) as e:
         say("The download failed (%s)." % e)
         return False
     got = sha256(part)
@@ -199,7 +230,10 @@ def siboot_build():
 
 
 def sidestore_recorded():
-    """Whether siboot's own record of what it installed names SideStore."""
+    """Whether siboot's own record of what it installed names SideStore, or
+    the person said it is installed (`ictrl-setup have-sidestore`)."""
+    if os.path.isfile(os.path.join(WORK, "have-sidestore")):
+        return True
     try:
         with open(os.path.join(SIBOOT_HOME, "installed.json"), encoding="utf-8") as f:
             return "sidestore" in f.read().lower()
@@ -229,7 +263,6 @@ def load_siboot():
         del sys.modules[name]
     sys.path[:] = [p for p in sys.path if not (p.endswith(".zip") and "siboot-" in p)]
     sys.path.insert(0, build)
-    os.environ.setdefault("SIBOOT_HOME", SIBOOT_HOME)
     try:
         from siboot import app, held, main, sources
         from siboot.device import jit, services
@@ -299,7 +332,7 @@ def mount_and_look(sb):
 def runner_up():
     """The runner's unauthenticated schema endpoint answering with JSON."""
     try:
-        with urllib.request.urlopen("http://%s/schema" % RUNNER, timeout=3) as r:
+        with LOCAL.open("http://%s/schema" % RUNNER, timeout=3) as r:
             json.loads(r.read().decode("utf-8", "replace"))
         return True
     except (urllib.error.URLError, OSError, ValueError):
@@ -320,6 +353,7 @@ def client(*args, quiet=False):
     """Runs the bundled client in this Python; True if it ended well."""
     if not os.path.isfile(CLIENT):
         return False
+    home = os.environ.get("HOME")
     os.environ["HOME"] = WORK
     kept = sys.argv, sys.stdout
     sys.argv = [CLIENT] + list(args)
@@ -342,6 +376,10 @@ def client(*args, quiet=False):
         if quiet:
             sys.stdout.close()
         sys.argv, sys.stdout = kept
+        if home is None:
+            os.environ.pop("HOME", None)
+        else:
+            os.environ["HOME"] = home
 
 
 def check():
@@ -359,6 +397,9 @@ def check():
 
 
 def finish():
+    # Run on its own (not after `go`), the client may not be in place yet.
+    if not os.path.isfile(CLIENT) and not prepare():
+        return 1
     if not wait_for_runner(12):
         return check()
     if not client("--host", RUNNER, "call", "device_info", quiet=True):
@@ -425,6 +466,7 @@ def go():
         say("and trusting it in Settings > General > VPN & Device Management.")
         say("When SideStore is installed: siboot Settings > Quit siboot.")
         say(AGAIN)
+        say("(SideStore already installed another way? Type: ictrl-setup have-sidestore)")
         say()
         run_siboot()
         say()
@@ -455,7 +497,7 @@ def go():
         say("First time in SideStore: sign in, and in its settings turn on")
         say("\"EMProxy (WireGuard) Server\". Confirm the install there.")
         say("If SideStore doesn't offer it: My Apps > + > On My iPhone >")
-        say("a-Shell > ictrl > %s." % RUNNER_IPA)
+        say("%s > ictrl > %s." % (app_name(), RUNNER_IPA))
         say(AGAIN)
         open_app(SIDESTORE_URL)
         return 0
@@ -468,9 +510,18 @@ def go():
     return 0
 
 
+def have_sidestore():
+    os.makedirs(WORK, exist_ok=True)
+    with open(os.path.join(WORK, "have-sidestore"), "w", encoding="utf-8") as f:
+        f.write("yes\n")
+    say("Noted: SideStore is installed. Tap Install again (or type: ictrl-setup go).")
+    return 0
+
+
 def main(argv):
     commands = {"go": go, "finish": finish, "check": check,
-                "minis": minis, "minis-basic": lambda: minis("minis-basic")}
+                "minis": minis, "minis-basic": lambda: minis("minis-basic"),
+                "have-sidestore": have_sidestore}
     name = argv[0] if argv else "go"
     if name not in commands or len(argv) > 1:
         say(__doc__)
