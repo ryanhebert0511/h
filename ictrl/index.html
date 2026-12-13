@@ -61,6 +61,20 @@
   </div>
 
   <div class="card">
+    <h2>Add the AI that drives it: Minis</h2>
+    <p class="soft">Minis is the on-phone agent iCTRL was written for. Its developer now publishes it as a package you sign yourself. Do this after the runner is paired, with Loopback on.</p>
+    <a class="alt" id="minis" href="#">Install Minis with SideStore</a>
+    <a class="alt" id="minis-basic" href="#">Smaller package, if the first won't open</a>
+    <ol>
+      <li>Confirm the install in SideStore (about 130 MB). It takes the third and last free sideloading slot.</li>
+      <li>In Minis, add a model account or API key.</li>
+      <li>Tell it: <i>My iPhone is running iCTRL at 127.0.0.1:8200, figure out how to drive it.</i></li>
+      <li>Allow the pairing notification.</li>
+    </ol>
+    <p class="soft">Pre-release, published 13 Dec 2026. Install it only from <a href="https://github.com/OpenMinis/OpenMinis/releases">its official releases page</a>.</p>
+  </div>
+
+  <div class="card">
     <h2>After it is installed</h2>
     <p class="soft">In a-Shell, the <code>ictrl</code> command talks to the runner:</p>
     <ol>
@@ -89,13 +103,16 @@
   </div>
 
   <p class="soft" style="margin-top:1.5rem">The setup downloads iCTRL from <a href="https://github.com/OpenMinis/iCTRL">OpenMinis/iCTRL</a> and siboot from <a href="https://github.com/FrizzleM/siboot">FrizzleM/siboot</a>. Your Apple Account password is typed into siboot, never into this page or its script.</p>
-  <p class="soft">Setup 2.0 for iCTRL v1.98.16. Not yet run on an iPhone: each step prints what to do by hand if it fails.</p>
+  <p class="soft">Setup 2.1 for iCTRL v1.98.16. Not yet run on an iPhone: each step prints what to do by hand if it fails.</p>
 </main>
 <script>
   const line = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/install.sh | sh";
   document.getElementById("go").href = "ashell:" + encodeURIComponent(line);
   document.getElementById("finish").href = "ashell:" + encodeURIComponent("ictrl-setup finish");
   document.getElementById("check").href = "ashell:" + encodeURIComponent("ictrl-setup check");
+  const minis = "https://github.com/OpenMinis/OpenMinis/releases/download/ios-v1.17-beta-build16/";
+  document.getElementById("minis").href = "sidestore://install?url=" + minis + "Minis-1.17-16-group-jit.ipa";
+  document.getElementById("minis-basic").href = "sidestore://install?url=" + minis + "Minis-1.17-16-basic-jit.ipa";
   const box = document.getElementById("line");
   box.value = line;
   document.getElementById("copy").addEventListener("click", async (e) => {

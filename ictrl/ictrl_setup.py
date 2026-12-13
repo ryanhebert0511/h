@@ -8,6 +8,8 @@ is next:
     ictrl-setup go        advance the setup as far as it can go right now
     ictrl-setup finish    check the runner, pair if needed, make a test call
     ictrl-setup check     is the runner answering?
+    ictrl-setup minis     hand Minis, the on-phone AI agent, to SideStore
+    ictrl-setup minis-basic   the same, as its smallest package
 
 What a run does by itself: downloads the iCTRL packages from the project's
 own GitHub release (refused unless their SHA-256 matches), installs the
@@ -38,7 +40,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.0"
+VERSION = "2.1"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -52,6 +54,15 @@ RUNNER = "127.0.0.1:8200"
 # a-Shell is handed the command `ictrl-finish?status=ready` (or =failed).
 START_URL = "ictrl://start?callback=" + urllib.parse.quote("ashell:ictrl-finish", safe="")
 SIDESTORE_URL = "sidestore://install?url=" + BASE + RUNNER_IPA
+# Minis, the on-phone agent iCTRL was written for, as its developer's own
+# self-signing packages (github.com/OpenMinis/OpenMinis, 13 Dec 2026).
+MINIS_BASE = "https://github.com/OpenMinis/OpenMinis/releases/download/ios-v1.17-beta-build16/"
+MINIS = {
+    # for a free Apple Account: widgets, share and Files extensions; 4 App IDs
+    "minis": ("Minis-1.17-16-group-jit.ipa", "f6a8c071f9bd0c4ac44bf68b8b9fae6188e2c02dbc42f677b84b440235cc6dab"),
+    # the app alone, 1 App ID: the one to fall back on if the other won't open
+    "minis-basic": ("Minis-1.17-16-basic-jit.ipa", "12f117af5f1257c984443c2c31e683a3c96e2543dd33fe75b2518be1bd9374a7"),
+}
 
 IN_ASHELL = os.environ.get("TERM_PROGRAM") == "a-Shell"
 # a-Shell can write in Documents, not in $HOME itself.
@@ -365,6 +376,26 @@ def finish():
     say("  ictrl call launch_app '{\"bundle_id\":\"com.apple.Preferences\"}'")
     say("iOS pauses a-Shell a few seconds after another app comes to the")
     say("front, so a script run from here can stall mid-task.")
+    say()
+    say("For an AI that drives the phone by itself, add Minis:")
+    say("  ictrl-setup minis")
+    return 0
+
+
+def minis(which="minis"):
+    name, digest = MINIS[which]
+    say("Minis is the on-phone AI agent iCTRL was written for. SideStore")
+    say("opens now with %s (about 130 MB)." % name)
+    say("SHA-256 on its release page: %s" % digest)
+    say("It is the third and last free sideloading slot (SideStore, the")
+    say("runner, Minis). Loopback must be on in WireGuard.")
+    say("In Minis: add a model account or API key, then tell it:")
+    say("  My iPhone is running iCTRL at 127.0.0.1:8200, figure out how")
+    say("  to drive it.")
+    say("and Allow the pairing notification.")
+    if which == "minis":
+        say("If it won't open after installing: ictrl-setup minis-basic")
+    open_app("sidestore://install?url=" + MINIS_BASE + name)
     return 0
 
 
@@ -438,7 +469,8 @@ def go():
 
 
 def main(argv):
-    commands = {"go": go, "finish": finish, "check": check}
+    commands = {"go": go, "finish": finish, "check": check,
+                "minis": minis, "minis-basic": lambda: minis("minis-basic")}
     name = argv[0] if argv else "go"
     if name not in commands or len(argv) > 1:
         say(__doc__)
