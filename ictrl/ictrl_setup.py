@@ -37,13 +37,14 @@ import shutil
 import ssl
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.4"
+VERSION = "2.5"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -242,16 +243,67 @@ def sidestore_recorded():
         return False
 
 
-def run_siboot():
-    """siboot in this Python, as a-Shell runs one command per window."""
+# siboot keeps "<port> <key>" in ~/Documents/.siboot/running and answers its own
+# page there; `siboot refresh` typed in a second window reaches a running siboot
+# the same way (siboot/main.py, Running). The two requests sent below are the
+# ones its page sends for a tap on SideStore and a tap on Install. The Apple
+# Account sign-in stays on siboot's page: nothing here sees or sends it.
+
+def siboot_api(path, body=None, timeout=4):
+    """The running siboot's JSON answer (a POST of `body`, else a GET), or None."""
+    try:
+        with open(os.path.join(SIBOOT_HOME, "running"), encoding="utf-8") as f:
+            parts = f.read().split()
+        port, key = int(parts[0]), parts[1]
+    except (OSError, ValueError, IndexError):
+        return None
+    if len(parts) != 2 or len(key) != 32 or not key.isalnum():
+        return None
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request("http://127.0.0.1:%d/%s/%s" % (port, key, path), data=data,
+                                     headers={"Content-Type": "application/json"} if data else {})
+    try:
+        with LOCAL.open(request, timeout=timeout) as r:
+            answer = json.loads(r.read().decode("utf-8", "replace") or "null")
+    except Exception:  # not up yet, gone, or not siboot: all the same here
+        return None
+    return answer if isinstance(answer, dict) else None
+
+
+def start_sidestore(stop, patience=900):
+    """Waits for the siboot this command opens to answer, then picks SideStore
+    and starts its install, as two taps on its page would. Leaves a siboot
+    that is already doing something alone. Runs beside siboot; `stop` ends it."""
+    until = time.time() + patience
+    while not (siboot_api("api/ping", timeout=2) or {}).get("siboot") is True:
+        if stop.wait(0.5) or time.time() > until:
+            return False
+    state = siboot_api("api/state") or {}
+    if (state.get("run") or {}).get("running") or (state.get("task") or {}).get("running") or state.get("question"):
+        return False
+    picked = siboot_api("api/action", {"action": "choose", "build": "sidestore", "channel": "stable"})
+    if not picked or picked.get("ok") is not True:
+        return False
+    started = siboot_api("api/action", {"action": "install"})
+    return bool(started) and started.get("ok") is True
+
+
+def run_siboot(install_sidestore=False):
+    """siboot in this Python, as a-Shell runs one command per window. With
+    `install_sidestore`, its SideStore install is started for the user."""
     command = os.path.join(BIN, "siboot")
     kept = sys.argv
     sys.argv = [command]
+    stop = threading.Event()
+    # Not when a siboot already answers (one left open in another window).
+    if install_sidestore and not (siboot_api("api/ping", timeout=2) or {}).get("siboot") is True:
+        threading.Thread(target=start_sidestore, args=(stop,), daemon=True, name="ictrl-start").start()
     try:
         runpy.run_path(command, run_name="__main__")
     except SystemExit:
         pass
     finally:
+        stop.set()
         sys.argv = kept
 
 
@@ -666,19 +718,23 @@ def go():
             say("(To read this again later, type: ictrl-setup why)")
             return 1
         say()
-        say("STEP 1 of 3: SideStore. siboot opens now. On its page:")
+        say("STEP 1 of 3: SideStore. siboot opens now and starts installing")
+        say("SideStore by itself. Do what its page asks:")
+        say("Loopback in WireGuard, Developer Mode (the iPhone restarts), the")
+        say("pairing code, your Apple Account sign-in, and trusting it in")
+        say("Settings > General > VPN & Device Management.")
+        say("If the install has not started after a few seconds, tap:")
         say("  Install tab > SideStore > Install.")
-        say("It walks you through Loopback in WireGuard, Developer Mode (the")
-        say("iPhone restarts), the pairing code, your Apple Account sign-in,")
-        say("and trusting it in Settings > General > VPN & Device Management.")
         say("When SideStore is installed: siboot Settings > Quit siboot.")
-        say(AGAIN)
         say("(SideStore already installed another way? Type: ictrl-setup have-sidestore)")
         say()
-        run_siboot()
+        run_siboot(install_sidestore=True)
         say()
-        say("siboot closed. " + ("SideStore is installed. " if sidestore_recorded() else "") + AGAIN)
-        return 0
+        if not sidestore_recorded():
+            say("siboot closed. " + AGAIN)
+            return 0
+        say("siboot closed. SideStore is installed. Carrying on.")
+        time.sleep(3)   # siboot's Loopback server lets go of its port
 
     say()
     say("STEP 2 of 3: the developer disk image (Loopback must be on in WireGuard).")

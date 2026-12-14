@@ -30,7 +30,7 @@
 <body>
 <main>
   <h1>iCTRL on this iPhone, no computer</h1>
-  <p class="soft">One button. Tap it, do what the iPhone asks, come back and tap it again. Each tap carries on from where the setup stands.</p>
+  <p class="soft">One button. Tap it and answer what the iPhone asks. If it stops, tap it again: each tap carries on from where the setup stands. Restarts, the Settings switches, the pairing code and your Apple Account sign-in are yours to do; iOS lets no app do them for you.</p>
 
   <a class="go" id="go" href="#">Install / Continue</a>
   <p class="soft">Opens a-Shell and runs the setup. After a reboot, tap it again to bring the runner back.</p>
@@ -47,8 +47,8 @@
   <div class="card">
     <h2>What the taps do</h2>
     <ol>
-      <li><b>First tap:</b> siboot opens. Install SideStore there. iOS asks for Developer Mode (restart), a pairing code, your Apple Account, and to trust it.</li>
-      <li><b>Next tap:</b> the developer disk image is mounted, then SideStore opens with the iCTRL runner. Confirm the install.</li>
+      <li><b>First tap:</b> siboot opens and starts installing SideStore by itself. Answer what it asks: Loopback, Developer Mode (restart), a pairing code, your Apple Account, and trusting it. Then quit siboot, and the same tap carries on.</li>
+      <li><b>Then:</b> the developer disk image is mounted, and SideStore opens with the iCTRL runner. Confirm the install.</li>
       <li><b>Next tap:</b> the runner starts and brings you back. Allow its prompts, then Allow the pairing notification.</li>
     </ol>
   </div>
@@ -113,7 +113,7 @@
   </div>
 
   <p class="soft" style="margin-top:1.5rem">The setup downloads iCTRL from <a href="https://github.com/OpenMinis/iCTRL">OpenMinis/iCTRL</a> and siboot from <a href="https://github.com/FrizzleM/siboot">FrizzleM/siboot</a>. Your Apple Account password is typed into siboot, never into this page or its script.</p>
-  <p class="soft">Setup 2.4 for iCTRL v1.98.16. First run on an iPhone 18 Pro (13 Dec 2026): the bootstrap, siboot, Loopback and pairing worked, and siboot stopped at its device link. The steps after that have not run on an iPhone yet: each prints what to do by hand if it fails.</p>
+  <p class="soft">Setup 2.5 for iCTRL v1.98.16. First run on an iPhone 18 Pro (13 Dec 2026): the bootstrap, siboot, Loopback and pairing worked, and siboot stopped at its device link. The steps after that have not run on an iPhone yet: each prints what to do by hand if it fails.</p>
 </main>
 <script>
   const line = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/install.sh | sh";
