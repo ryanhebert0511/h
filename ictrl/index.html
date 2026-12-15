@@ -35,7 +35,7 @@
   <p class="soft">Tap the button. Answer what the iPhone asks. If it stops, tap it again: each tap carries on from where the setup stands.</p>
 
   <a class="go" id="go" href="#">Install / Continue</a>
-  <p class="soft">Needs iOS 27, Wi-Fi, <a href="https://apps.apple.com/app/id1473805438">a-Shell</a> (or <a href="https://apps.apple.com/app/id1543537943">a-Shell mini</a>) opened once, and <a href="https://apps.apple.com/app/id1441195209">WireGuard</a>.</p>
+  <p class="soft">Needs iOS 27 or later, Wi-Fi, an Apple Account (a free one works), <a href="https://apps.apple.com/app/id1473805438">a-Shell</a> (or <a href="https://apps.apple.com/app/id1543537943">a-Shell mini</a>) opened once, and <a href="https://apps.apple.com/app/id1441195209">WireGuard</a>.</p>
 
   <div class="card">
     <h2>Only you can do these</h2>
@@ -45,14 +45,14 @@
       <li>Restart the iPhone when it asks.</li>
       <li>Trust and confirm the installs.</li>
     </ol>
-    <p class="soft">iOS lets no app do these for you. The button does the rest.</p>
+    <p class="soft">The button can't do these for you. It does the rest.</p>
   </div>
 
   <details class="card">
     <summary>What the button does</summary>
     <ol>
       <li>Updates the setup, and siboot through siboot's own updater.</li>
-      <li>If siboot could not reach the iPhone last time, looks for the iPhone's pairing service on every port and hands siboot the one it finds.</li>
+      <li>If siboot could not reach the iPhone last time, looks for the iPhone's pairing service on every dynamic port (49152 to 65535) and saves the one it finds where siboot looks first.</li>
       <li>Opens siboot and starts the SideStore install. When SideStore is in and you close its message, quits siboot.</li>
       <li>Mounts the developer disk image and opens SideStore with the iCTRL runner.</li>
       <li>On the next tap, starts the runner, pairs with it and tests it.</li>
@@ -63,8 +63,8 @@
     <summary>If it stops</summary>
     <p class="soft">Tap Install / Continue again. It checks the cause itself and prints the one thing to do. In a-Shell, <code>ictrl-setup why</code> prints siboot's last stop.</p>
     <ol>
-      <li><b>The pairing service is on none of its ports:</b> restart the iPhone, turn Cellular Data off for now, turn Loopback on, tap again.</li>
-      <li><b>Same after the restart:</b> Settings &rsaquo; Privacy &amp; Security &rsaquo; Developer Mode off, restart, on, restart. Tap again; siboot pairs again by itself.</li>
+      <li><b>The pairing service is on none of its ports:</b> restart the iPhone (that puts it back on port 49152), make sure Wi-Fi is joined, turn Loopback on, tap again.</li>
+      <li><b>Same after the restart:</b> Settings &rsaquo; Privacy &amp; Security &rsaquo; Developer Mode off, then on (iOS restarts to turn it on, then asks you to confirm). Tap again; siboot pairs again by itself.</li>
       <li><b>"Loopback isn't on"</b> while WireGuard shows it on: delete the Loopback tunnel and import Loopback.conf again without editing it. Its public key starts <code>ow01dGyr</code>.</li>
     </ol>
   </details>
@@ -78,11 +78,11 @@
 
   <details class="card">
     <summary>Add the AI that drives it: Minis</summary>
-    <p class="soft">Minis is the on-phone agent iCTRL was written for. Its developer now publishes it as a package you sign yourself. Do this after the runner is paired, with Loopback on.</p>
+    <p class="soft">Minis is the OpenMinis project's on-phone AI agent; iCTRL's README says it is tuned for iCTRL. It is now published as a package you sign yourself. Do this after the runner is paired, with Loopback on.</p>
     <a class="alt" id="minis" href="#">Install Minis with SideStore</a>
     <a class="alt" id="minis-basic" href="#">Smaller package, if the first won't open</a>
     <ol>
-      <li>Confirm the install in SideStore (about 130 MB). It takes the third and last free sideloading slot.</li>
+      <li>Confirm the install in SideStore (129 MB). It takes the third and last free sideloading slot, and 4 of the 10 App IDs a free account gets each 7 days. Out of App IDs? Use the smaller package: it takes 1.</li>
       <li>In Minis, add a model account or API key.</li>
       <li>Tell it: <i>My iPhone is running iCTRL at 127.0.0.1:8200, figure out how to drive it.</i></li>
       <li>Allow the pairing notification.</li>
@@ -107,7 +107,7 @@
       <li><b>After a reboot:</b> turn Loopback on in WireGuard, then tap Install / Continue. It mounts the disk image again and restarts the runner.</li>
       <li><b>Every 7 days</b> (free Apple Account): refresh the apps in SideStore, or the runner stops opening.</li>
       <li><b>Runner opens and closes at once:</b> the disk image is not mounted, or SideStore is out of date. Tap Install / Continue; if it repeats, update SideStore and install the runner again.</li>
-      <li><b>The disk image will not mount:</b> check Wi-Fi and Loopback, and swipe SideStore away, since it holds Loopback's port while open.</li>
+      <li><b>The disk image will not mount:</b> check Wi-Fi and Loopback, and swipe SideStore away: with its EMProxy (WireGuard) Server on, it holds Loopback's port while open.</li>
     </ol>
   </details>
 
@@ -119,7 +119,7 @@
   </details>
 
   <p class="soft" style="margin-top:1.5rem">The setup downloads iCTRL from <a href="https://github.com/OpenMinis/iCTRL">OpenMinis/iCTRL</a> and siboot from <a href="https://github.com/FrizzleM/siboot">FrizzleM/siboot</a>. Your Apple Account password is typed into siboot, never into this page or its script.</p>
-  <p class="soft">Setup 2.6 for iCTRL v1.98.16. First run on an iPhone 18 Pro (13 Dec 2026): the bootstrap, siboot, Loopback and pairing worked, and siboot stopped at its device link. The port search, the self-starting install and the steps after it have run only against stand-ins, not on an iPhone: each prints what to do by hand if it fails.</p>
+  <p class="soft">Setup 2.7 for iCTRL v1.98.16. First run on an iPhone 18 Pro (13 Dec 2026): the bootstrap, siboot, Loopback and pairing worked, and siboot stopped at its device link. The port search, the self-starting install and the steps after it have run only against stand-ins, not on an iPhone: each prints what to do by hand if it fails.</p>
 </main>
 <script>
   const line = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/install.sh | sh";
