@@ -48,7 +48,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.8"
+VERSION = "2.9"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -1009,6 +1009,8 @@ def go():
         say("Customizations > turn on \"EMProxy (WireGuard) Server\" and let")
         say("SideStore restart: it is off by default, and SideStore needs it to")
         say("reach the iPhone through Loopback. Confirm the install there.")
+        say("Install gone after the restart? Swipe SideStore away in the App")
+        say("Switcher, then tap Install again: it reopens the install.")
         say("If SideStore doesn't offer it: My Apps > + > On My iPhone >")
         say("%s > ictrl > %s." % (app_name(), RUNNER_IPA))
         say(AGAIN)
