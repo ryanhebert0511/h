@@ -48,7 +48,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.6"
+VERSION = "2.7"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -62,9 +62,11 @@ RUNNER = "127.0.0.1:8200"
 # a-Shell is handed the command `ictrl-finish?status=ready` (or =failed).
 START_URL = "ictrl://start?callback=" + urllib.parse.quote("ashell:ictrl-finish", safe="")
 SIDESTORE_URL = "sidestore://install?url=" + BASE + RUNNER_IPA
-# Minis, the on-phone agent iCTRL was written for, as its developer's own
+# Minis, the OpenMinis project's on-phone agent (iCTRL's README: tuned for iCTRL), as its developer's own
 # self-signing packages (github.com/OpenMinis/OpenMinis, 13 Dec 2026).
 MINIS_BASE = "https://github.com/OpenMinis/OpenMinis/releases/download/ios-v1.17-beta-build16/"
+# Sizes as its release page lists them.
+MINIS_SIZE = {"minis": "129 MB", "minis-basic": "124 MB"}
 MINIS = {
     # for a free Apple Account: widgets, share and Files extensions; 4 App IDs
     "minis": ("Minis-1.17-16-group-jit.ipa", "f6a8c071f9bd0c4ac44bf68b8b9fae6188e2c02dbc42f677b84b440235cc6dab"),
@@ -672,11 +674,14 @@ def finish():
 
 def minis(which="minis"):
     name, digest = MINIS[which]
-    say("Minis is the on-phone AI agent iCTRL was written for. SideStore")
-    say("opens now with %s (about 130 MB)." % name)
+    say("Minis is the OpenMinis project's on-phone AI agent, tuned for")
+    say("iCTRL. SideStore opens now with %s (%s)." % (name, MINIS_SIZE[which]))
     say("SHA-256 on its release page: %s" % digest)
     say("It is the third and last free sideloading slot (SideStore, the")
     say("runner, Minis). Loopback must be on in WireGuard.")
+    if which == "minis":
+        say("It uses 4 of the 10 App IDs a free account gets each 7 days;")
+        say("if SideStore says you are out of them: ictrl-setup minis-basic (1).")
     say("In Minis: add a model account or API key, then tell it:")
     say("  My iPhone is running iCTRL at 127.0.0.1:8200, figure out how")
     say("  to drive it.")
@@ -791,13 +796,14 @@ def stop_facts(attempt):
 LINK_STOPS = ("No connection to the device", "The device does not answer through the loopback",
               "The device's pairing service moved")
 RESTART = ["1. Restart the iPhone.",
-           "2. Settings: Wi-Fi on and joined. Turn Cellular Data",
-           "   off for now.",
+           "2. Settings: Wi-Fi on and joined (on mobile data alone",
+           "   the iPhone refuses every port).",
            "3. WireGuard: turn Loopback on. Change nothing in it.",
            "4. Tap Install again. Stay in a-Shell while it runs.",
            "Same stop after that: Settings > Privacy & Security >",
-           "Developer Mode off, restart, on, restart. Install again;",
-           "siboot pairs again by itself."]
+           "Developer Mode off, then on (iOS restarts to turn it on,",
+           "then asks you to confirm). Install again; siboot pairs",
+           "again by itself."]
 
 
 def explain(attempt, message):
@@ -827,7 +833,7 @@ def explain(attempt, message):
                     "%s until the step is done." % app_name()]
         out += ["", "So the fault is the iPhone's own pairing service, not",
                 "WireGuard. Tap Install / Continue: the setup now looks for",
-                "that service on every port itself. If it finds none:"] + restart
+                "that service on every dynamic port itself. If it finds", "none:"] + restart
     elif message.startswith("The device does not answer through the loopback"):
         out += ["The iPhone's pairing service is on none of its ports.", "Fix, in this order:"] + restart
     elif message.startswith("WireGuard is on, but another app answers") or f["taken"]:
@@ -842,7 +848,7 @@ def explain(attempt, message):
                 "   siboot). Do not edit it. Its public key starts ow01dGyr.",
                 "4. Turn it on. Come back here. Install again."]
     elif message.startswith("This iPhone is on mobile data"):
-        out += ["Join Wi-Fi. Turn Cellular Data off for now. Install again."]
+        out += ["Join Wi-Fi, then Install again."]
     elif f["verified"]:
         out += ["Good news: the device link opened this time. It stopped",
                 "at a later step. Follow what it said above, then Install",
@@ -978,15 +984,18 @@ def go():
     if error:
         say("It didn't mount: " + error)
         say("Check: Wi-Fi on, Loopback on in WireGuard, SideStore swiped away")
-        say("(it holds Loopback's port while open). " + AGAIN)
+        say("(with its EMProxy WireGuard server on, it holds Loopback's port")
+        say("while open). " + AGAIN)
         say("By hand instead: siboot > Tools > JIT > Enable JIT next to SideStore.")
         return 1
 
     say()
     if not runner:
         say("STEP 3 of 3: the runner. SideStore opens now with the install.")
-        say("First time in SideStore: sign in, and in its settings turn on")
-        say("\"EMProxy (WireGuard) Server\". Confirm the install there.")
+        say("First time in SideStore: sign in. Then Settings > User")
+        say("Customizations > turn on \"EMProxy (WireGuard) Server\" and let")
+        say("SideStore restart: it is off by default, and SideStore needs it to")
+        say("reach the iPhone through Loopback. Confirm the install there.")
         say("If SideStore doesn't offer it: My Apps > + > On My iPhone >")
         say("%s > ictrl > %s." % (app_name(), RUNNER_IPA))
         say(AGAIN)
