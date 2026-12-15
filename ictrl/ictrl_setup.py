@@ -32,8 +32,12 @@ Standard library only.
 import hashlib
 import json
 import os
+import errno
+import inspect
 import runpy
+import selectors
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -44,7 +48,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.5"
+VERSION = "2.6"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -272,8 +276,9 @@ def siboot_api(path, body=None, timeout=4):
 
 def start_sidestore(stop, patience=900):
     """Waits for the siboot this command opens to answer, then picks SideStore
-    and starts its install, as two taps on its page would. Leaves a siboot
-    that is already doing something alone. Runs beside siboot; `stop` ends it."""
+    and starts its install, as two taps on its page would, and quits siboot
+    when that install is done and its message closed. Leaves a siboot that is
+    already doing something alone. Runs beside siboot; `stop` ends it."""
     until = time.time() + patience
     while not (siboot_api("api/ping", timeout=2) or {}).get("siboot") is True:
         if stop.wait(0.5) or time.time() > until:
@@ -285,7 +290,23 @@ def start_sidestore(stop, patience=900):
     if not picked or picked.get("ok") is not True:
         return False
     started = siboot_api("api/action", {"action": "install"})
-    return bool(started) and started.get("ok") is True
+    if not started or started.get("ok") is not True:
+        return False
+    # Once that install is done and its message closed, quit siboot as its
+    # Settings > Quit siboot does, so the setup carries on by itself.
+    finished = False
+    while not stop.wait(1):
+        run = (siboot_api("api/state", timeout=3) or {}).get("run")
+        if not isinstance(run, dict) or run.get("running"):
+            continue
+        if run.get("done") and run.get("build") == "sidestore":
+            finished = True
+        elif run.get("error"):
+            return True                      # it stopped: the page says why, and stays
+        elif finished and sidestore_recorded():
+            siboot_api("api/action", {"action": "quit"})
+            return True
+    return True
 
 
 def run_siboot(install_sidestore=False):
@@ -317,12 +338,185 @@ def load_siboot():
     sys.path[:] = [p for p in sys.path if not (p.endswith(".zip") and "siboot-" in p)]
     sys.path.insert(0, build)
     try:
-        from siboot import app, held, main, sources
-        from siboot.device import jit, services
+        from siboot import app, held, main, sources, state, update
+        from siboot.device import jit, services, session
     except Exception as e:  # a build laid out differently from 2.3.0
         say("This siboot build can't be used from here (%s: %s)." % (type(e).__name__, e))
         return None
-    return {"app": app, "held": held, "main": main, "sources": sources, "jit": jit, "services": services}
+    return {"app": app, "held": held, "main": main, "sources": sources, "jit": jit, "services": services,
+            "state": state, "update": update, "session": session}
+
+
+def update_siboot(sb):
+    """siboot's own updater (what `siboot update` runs: the published build,
+    checked against the SHA-256 its install line carries), at most every three
+    hours. Returns siboot loaded again when it updated, else `sb`."""
+    mark = os.path.join(WORK, "siboot-checked")
+    try:
+        if time.time() - os.path.getmtime(mark) < 3 * 3600:
+            return sb
+    except OSError:
+        pass
+    try:
+        version = sb["update"].run(lambda step: None)
+    except Exception:   # offline, or a build that updates another way: the next tap asks again
+        return sb
+    try:
+        os.makedirs(WORK, exist_ok=True)
+        with open(mark, "w", encoding="utf-8") as f:
+            f.write("%d\n" % time.time())
+    except OSError:
+        pass
+    if version is None:
+        return sb
+    say("siboot updated itself to %s." % version)
+    return load_siboot() or sb
+
+
+# --------------------------------------------- the iPhone's pairing service
+#
+# siboot reaches the iPhone through its pairing service, on 10.7.0.1 through
+# Loopback. That service is on port 49152 when it starts with the iPhone, and
+# on any other dynamic port when it started later. siboot 2.3.0 looks for it
+# for 45 s, which covers a small part of the ports, and then says "No
+# connection to the device". This looks at every port, at the pace iOS answers
+# closed ports, and leaves the port where siboot reads it (its device-port
+# file). A siboot build that searches without that limit is left to do it.
+
+LOOPBACK_IP = "10.7.0.1"
+FIRST_PORT = 49152
+LAST_PORT = 65535
+if os.environ.get("ICTRL_PAIRING_AT"):      # tests: "host:first-last", a stand-in for the iPhone
+    LOOPBACK_IP, _, _span = os.environ["ICTRL_PAIRING_AT"].partition(":")
+    FIRST_PORT, LAST_PORT = (int(n) for n in _span.split("-"))
+
+
+def accepting(host, ports, progress=lambda done: None, rate=240, window=64, wait=2.0):
+    """Which of `ports` on `host` accept a TCP connection, opened `window` at
+    a time and at most `rate` a second. Returns (accepted, refused, silent):
+    ports, a count, ports. A connection that reached its own port through
+    Loopback (the port dialled is its own) is no answer."""
+    sel = selectors.DefaultSelector()
+    pending, accepted, silent, refused = {}, [], [], 0
+    left, more, started, done = iter(ports), True, 0, 0
+    begun = time.monotonic()
+    try:
+        while more or pending:
+            now = time.monotonic()
+            while more and len(pending) < window and started < (now - begun) * rate + 1:
+                port = next(left, None)
+                if port is None:
+                    more = False
+                    break
+                started += 1
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                sock.setblocking(False)
+                code = sock.connect_ex((host, port))
+                if code in (0, errno.EINPROGRESS, errno.EWOULDBLOCK, errno.EALREADY):
+                    pending[sock] = (port, now)
+                    sel.register(sock, selectors.EVENT_WRITE)
+                    continue
+                sock.close()
+                done += 1
+                if code in (errno.ECONNREFUSED, errno.ECONNRESET):
+                    refused += 1
+                else:
+                    silent.append(port)
+            for key, _ in sel.select(0.02) if pending else ():
+                sock = key.fileobj
+                port, _ = pending.pop(sock)
+                sel.unregister(sock)
+                code = sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+                if code == 0:
+                    try:
+                        own = sock.getsockname()[1]
+                    except OSError:
+                        own = port
+                    if own == port:
+                        refused += 1
+                    else:
+                        accepted.append(port)
+                elif code in (errno.ECONNREFUSED, errno.ECONNRESET):
+                    refused += 1
+                else:
+                    silent.append(port)
+                sock.close()
+                done += 1
+            now = time.monotonic()
+            for sock, (port, since) in list(pending.items()):
+                if now - since > wait:
+                    sel.unregister(sock)
+                    del pending[sock]
+                    sock.close()
+                    silent.append(port)
+                    done += 1
+            if not pending and more:
+                time.sleep(0.004)
+            progress(done)
+    finally:
+        for sock in pending:
+            sock.close()
+        sel.close()
+    return accepted, refused, silent
+
+
+def searches_alone(session):
+    """Whether this siboot build looks through every port by itself."""
+    try:
+        return "progress" in inspect.signature(session.endpoint).parameters
+    except (TypeError, ValueError, AttributeError):
+        return False
+
+
+def find_pairing(sb, ports=None):
+    """Looks for the iPhone's pairing service through Loopback. Returns
+    ("ok", port), ("alone", None) when this siboot searches by itself,
+    ("loopback", None) when Loopback carries nothing, or ("none", None)."""
+    session, state = sb["session"], sb["state"]
+    if searches_alone(session):
+        return "alone", None
+    answers = lambda port: session.knock(LOOPBACK_IP, port, 5) == session.ANSWERED
+    sb["held"].start()
+    sb["main"].loopback(True)
+    try:
+        if not session.vpn_up():
+            return "loopback", None
+        try:
+            saved = int(state.read_text("device-port").strip())
+        except ValueError:
+            saved = None
+        for port in (saved, FIRST_PORT):
+            if port and answers(port):
+                return "ok", port
+        say("  It is not on its usual port. Looking through the others:")
+        say("  about a minute. Stay in %s." % app_name())
+        ports = ports or [p for p in range(FIRST_PORT + 1, LAST_PORT + 1) if p != 62078]
+        shown = [0]
+
+        def progress(done, total=len(ports)):
+            pct = done * 100 // max(total, 1) // 20 * 20
+            if shown[0] < pct < 100:
+                shown[0] = pct
+                say("  %d%%" % pct)
+
+        accepted, refused, silent = accepting(LOOPBACK_IP, ports, progress)
+        if silent and (accepted or refused):
+            more, again, _ = accepting(LOOPBACK_IP, silent, rate=50, window=16)
+            accepted, refused = accepted + more, refused + again
+        if not accepted and not refused:
+            return "loopback", None
+        for port in accepted:
+            # Twice: in siboot 2.3.0 one answer can be the knock's own echo.
+            if answers(port) and answers(port):
+                try:
+                    state.write_private(state.path("device-port"), str(port))
+                except OSError:
+                    pass
+                return "ok", port
+        return "none", None
+    finally:
+        sb["main"].loopback(False)
+        sb["held"].stop()
 
 
 def mount_and_look(sb):
@@ -593,19 +787,25 @@ def stop_facts(attempt):
     return f
 
 
+# siboot's messages for an iPhone whose pairing service it could not reach.
+LINK_STOPS = ("No connection to the device", "The device does not answer through the loopback",
+              "The device's pairing service moved")
+RESTART = ["1. Restart the iPhone.",
+           "2. Settings: Wi-Fi on and joined. Turn Cellular Data",
+           "   off for now.",
+           "3. WireGuard: turn Loopback on. Change nothing in it.",
+           "4. Tap Install again. Stay in a-Shell while it runs.",
+           "Same stop after that: Settings > Privacy & Security >",
+           "Developer Mode off, restart, on, restart. Install again;",
+           "siboot pairs again by itself."]
+
+
 def explain(attempt, message):
     """The cause and the fix, as lines for a phone screen."""
     f = stop_facts(attempt)
     took = " (%d s)" % f["secs"] if f["secs"] is not None else ""
     out = ["WHY SIBOOT STOPPED LAST TIME", "It said: " + message, ""]
-    restart = ["1. Restart the iPhone.",
-               "2. Settings: Wi-Fi on and joined. Turn Cellular Data",
-               "   off for now.",
-               "3. WireGuard: turn Loopback on. Change nothing in it.",
-               "4. Install again. Stay in %s while it runs." % app_name(),
-               "Same stop after that: Settings > Privacy & Security >",
-               "Developer Mode off, restart, on, restart. Install again;",
-               "siboot pairs again by itself."]
+    restart = RESTART
 
     if message.startswith("No connection to the device"):
         # siboot only says this after its own test connection came back
@@ -625,7 +825,9 @@ def explain(attempt, message):
         if f["held"]:
             out += ["iOS also paused %s for %d s during it: stay in" % (app_name(), max(f["held"])),
                     "%s until the step is done." % app_name()]
-        out += ["", "So the fault is the iPhone's own pairing service, not", "WireGuard. Fix, in this order:"] + restart
+        out += ["", "So the fault is the iPhone's own pairing service, not",
+                "WireGuard. Tap Install / Continue: the setup now looks for",
+                "that service on every port itself. If it finds none:"] + restart
     elif message.startswith("The device does not answer through the loopback"):
         out += ["The iPhone's pairing service is on none of its ports.", "Fix, in this order:"] + restart
     elif message.startswith("WireGuard is on, but another app answers") or f["taken"]:
@@ -712,7 +914,32 @@ def go():
         return 1
 
     if not sidestore_recorded():
-        if explain_new_stop():
+        sb = load_siboot()
+        if sb is not None:
+            sb = update_siboot(sb)
+        attempt, message = last_stop(read_log())
+        if attempt is not None and sb is not None and message.startswith(LINK_STOPS):
+            say()
+            say("Last time siboot could not reach the iPhone's pairing service.")
+            say("Checking it now (Loopback must be on in WireGuard):")
+            try:
+                found, port = find_pairing(sb)
+            except Exception:   # siboot's internals moved: siboot's own page will say
+                found, port = "error", None
+            if found == "ok":
+                say("  It answers on port %d. siboot will reach it there." % port)
+            elif found == "loopback":
+                say("  Loopback carries nothing. Turn Loopback on in WireGuard,")
+                say("  come back and tap Install again.")
+                say("  Still this? Type: ictrl-setup why")
+                return 1
+            elif found == "none":
+                say("  It is on none of its ports: it is not running.")
+                for line in RESTART:
+                    say("  " + line)
+                return 1
+            time.sleep(2)   # siboot's Loopback server lets go of its port
+        elif explain_new_stop():
             say()
             say("Done that already? Tap Install again now: siboot opens.")
             say("(To read this again later, type: ictrl-setup why)")
@@ -725,7 +952,8 @@ def go():
         say("Settings > General > VPN & Device Management.")
         say("If the install has not started after a few seconds, tap:")
         say("  Install tab > SideStore > Install.")
-        say("When SideStore is installed: siboot Settings > Quit siboot.")
+        say("When it says SideStore is installed, close that message: siboot")
+        say("quits by itself and this carries on.")
         say("(SideStore already installed another way? Type: ictrl-setup have-sidestore)")
         say()
         run_siboot(install_sidestore=True)
