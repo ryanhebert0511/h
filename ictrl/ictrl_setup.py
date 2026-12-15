@@ -48,7 +48,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.7"
+VERSION = "2.8"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -82,6 +82,8 @@ BIN = os.path.join(DOCS, "bin")
 CLIENT = os.path.join(WORK, "ictrl_rpc.py")
 SIBOOT_HOME = os.environ.get("SIBOOT_HOME") or os.path.join(DOCS, ".siboot")
 AGAIN = "Then tap Install again (or type: ictrl-setup go)."
+# Written once the last step has opened SideStore with Minis, so it opens once.
+MINIS_OFFERED = os.path.join(WORK, "minis-offered")
 
 CLIENT_WRAPPER = '''#!/usr/bin/env python3
 """ictrl: the iCTRL client that ships inside the runner package, run so that
@@ -667,9 +669,20 @@ def finish():
     say("iOS pauses a-Shell a few seconds after another app comes to the")
     say("front, so a script run from here can stall mid-task.")
     say()
-    say("For an AI that drives the phone by itself, add Minis:")
-    say("  ictrl-setup minis")
-    return 0
+    if os.path.exists(MINIS_OFFERED):
+        say("Minis was opened in SideStore earlier. If SideStore couldn't")
+        say("install it, or it won't open, use the smaller package:")
+        say("  ictrl-setup minis-basic")
+        return 0
+    try:
+        os.makedirs(WORK, exist_ok=True)
+        with open(MINIS_OFFERED, "w", encoding="utf-8") as f:
+            f.write("%d\n" % time.time())
+    except OSError:
+        pass
+    say("STEP 4 of 4: Minis, the AI that drives the phone.")
+    say("(Didn't open? Type: ictrl-setup minis)")
+    return minis("minis")
 
 
 def minis(which="minis"):
@@ -951,7 +964,7 @@ def go():
             say("(To read this again later, type: ictrl-setup why)")
             return 1
         say()
-        say("STEP 1 of 3: SideStore. siboot opens now and starts installing")
+        say("STEP 1 of 4: SideStore. siboot opens now and starts installing")
         say("SideStore by itself. Do what its page asks:")
         say("Loopback in WireGuard, Developer Mode (the iPhone restarts), the")
         say("pairing code, your Apple Account sign-in, and trusting it in")
@@ -971,7 +984,7 @@ def go():
         time.sleep(3)   # siboot's Loopback server lets go of its port
 
     say()
-    say("STEP 2 of 3: the developer disk image (Loopback must be on in WireGuard).")
+    say("STEP 2 of 4: the developer disk image (Loopback must be on in WireGuard).")
     sb = load_siboot()
     if sb is None:
         say("Do it by hand: type siboot, then Tools > JIT > Enable JIT next to")
@@ -991,7 +1004,7 @@ def go():
 
     say()
     if not runner:
-        say("STEP 3 of 3: the runner. SideStore opens now with the install.")
+        say("STEP 3 of 4: the runner. SideStore opens now with the install.")
         say("First time in SideStore: sign in. Then Settings > User")
         say("Customizations > turn on \"EMProxy (WireGuard) Server\" and let")
         say("SideStore restart: it is off by default, and SideStore needs it to")
