@@ -25,6 +25,9 @@ is next:
     ictrl-setup minis-latest    the newest Minis build, downloaded and checked
     ictrl-setup backup-key      copy the pairing key to Documents
     ictrl-setup restore-key     put that copy back
+    ictrl-setup preview   what the next tap would do, without doing it
+    ictrl-setup log       what the setup said on its last runs
+    ictrl-setup ocr       install ictrl-ocr, which reads the text in pictures
 
 What a run does by itself: downloads the iCTRL packages from the project's
 own GitHub release (refused unless their SHA-256 matches), installs the
@@ -63,7 +66,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.14"
+VERSION = "2.15"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -292,8 +295,72 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 '''
 
 
+SETUP_LOG = os.path.join(WORK, "setup.log")
+logging = {"on": False, "held": []}
+
+
 def say(text=""):
     print(text, flush=True)
+    logged(text)
+
+
+def logged(text):
+    """Keeps what the setup says in Documents/ictrl/setup.log, without e-mail
+    addresses or long numbers. Lines wait until that folder exists."""
+    if not logging["on"]:
+        return
+    logging["held"] += [scrub(line) for line in str(text).splitlines() or [""]]
+    if os.path.isdir(WORK):
+        try:
+            with open(SETUP_LOG, "a", encoding="utf-8") as f:
+                f.write("".join(line + "\n" for line in logging["held"]))
+            logging["held"] = []
+        except OSError:
+            pass
+
+
+def trim_log(limit=200000, keep=100000):
+    try:
+        if os.path.getsize(SETUP_LOG) > limit:
+            with open(SETUP_LOG, "rb") as f:
+                f.seek(-keep, 2)
+                rest = f.read()
+            with open(SETUP_LOG, "wb") as f:
+                f.write(rest[rest.find(b"\n") + 1:])
+    except OSError:
+        pass
+
+
+def log_lines(count):
+    try:
+        with open(SETUP_LOG, encoding="utf-8", errors="replace") as f:
+            return f.read().splitlines()[-count:]
+    except OSError:
+        return []
+
+
+def ios_version():
+    """This iPhone's iOS as (major, minor) from the Darwin kernel, as siboot
+    tells it (siboot/ashell.py): Darwin 23 is iOS 17, 24 is 18, 25 is 26 and
+    26 is 27, with iOS's own minor. None where it can't be told."""
+    text = os.environ.get("ICTRL_IOS")          # tests: "27.4"
+    try:
+        if text:
+            major, minor = (int(x) for x in text.split("."))
+            return major, minor
+        kernel = os.uname()
+        if kernel.sysname != "Darwin":
+            return None
+        major, minor = (int(x) for x in (kernel.release + ".0").split(".")[:2])
+    except (ValueError, OSError, AttributeError):
+        return None
+    return (major - 6 if major <= 24 else major + 1), minor
+
+
+def too_old():
+    """iOS as text when it is older than 27, else ""."""
+    v = ios_version()
+    return "%d.%d" % v if v and v < (27, 0) else ""
 
 
 def ashell(args, data=None):
@@ -438,6 +505,53 @@ def install_commands():
     write_command("ictrl-finish", SETUP_WRAPPER % ("ictrl-finish", " finish", me, repr(["finish"])))
 
 
+RAW = os.environ.get("ICTRL_RAW") or "https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/"
+OCR = os.path.join(BIN, "ictrl-ocr")
+OCR_SHA256 = "2864de83eee4a45b54676c42e140007f3a2f6c083755f79af65c101f51258faa"
+
+
+def ocr_installed():
+    return os.path.isfile(OCR) and sha256(OCR) == OCR_SHA256
+
+
+def install_ocr():
+    """ictrl-ocr, in place and the one this setup was checked with. Never
+    stands in the way of the install: False if it can't be had just now."""
+    if ocr_installed():
+        return True
+    if OFFLINE:
+        return False
+    try:
+        with urllib.request.urlopen(RAW + "ictrl_ocr.py", timeout=20, context=tls_context()) as r:
+            body = r.read(1 << 20)
+        if hashlib.sha256(body).hexdigest() != OCR_SHA256:
+            return False
+        os.makedirs(BIN, exist_ok=True)
+        with open(OCR + ".new", "wb") as f:
+            f.write(body)
+        os.chmod(OCR + ".new", 0o755)
+        os.replace(OCR + ".new", OCR)
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
+        return False
+    return True
+
+
+def ocr():
+    if not install_ocr():
+        say("ictrl-ocr could not be fetched and checked just now. If it was")
+        say("updated in the last few minutes, wait five and try again.")
+        return 1
+    say("ictrl-ocr is installed: it reads the text in pictures and PDFs, on")
+    say("this iPhone, and needs neither the runner nor SideStore. Try:")
+    say("  ictrl-ocr last                  the newest picture in Documents")
+    say("  ictrl-ocr last --phones --dates")
+    say("  ictrl-ocr features              all 100 things it does")
+    if IN_ASHELL and not ashell(["ocr", "--help"]):
+        say("It needs a newer %s first: update it in the App Store" % app_name())
+        say("(a-Shell 2.4.1, a-Shell mini 2.5.0 or later).")
+    return 0
+
+
 def prepare():
     try:
         os.makedirs(WORK, exist_ok=True)
@@ -448,6 +562,8 @@ def prepare():
         say("Check the connection and the space. " + AGAIN)
         return False
     install_commands()
+    if not install_ocr() and not OFFLINE:
+        say("(ictrl-ocr, the picture reader, comes on a later tap.)")
     return True
 
 
@@ -1148,19 +1264,28 @@ def why():
     return 0
 
 
+def new_stop():
+    """siboot's last stop, (its log lines, its message), if it hasn't been explained yet."""
+    attempt, message = last_stop(read_log())
+    if attempt is None:
+        return None
+    try:
+        with open(WHY_SHOWN, encoding="utf-8") as f:
+            if f.read().strip() == attempt[-1][2].strip():
+                return None
+    except OSError:
+        pass
+    return attempt, message
+
+
 def explain_new_stop():
     """Before siboot opens again: when its last install stopped and that stop
     hasn't been explained yet, explains it. True if it did."""
-    attempt, message = last_stop(read_log())
-    if attempt is None:
+    stopped = new_stop()
+    if stopped is None:
         return False
+    attempt, message = stopped
     mark = attempt[-1][2]
-    try:
-        with open(WHY_SHOWN, encoding="utf-8") as f:
-            if f.read().strip() == mark.strip():
-                return False
-    except OSError:
-        pass
     say()
     for line in explain(attempt, message):
         say(line)
@@ -1182,6 +1307,13 @@ def go():
 
     if runner_up():
         return finish()
+
+    if too_old() and not sidestore_recorded():
+        say("This iPhone runs iOS %s. Pairing on the phone itself, without a" % too_old())
+        say("computer, needs iOS 27 or later: update in Settings > General >")
+        say("Software Update. " + AGAIN)
+        say("(ictrl-ocr reads pictures on any iOS: ictrl-ocr last)")
+        return 1
 
     if not siboot_build():
         copied = ashell(["pbcopy"], data=SIBOOT_LINE.encode())
@@ -1329,6 +1461,8 @@ GUIDE = [
     "COMMANDS",
     "  ictrl-setup status          where everything stands",
     "  ictrl-setup doctor          test each link, say what to fix",
+    "  ictrl-setup preview         what the next tap would do",
+    "  ictrl-setup log             what the setup said last",
     "  ictrl-setup why             why siboot's last install stopped",
     "  ictrl-setup report          status and log lines, to paste",
     "  ictrl-setup check           is the runner answering",
@@ -1361,6 +1495,12 @@ GUIDE = [
     "                              a file that stops says how to",
     "                              carry on.",
     "",
+    "READING PICTURES (needs no runner)",
+    "  ictrl-ocr last              the newest picture in Documents",
+    "  ictrl-ocr bill.pdf --total  just the total",
+    "  ictrl-ocr features          all 100 things it does",
+    "  ictrl-setup ocr             installs or updates it",
+    "",
     "IF SOMETHING STOPS",
     "  ictrl-setup why reads siboot's log and says the cause.",
     "  Port refused or no connection: restart the iPhone, Wi-Fi on,",
@@ -1379,7 +1519,8 @@ LOOPBACK_PORT = int(os.environ.get("ICTRL_LOOPBACK_PORT") or 51820)     # siboot
 RUNNER_OFFERED = os.path.join(WORK, "runner-offered")
 RELEASE_CHECKED = os.path.join(WORK, "release-checked")
 MINIS_SUMS = os.environ.get("ICTRL_MINIS_SUMS") or MINIS_BASE + "SHA256SUMS.txt"
-OURS = ("ictrl", "ictrl-setup", "ictrl-finish", "ictrl-finish?status=ready", "ictrl-finish?status=failed")
+OURS = ("ictrl", "ictrl-setup", "ictrl-finish", "ictrl-finish?status=ready", "ictrl-finish?status=failed", "ictrl-ocr")
+READINGS = os.path.join(DOCS, "ictrl-ocr")      # what ictrl-ocr keeps
 
 
 def show_help():
@@ -1731,6 +1872,9 @@ def doctor():
             fixes.append(fix)
 
     row("a-Shell", True if IN_ASHELL else None, app_name() if IN_ASHELL else "this is not a-Shell")
+    ios = ios_version()
+    if ios:
+        row("iOS", not too_old(), "%d.%d" % ios, "Update iOS: pairing on the phone needs iOS 27 or later.")
     free = free_mb()
     if free is not None:
         row("Free space", free >= 50, "%d MB" % free, "Free some space on the iPhone.")
@@ -1773,6 +1917,9 @@ def doctor():
             say("   To pair: ictrl-setup finish")
     else:
         row("Runner", None, "not answering (not started yet?)")
+    if IN_ASHELL:
+        reads = ashell(["ocr", "--help"])
+        row("Picture reading", True if reads else None, "a-Shell's ocr command is here" if reads else "needs a newer a-Shell")
     if not OFFLINE:
         online = fetch_text(TAGS_URL, timeout=6) is not None
         row("GitHub", online, "reachable" if online else "can't be reached", "Check the internet connection.")
@@ -1917,6 +2064,9 @@ def status_lines(now=None):
     now = time.time() if now is None else now
     lines = ["ictrl-setup %s, runner package %s%s" % (
         VERSION, RELEASE, "" if RELEASE == TESTED_RELEASE else " (newer than the tested %s)" % TESTED_RELEASE)]
+    ios = ios_version()
+    if ios:
+        lines.append("iPhone      iOS %d.%d%s" % (ios + (" (27 or later is needed)" if too_old() else "",)))
     version = siboot_version()
     lines.append("siboot      " + ("%s installed" % version if version else "not installed"))
     store = [a for a in installed_apps() if "sidestore" in ("%s %s" % (a.get("name"), a.get("bundle_id"))).lower()]
@@ -1952,6 +2102,9 @@ def status_lines(now=None):
         lines.append("Minis       not handed to SideStore yet")
     if minis_id():
         lines.append("            on this iPhone as " + minis_id())
+    lines.append("Pictures    " + ("ictrl-ocr is installed" if ocr_installed() else
+                                   "another ictrl-ocr is installed; for the checked one: ictrl-setup ocr" if os.path.isfile(OCR) else
+                                   "ictrl-ocr is not installed: ictrl-setup ocr"))
     lines.append("Loopback    port %d %s" % (LOOPBACK_PORT, "held by another app (SideStore open?)"
                                              if port_held() else "free for siboot"))
     free = free_mb()
@@ -1966,6 +2119,71 @@ def status():
     for line in status_lines():
         say(line)
     release_notice()
+    return 0
+
+
+def next_tap():
+    """What `go` would do now, found without changing anything: (a name for
+    it, the lines that say it)."""
+    package = os.path.join(WORK, RUNNER_IPA)
+    if not (os.path.isfile(package) and sha256(package) == RUNNER_SHA256):
+        free = free_mb()
+        if free is not None and free < 50:
+            return "space", ["It would stop: only %d MB are free." % free]
+        first = ["First: download the iCTRL runner (about 2 MB) and check it."]
+    else:
+        first = []
+    if runner_up():
+        if not client("--host", RUNNER, "call", "device_info", quiet=True):
+            return "pair", first + ["Pair a-Shell with the runner: a notification to allow.",
+                                    "Then make a test call."]
+        if os.path.exists(MINIS_OFFERED):
+            return "test", first + ["Make a test call. Everything is installed."]
+        return "minis", first + ["Make a test call, then open SideStore with Minis."]
+    if too_old() and not sidestore_recorded():
+        return "ios", first + ["Stop: this iPhone runs iOS %s, and iOS 27 is needed." % too_old()]
+    if not siboot_build():
+        return "siboot", first + ["Install siboot from its author's script.",
+                                  "(ictrl-setup go alone would only show the line for it.)"]
+    sb = load_siboot()
+    if sb is not None and mobile_only(sb):
+        return "wifi", first + ["Stop: mobile data without Wi-Fi. Join Wi-Fi first."]
+    if not sidestore_recorded():
+        stopped = new_stop()
+        if stopped and sb is not None and not searches_alone(sb["session"]) and stopped[1].startswith(LINK_STOPS):
+            return "search", first + ["Update siboot if there is a newer one, look for the",
+                                      "iPhone's pairing service, then open siboot."]
+        if stopped:
+            return "explain", first + ["Update siboot if there is a newer one, then say why it",
+                                       "stopped last time and what to do. siboot opens on the",
+                                       "tap after that."]
+        return "siboot-opens", first + ["Update siboot if there is a newer one, open it and start",
+                                        "the SideStore install. You: Loopback, pairing code,",
+                                        "Apple Account sign-in, trust."]
+    if port_held():
+        return "port", first + ["Stop: another app holds Loopback's port. Swipe SideStore",
+                                "away in the App Switcher first."]
+    return "mount", first + ["Mount the developer disk image (Loopback must be on).",
+                             "Then start the runner; or, if it isn't on this iPhone yet,",
+                             "open SideStore with it to install."]
+
+
+def preview():
+    _, lines = next_tap()
+    say("The next tap of Install / Continue would:")
+    for line in lines:
+        say("  " + line)
+    say("Nothing was changed. To do it: ictrl-setup go")
+    return 0
+
+
+def show_log():
+    lines = log_lines(80)
+    if not lines:
+        say("The setup has no log yet: it starts with the next tap.")
+        return 1
+    for line in lines:
+        print(line, flush=True)
     return 0
 
 
@@ -1986,6 +2204,9 @@ def report():
         lines += ["  " + text for text in kept[-60:]]
     else:
         lines += ["", "siboot's log shows no stopped install."]
+    own = log_lines(60)
+    if own:
+        lines += ["", "What the setup said last:"] + ["  " + x for x in own if x.strip()]
     text = scrub("\n".join(lines)) + "\n"
     for line in text.splitlines():
         say(line)
@@ -2044,6 +2265,8 @@ def reset(confirm=None):
         say("  Documents/ictrl (the runner package, the client, its pairing")
         say("  key, a downloaded Minis, this setup's notes)")
         say("  the commands: " + (", ".join(here) or "none are installed"))
+        if os.path.isdir(READINGS):
+            say("  Documents/ictrl-ocr (the text ictrl-ocr has read so far)")
         say("It does not touch siboot, SideStore, the runner app, Minis or")
         say("WireGuard: delete those from the Home Screen like any app.")
         say("siboot's own files are Documents/.siboot and Documents/bin/siboot.")
@@ -2055,6 +2278,7 @@ def reset(confirm=None):
     for name in here:
         os.remove(os.path.join(BIN, name))
     shutil.rmtree(WORK, ignore_errors=True)
+    shutil.rmtree(READINGS, ignore_errors=True)
     say("Removed. To install again, tap the page's button.")
     if os.path.isfile(KEY_BACKUP):
         say("Documents/ictrl-key-backup.json was left where it is.")
@@ -2075,7 +2299,8 @@ def main(argv):
                 "have-sidestore": have_sidestore, "status": status, "report": report, "help": show_help,
                 "runner": runner_again, "update-runner": update_runner, "pinned-runner": pinned_runner,
                 "minis-verified": minis_verified, "jit": jit, "reset": reset, "doctor": doctor,
-                "minis-latest": minis_latest, "backup-key": backup_key, "restore-key": restore_key}
+                "minis-latest": minis_latest, "backup-key": backup_key, "restore-key": restore_key,
+                "preview": preview, "log": show_log, "ocr": ocr}
     # the few that take one more word
     takes = {"jit": None, "reset": ("yes",), "minis-verified": ("basic",), "minis-latest": ("basic",)}
     name = argv[0] if argv else "go"
@@ -2084,6 +2309,10 @@ def main(argv):
             extra and takes[name] is not None and extra[0] not in takes[name]):
         say(__doc__)
         return 2
+    if name not in ("status", "why", "report", "help", "log", "preview", "reset"):      # these only look, or remove the log
+        trim_log()
+        logging["on"] = True
+        logged("== %s  ictrl-setup %s, %s%s" % (time.strftime("%Y-%m-%d %H:%M:%S"), VERSION, name, "".join(" " + x for x in extra)))
     try:
         if name in ("minis-verified", "minis-latest") and extra:
             return commands[name]("minis-basic")
