@@ -1,0 +1,213 @@
+Reads text pasted or piped in (Shortcuts Extract Text, clipboard, file)
+Reads word boxes from a tesseract TSV file
+Reads word boxes from a plain JSON list
+Uses a-Shell's ocr command without building a shell string
+Uses tesseract when it is installed (computer or Claude)
+A failed read is reported as an error, never as DO NOT REPLY
+One bad file never stops the rest of the batch
+Reads a whole folder in natural file-name order
+Skips hidden files, non-images and the pipeline test screenshot
+Skips exact duplicate files by SHA-256
+Normalises Unicode and strips zero-width and control characters
+Keeps the raw line beside every cleaned line
+Straightens curly quotes, apostrophes and odd spaces
+Repairs ellipsis characters and spaced-out dots
+Repairs the pronoun I read as l, 1 or a bar
+Strips bubble-edge junk such as bars and brackets at line ends
+Repairs 0 and 1 read inside ordinary words
+Repairs O, l, S and B read inside digit runs
+Repairs app wording such as Your Tum to Your Turn
+Rejoins words hyphen-split across two lines
+Splits glued words (Inahurry to In a hurry) with a built-in dictionary
+Leaves stretched slang alone (Sooooooo, Heyyyyyyy)
+Keeps emoji and labels emoji-only messages
+Labels symbol junk left where an emoji was misread
+Drops words the reader itself scored as low confidence
+Drops stray punctuation-only tokens
+Normalises clock times (8 :00PM to 8:00 PM)
+Repairs the You: prefix (You; Vou:)
+Collapses a line read twice in a row
+Flags previews cut off with dots as truncated
+Removes the status-bar clock
+Removes battery, signal and carrier tokens
+Removes back-arrow and menu glyphs from the header
+Removes the safety banner in any line wrap
+Removes the conversation-starter prompt
+Removes the message-box placeholder
+Removes Delivered, Read, Seen and Sent receipts
+Removes the Matches and Conversations titles
+Turns the Your Turn badge into a flag
+Turns the unread dot into a flag
+Drops text from the profile photo strip above the chat
+Drops the side pull-tab glyph at the screen edge
+Drops on-screen keyboard rows
+Drops notification banners
+Drops Messenger, iMessage and WhatsApp screen wording
+Tells chat screens from inbox screens
+Reads the contact name from the chat header
+Strips verified and camera badges from names and snaps to known names
+Parses date and time separators into ISO timestamps
+Groups lines into bubbles by vertical spacing
+Tells sides by left or right position when boxes are known
+Tells sides by bubble colour
+Marks a side as unknown instead of guessing
+Joins the lines of one bubble into one message
+Keeps a message that is only a phone number
+Keeps short messages such as Hi, Ok and K
+Labels emoji-only bubbles as [emoji]
+Keeps text printed on photos out of the messages
+Keeps back-to-back messages from one person separate
+Works out whose move it is
+Records the source file and position of every message
+Scores every message and flags the ones to double-check
+Reads inbox rows as name, preview and time
+Reads You: previews as sent by you
+Reads the unread state of each row
+Reads the Your Turn state of each row
+Flags rows whose name is hidden as Chat
+Keeps the cut-off bottom row and flags it partial
+Flags a truncated preview
+Reads the day or time on each row
+Numbers repeated names (Ann, Ann 2)
+Merges inbox rows repeated across scrolling screenshots
+Stitches overlapping screenshots of one chat
+Matches repeated messages despite small reading differences
+Groups every screenshot of one contact into one chat
+Orders chats by their newest timestamp when one is known
+Collapses a screenshot saved twice under two names
+Remembers finished files so a rerun reads only new ones
+Finds phone numbers written with dots, dashes, spaces or brackets
+Finds numbers spelled out in words
+Finds numbers hidden behind symbols or the words dot and dash
+Formats numbers as +1 and 504-555-0142
+Leaves your own number out of the alerts
+Ignores times, years, prices and ZIP codes
+Pins a NUMBER ALERT list on top and marks those chats no-draft
+Writes contact cards named with the person and the app
+Flags pushes to WhatsApp, Telegram, Signal and similar apps
+Scores scam signals with reasons, whole words only
+Never flags anyone by first name alone
+Pulls out links and email addresses
+Flags when her last message is a question waiting on you
+Lists meet-up days without mistaking Happy Friday for a plan
+Writes a short plain-text report sized for the phone
+Writes JSON
+Writes a spreadsheet CSV guarded against formula injection
+Copies the report to the clipboard in a-Shell
+Prints totals and every error, and fails only if every file failed
+Runs a built-in self-test on the phone
+Leaves no temp files and writes nothing outside the output folder
+Masks phone numbers on request, and lists every enhancement
+Reads screen recordings by pulling frames with ffmpeg
+Skips recording frames that look the same as the one before
+Takes known names from a contacts .vcf file
+Takes known names from a .csv file
+Learns the names it reads cleanly and saves them for next time (--learn)
+Spots dark-mode screenshots by their page colour
+Short app names for contact cards (--app messages, messenger, match, whatsapp)
+Removes more Messages, Messenger and Match screen wording (Edited, Sent as Text Message)
+Moves finished screenshots into a done folder (--archive)
+Prints JSON alone for other tools to read (--json)
+With no arguments reads the shots folder into ocr_out
+Sets itself up: folders, settings file, self-test (--setup)
+Checks what this phone can do: ocr, Pillow, ffmpeg, clipboard (--doctor)
+Cuts every bubble out and reads it alone, so messages never bleed into each other
+Knows who said each line on the iPhone too, where the text reader gives no positions
+Turns white-on-colour bubbles into clean black text before reading
+Reads bubble sides and text in dark mode
+Reads blue, green and gradient bubbles (Messenger, iMessage, SMS)
+Reads WhatsApp in light and dark, pale green bubbles included
+Keeps WhatsApp's in-bubble clock out of the message and uses it as the time
+Works out which app a screen came from by its wording and colours
+Adapts to any iPhone width
+Finds the page colour by itself, so tinted wallpapers work
+Opens pictures with Pillow, ffmpeg or plain Python, whichever the phone has
+Reads PNG pixels with no library at all
+Follows a photo's rotation tag
+Finds emoji by colour and puts [emoji] back in the right place in the line
+Reads replies that are only an emoji
+Wipes emoji before reading so they are not read as letters
+Rereads only the weak lines, at double size
+Finds inbox rows by their ink instead of guessing which lines belong together
+Never reads a profile photo as text or as a bubble
+Tells a photo sent in the chat from a bubble
+Marks a bubble the edge of the screen cut in half
+Keeps unsure words inside a clean bubble instead of dropping them
+Finds the centred name that Messages uses
+Takes the name from the match or location line when the header cannot be read
+Reads her town from the location line
+Keeps match, smile and heart lines out of the messages
+Tries a blank read again in fast mode, then at double size
+Reads other languages (--lang)
+Works out when a screenshot was taken: photo date, file name, then file date
+Turns Sun, Yesterday, 3d and 6:05 PM into real dates
+Gets dates without a year right across New Year
+Reads 12/7/26 dates and weekday-plus-date lines
+Takes a date from you when files have none (--date)
+Joins a scrolling screen recording into one tall picture before reading
+Handles scrolling up, down or both ways
+Reads the still, sharp frames and skips the moving ones
+Splits a recording that shows more than one chat
+Reads tall full-page screenshots
+Says plainly when a recording is sideways or too long
+Skips the same screen saved twice when only the clock changed
+Joins screens of a chat in any order, older ones in front
+Keeps the cleaner read when a message shows up on two screens
+Completes a cut-off bubble from the next screenshot
+Says when two screens do not overlap and messages may be missing
+Keeps two women with the same name apart by their profile photo
+Puts a name on inbox rows hidden as Chat, by photo
+Ties an inbox row to a chat by its last line when there is no photo
+Gives same-named people steady numbers across chats and inbox
+Lets the newer of chat and inbox decide whose move it is
+Builds a Waiting on you list, oldest first, with days waited
+Counts from her first unanswered message, not her last
+Lists people who went quiet after you wrote
+Moves anyone who asked you to stop to a Leave alone list
+Keeps the app's own assistant off the waiting list
+Does not count a reaction as a message waiting on you
+Shows the file and row for people whose name is hidden
+Keeps names you choose off the list (--ignore)
+Remembers who is waiting between runs
+Takes someone off the list once you answered (--done NAME)
+Marks what is new since the last run
+Says how old the screenshots are
+Pulls out every question she asked since your last message
+Saves the waiting list as its own small file
+Prints only the waiting list (--waiting)
+Repairs rn for m, vv for w and I for l when that makes a real word
+Repairs lt's, lf, ln and ls at the start of a sentence
+Repairs 0k and leaves 21st and 100th alone
+Repairs joined letters and full-width letters
+Swaps look-alike foreign letters in links and words, and flags them
+Closes the gap before a comma or full stop
+Rejoins links split over two lines
+Repairs I am a when it is read as one word
+Repairs names that start with a capital I
+Labels reactions, missed calls, voice notes, photos and unsent messages
+Drops the You replied to heading from replies
+Finds a phone number sent in two bubbles
+Finds numbers typed with emoji digits
+Finds numbers mixed from words and digits
+Names the Louisiana area of a number
+Flags toll-free numbers and makes no contact card for them
+Keeps extensions
+Marks numbers already in your contacts (--contacts)
+Flags one number given by two people
+Lists usernames for other apps
+Lists money amounts she mentions
+Hides one-time codes
+Hides card numbers and ID-shaped numbers
+Refuses bank and password screens and keeps nothing from them
+Skips pictures that are not chats and says why
+Flags crypto wallets and shortened links
+Flags the same long message sent by two people
+Turns plans like Friday at 7 into a date and time
+Makes a calendar file of those plans, marked tentative
+Makes a report page that opens in Safari, light or dark
+Makes one text file per person
+Writes each file whole or not at all
+Checks the settings file and names what is wrong
+Searches messages or shows one person (--find, --who)
+Reads the screenshots you allow a-Shell to see (--photos)
+Updates itself and checks the download before swapping it in (--update)

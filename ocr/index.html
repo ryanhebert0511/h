@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' data:; img-src 'self' blob: data:; media-src blob:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>OCR Plus</title>
+<meta name="description" content="Reads chat screenshots on your phone and lists who is waiting on a reply.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OCR Plus">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101214" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { color-scheme: light dark; --ink: #15181c; --soft: #59626e; --line: #dfe3e8; --paper: #fff; --lift: #f4f6f8; --mid: #9a5b00; --old: #b3261e; --bubble: #e9edf1; --mine: #1f4f8a; --focus: #1a66d6; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #eef1f4; --soft: #a0a9b4; --line: #2b3036; --paper: #101214; --lift: #191d21; --mid: #f0b45a; --old: #ff9187; --bubble: #262b31; --mine: #2b5f9f; --focus: #78adff; } }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.45 -apple-system, system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 38rem; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 1.75rem) 1.25rem calc(env(safe-area-inset-bottom) + 3rem); }
+  [hidden] { display: none !important; }
+  h1, h2 { line-height: 1.15; text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(1.9rem, 8vw, 2.6rem); font-weight: 750; letter-spacing: -0.02em; }
+  h2 { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; }
+  h2:focus { outline: none; }
+  p { margin: 0.6rem 0; }
+  .soft { color: var(--soft); font-size: 0.92rem; }
+  .pick { position: relative; display: block; margin: 1.4rem 0 0.4rem; padding: 1.05rem; border-radius: 14px; background: var(--ink); color: var(--paper); text-align: center; font-weight: 650; font-size: 1.1rem; }
+  .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 1rem; }
+  .pick:focus-within, a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .busy { opacity: 0.45; pointer-events: none; }
+  progress { width: 100%; height: 8px; accent-color: var(--ink); }
+  #trouble, .warn { color: var(--old); font-weight: 600; }
+  #results { margin-top: 2.4rem; }
+  .people { list-style: none; margin: 0.8rem 0 0; padding: 0; }
+  .who { display: grid; grid-template-columns: 3.6rem 1fr auto; gap: 0.2rem 0.9rem; align-items: start; padding: 0.95rem 0; border-top: 1px solid var(--line); transition: opacity 0.2s; }
+  .gone { opacity: 0; }
+  .age { text-align: right; color: var(--soft); }
+  .age b { display: block; font-size: 2.1rem; line-height: 0.95; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+  .age span { font-size: 0.8rem; }
+  .mid { color: var(--mid); } .old { color: var(--old); }
+  .name { font-weight: 650; overflow-wrap: anywhere; }
+  .tag { font-style: normal; font-size: 0.78rem; font-weight: 600; border: 1px solid currentColor; border-radius: 6px; padding: 0 0.35rem; margin-left: 0.45rem; color: var(--soft); }
+  .body p { margin: 0.1rem 0; overflow-wrap: anywhere; }
+  button, .btn { font: inherit; font-size: 0.95rem; font-weight: 600; min-height: 44px; padding: 0.5rem 0.9rem; border-radius: 10px; border: 1px solid var(--line); background: var(--lift); color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+  .acts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1.1rem 0; }
+  #numbers { background: var(--lift); border-radius: 14px; padding: 1rem 1.1rem; margin: 1.1rem 0; }
+  #numbers ul { margin: 0.5rem 0; padding: 0; list-style: none; } #numbers li { padding: 0.25rem 0; }
+  a { color: inherit; }
+  details { border-top: 1px solid var(--line); padding: 0.25rem 0; }
+  summary { font-weight: 650; padding: 0.7rem 0; cursor: pointer; }
+  .chat { margin-left: 0.6rem; }
+  .msg { width: fit-content; max-width: 84%; padding: 0.5rem 0.8rem; border-radius: 16px; margin: 0.3rem 0; overflow-wrap: anywhere; }
+  .her { background: var(--bubble); } .me { background: var(--mine); color: #fff; margin-left: auto; } .un { color: var(--soft); border: 1px dashed var(--line); }
+  .when { text-align: center; color: var(--soft); font-size: 0.82rem; }
+  .row { margin: 0; padding: 0.5rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  .peek { position: fixed; right: 8px; bottom: 8px; width: 54px; height: 117px; border-radius: 8px; border: 1px solid var(--line); object-fit: cover; }
+  .rest { margin-top: 2.6rem; }
+  label { display: block; font-weight: 600; margin: 0.8rem 0 0.25rem; }
+  input[type=tel], input[type=text] { width: 100%; font: inherit; padding: 0.65rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); }
+  #featurelist { padding-left: 2.2rem; font-size: 0.94rem; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>See who's waiting on you</h1>
+  <p>Pick your chat and inbox screenshots, or a screen recording of you scrolling. They're read here on your phone and never uploaded.</p>
+  <label class="pick" id="pick"><span>Choose screenshots</span><input type="file" id="files" accept="image/*,video/*" multiple aria-label="Choose screenshots or recordings"></label>
+  <p class="soft">Facebook Dating, Messenger, Messages and WhatsApp, light or dark.</p>
+  <div id="work" hidden role="status"><progress id="bar"></progress><p class="soft" id="line"></p></div>
+  <p id="trouble" hidden role="alert"></p>
+  <noscript><p>This page needs JavaScript turned on.</p></noscript>
+
+  <section id="results" hidden>
+    <h2 id="headline" tabindex="-1"></h2>
+    <p class="soft" id="asof"></p>
+    <div id="numbers" hidden><h2>Phone numbers</h2><ul id="numlist"></ul><button id="card">Save contact card</button></div>
+    <ol class="people" id="waiting"></ol>
+    <div class="acts"><button id="copylist">Copy this list</button><button id="copyall">Copy full report</button><button id="save">Save as spreadsheet</button></div>
+    <div id="more"></div>
+  </section>
+
+  <section class="rest">
+    <details><summary>Settings</summary>
+      <label for="number">Your own number</label><input type="tel" id="number" autocomplete="off" placeholder="So it never counts as hers">
+      <label for="ignore">Names to keep off the list</label><input type="text" id="ignore" autocomplete="off" placeholder="Separate with commas">
+      <p class="soft">These settings and the list of who's waiting are kept in this browser only.</p>
+      <button id="forget">Forget everything</button>
+    </details>
+    <details><summary>Put it on your Home Screen</summary><p>In Safari, tap Share, then Add to Home Screen. After the first run it opens and reads with no signal.</p></details>
+    <details><summary>Install it in a-Shell too</summary>
+      <p>For folders, spreadsheets and typed commands. Needs <a href="https://apps.apple.com/app/id1473805438">a-Shell</a>. Tap Install, and a-Shell downloads it, sets it up and tests it.</p>
+      <div class="acts"><a class="btn" id="ashell" href="#">Install in a-Shell</a><button id="copyline">Copy the line instead</button></div>
+    </details>
+    <details id="features"><summary>Everything it does</summary><ol id="featurelist"></ol></details>
+    <p class="soft">It only reads. It never sends a message for you. Text reading by <a href="https://github.com/naptha/tesseract.js">Tesseract.js</a>, Python by <a href="https://pyodide.org">Pyodide</a>. <a href="NOTICES.txt">Notices</a></p>
+  </section>
+</main>
+<script src="lib/tesseract.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
