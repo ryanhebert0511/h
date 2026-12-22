@@ -33,6 +33,7 @@ import hashlib
 import json
 import os
 import errno
+import http.client
 import inspect
 import runpy
 import selectors
@@ -48,7 +49,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.11"
+VERSION = "2.12"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -171,8 +172,12 @@ def fetch_runner():
         with urllib.request.urlopen(BASE + RUNNER_IPA, timeout=60, context=tls_context()) as r, \
                 open(part, "wb") as f:
             shutil.copyfileobj(r, f)
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        say("The download failed (%s)." % e)
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
+        say("The download failed (%s)." % (" ".join(str(e).split()) or type(e).__name__))
+        try:
+            os.remove(part)             # a cut-off download is not kept
+        except OSError:
+            pass
         return False
     got = sha256(part)
     if got != RUNNER_SHA256:
