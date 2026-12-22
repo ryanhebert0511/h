@@ -28,11 +28,18 @@ jobs:
           git checkout --quiet FETCH_HEAD
       - name: The tools the checks use
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-spa imagemagick poppler-utils fonts-dejavu-core dash > /dev/null
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyflakes ruff bandit vermin html5lib pyyaml shellcheck-py cryptography
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyflakes ruff bandit vermin html5lib pyyaml shellcheck-py cryptography pillow
       - name: Upstream sources, at the commits the checks were written against
         run: sh ictrl/checks/upstream.sh "$RUNNER_TEMP/up"
+      - name: ictrl-ocr, its 100 features on real pictures
+        run: |
+          export PATH="$RUNNER_TEMP/venv/bin:$PATH" ICTRL_UPSTREAM="$RUNNER_TEMP/up"
+          python ictrl/checks/ocr_checks.py
       - name: All checks
+        if: always()
         run: |
           export PATH="$RUNNER_TEMP/venv/bin:$PATH" ICTRL_UPSTREAM="$RUNNER_TEMP/up" ICTRL_HEAVY=1
           python ictrl/checks/run_checks.py

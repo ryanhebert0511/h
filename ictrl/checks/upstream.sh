@@ -26,9 +26,10 @@ get "$UP/sidestore_src" SideStore/SideStore 613382511840fe3a8bcbb604eeb16edee492
   /SideStore/DeepLinks/URLHandler.swift /AltStore/Info.plist
 get "$UP/ashell_src/repo" holzschu/a-shell e6704ec7a3d616c5cf89fb6994c55f8fb374025b \
   /a-Shell/Info.plist /a-Shell/SceneDelegate.swift /a-Shell-mini-Info.plist \
-  /a-Shell/ExtraCommands.swift /Util/CommandEnvironment.swift
+  /a-Shell/ExtraCommands.swift /a-Shell/AppDelegate.swift /Util/CommandEnvironment.swift \
+  /a-Shell.xcodeproj/project.pbxproj
 get "$UP/ashell_src/ios_system" holzschu/ios_system 311c82db5f8b3b5b40595e76af71206fdc979cc9 \
-  /ios_system.m
+  /ios_system.m /text_cmds_grp/say.m
 
 # The runner package, kept only if it is the one the setup pins.
 IPA="$UP/ictrl/iCTRLUITests-Runner.ipa"

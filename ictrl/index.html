@@ -52,6 +52,12 @@
   </div>
 
   <details class="card">
+    <summary>Read the text in pictures (works without the rest)</summary>
+    <p class="soft"><code>ictrl-ocr</code> reads photos, screenshots and PDFs with Apple's own text recognition, on the iPhone. It needs only a-Shell 2.4.1 or a-Shell mini 2.5.0, or later. The button above installs it too.</p>
+    <a class="alt" href="ocr.html">Install it alone, and see its 100 features</a>
+  </details>
+
+  <details class="card">
     <summary>What the button does</summary>
     <ol>
       <li>Updates the setup, and siboot through siboot's own updater.</li>
@@ -77,14 +83,15 @@
     <summary>Other buttons</summary>
     <p class="soft">These open a-Shell and run one command each. They exist after the setup has installed its commands.</p>
     <a class="alt" id="status" href="#">Status: where everything stands</a>
+    <a class="alt" id="preview" href="#">Preview: what the next tap would do</a>
     <a class="alt" id="doctor" href="#">Doctor: test each link, say what to fix first</a>
     <a class="alt" id="finish" href="#">Pair and test</a>
     <a class="alt" id="check" href="#">Check the runner</a>
     <a class="alt" id="runner" href="#">Hand the runner to SideStore again</a>
     <a class="alt" id="report" href="#">Copy a report to paste when asking for help</a>
     <a class="alt" id="help" href="#">Show the steps (they are kept on the phone)</a>
-    <p class="soft">Doctor checks, in order: free space, siboot, Wi-Fi, Loopback's port, whether Loopback carries traffic, the iPhone's pairing service, the runner and GitHub. It starts siboot's Loopback server for a few seconds to do it, so turn Loopback on first.</p>
-    <p class="soft">The report holds the status and siboot's last log lines, with e-mail addresses and long numbers blanked. It holds no password and no key. The steps are also in Files: On My iPhone &rsaquo; a-Shell &rsaquo; ictrl &rsaquo; README.txt, readable offline.</p>
+    <p class="soft">Doctor checks, in order: the iOS version, free space, siboot, Wi-Fi, Loopback's port, whether Loopback carries traffic, the iPhone's pairing service, the runner, picture reading and GitHub. It starts siboot's Loopback server for a few seconds to do it, so turn Loopback on first.</p>
+    <p class="soft">The report holds the status, siboot's last log lines and what the setup said on its last runs, with e-mail addresses and long numbers blanked. It holds no password and no key. The steps are also in Files: On My iPhone &rsaquo; a-Shell &rsaquo; ictrl &rsaquo; README.txt, readable offline.</p>
   </details>
 
   <details class="card">
@@ -165,12 +172,12 @@
   </details>
 
   <p class="soft" style="margin-top:1.5rem">The setup downloads iCTRL from <a href="https://github.com/OpenMinis/iCTRL">OpenMinis/iCTRL</a> and siboot from <a href="https://github.com/FrizzleM/siboot">FrizzleM/siboot</a>. Your Apple Account password is typed into siboot, never into this page or its script.</p>
-  <p class="soft">Setup 2.14 for iCTRL v1.98.16. First run on an iPhone 18 Pro (13 Dec 2026): the bootstrap, siboot, Loopback and pairing worked, and siboot stopped at its device link. The port search, the self-starting install, the steps after it and everything added since have run only against stand-ins, not on an iPhone: each prints what to do by hand if it fails.</p>
+  <p class="soft">Setup 2.15 for iCTRL v1.98.16. First run on an iPhone 18 Pro (13 Dec 2026): the bootstrap, siboot, Loopback and pairing worked, and siboot stopped at its device link. The port search, the self-starting install, the steps after it and everything added since have run only against stand-ins, not on an iPhone: each prints what to do by hand if it fails.</p>
 </main>
 <script>
   const line = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/install.sh | sh";
   document.getElementById("go").href = "ashell:" + encodeURIComponent(line);
-  for (const name of ["finish", "check", "status", "doctor", "runner", "report", "help", "minis", "minis-basic", "minis-verified", "minis-latest"]) {
+  for (const name of ["finish", "check", "status", "preview", "doctor", "runner", "report", "help", "minis", "minis-basic", "minis-verified", "minis-latest"]) {
     document.getElementById(name).href = "ashell:" + encodeURIComponent("ictrl-setup " + name);
   }
   for (const button of document.querySelectorAll(".cp")) {

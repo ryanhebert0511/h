@@ -229,7 +229,7 @@ def _():
     have = set(re.findall(r'"([a-z-]+)":', table))
     asked = page_commands(js)
     assert asked == {"finish", "check", "status", "doctor", "runner", "report", "help", "minis", "minis-basic",
-                     "minis-verified", "minis-latest"}, asked
+                     "minis-verified", "minis-latest", "preview"}, asked
     assert asked <= have, asked - have
     # Minis goes through the setup, so its checksum check is never skipped: the page itself hands SideStore nothing.
     assert "sidestore://" not in read(PAGE) and "sideinstaller.com" not in read(PAGE)
@@ -1872,7 +1872,7 @@ def _():
     box = Sandbox(siboot=False)
     try:
         out = box.setup("status").stdout
-        for line in ("ictrl-setup 2.14, runner package v1.98.16", "siboot      not installed", "SideStore   not installed yet",
+        for line in ("ictrl-setup 2.15, runner package v1.98.16", "siboot      not installed", "SideStore   not installed yet",
                      "Runner      not answering on 127.0.0.1:8200", "Minis       not handed to SideStore yet",
                      "Next        tap Install / Continue"):
             assert line in out, (line, out)
@@ -2323,7 +2323,7 @@ def _():
         for text in (r.stdout, clip):
             assert "example.co.uk" not in text and "555-0142" not in text and "123456789012" not in text, text
             assert "owner <email> at <number> id <number>" in text, text
-            assert "ictrl-setup 2.14, runner package v1.98.16" in text and "siboot's last stop: No connection to the device" in text, text
+            assert "ictrl-setup 2.15, runner package v1.98.16" in text and "siboot's last stop: No connection to the device" in text, text
             assert "device: port 49152 refused" in text and "siboot      9.9.9 installed" in text, text
         assert re.match(r"ictrl-setup report, \d{4}-\d\d-\d\d \d\d:\d\d\n", clip), clip[:60]
         m = setup_module()
@@ -2354,7 +2354,7 @@ def _():
         table = re.search(r"commands = \{(.*?)\}", read(PY), re.S).group(1)
         have = set(re.findall(r'"([a-z-]+)":', table))
         assert have >= {"go", "status", "report", "help", "runner", "update-runner", "pinned-runner", "minis-verified", "jit", "reset",
-                        "doctor", "minis-latest", "backup-key", "restore-key"}, have
+                        "doctor", "minis-latest", "backup-key", "restore-key", "preview", "log", "ocr"}, have
         told = set(re.findall(r"ictrl-setup ([a-z][a-z-]*)", out.stdout))
         usage = set(re.findall(r"^    ictrl-setup ([a-z][a-z-]*)", read(PY), re.M))
         assert told <= have and usage <= have, (told - have, usage - have)
@@ -2736,6 +2736,313 @@ def _():
         box.close()
 
 
+# ------------------------------------------------------------ 2.15 additions
+
+OCR_PY = os.path.join(SITE, "ictrl_ocr.py")
+OCR_SH = os.path.join(SITE, "ocr.sh")
+
+
+@check("ictrl-ocr: the setup pins the very file published next to it; the file is clean, stdlib only, and never reads typed input")
+def _():
+    m = setup_module()
+    body = open(OCR_PY, "rb").read()
+    assert hashlib.sha256(body).hexdigest() == m["OCR_SHA256"], "ictrl_ocr.py changed: pin it again in ictrl_setup.py"
+    assert m["RAW"] == RAW, m["RAW"]
+    tree = ast.parse(body.decode(), feature_version=(3, 7))
+    used = {(n.module or "").split(".")[0] if isinstance(n, ast.ImportFrom) else a.name.split(".")[0]
+            for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
+    assert used - {"certifi"} <= set(sys.stdlib_module_names), used
+    calls = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+    assert not calls & {"input", "eval", "exec", "compile", "__import__"}, calls
+    if shutil.which("ruff"):
+        r = run(["ruff", "check", "--isolated", "--select", "F,E9,B,RET,PLE,ARG,A,PIE,ISC,ASYNC", "--ignore", "B905,RET505,RET504,ARG005",
+                 "--output-format", "concise", OCR_PY, os.path.join(HERE, "ocr_checks.py")])
+        assert r.returncode == 0, r.stdout
+    if shutil.which("bandit"):
+        r = run(["bandit", "-q", "-lll", OCR_PY])
+        assert r.returncode == 0, r.stdout
+    if shutil.which("vermin"):
+        assert "Minimum required versions: 3.7" in run(["vermin", "--no-tips", OCR_PY]).stdout
+
+
+@check("ictrl-ocr: what it relies on in a-Shell is in a-Shell's source (ocr's arguments, limit and messages, say -f, the commands' names)")
+def _():
+    swift = read(ASHELL + "/a-Shell/ExtraCommands.swift")
+    assert 'let usage = "Usage: ocr [-l language[,language...]] [--fast] [--] file ...\\n"' in swift
+    for needle in ('case "-h", "--help":', 'case "--fast":', 'case "-l":', "unsupported language for \\(mode) recognition: \\(language)",
+                   "kCGImageSourceThumbnailMaxPixelSize: 4096]", 'fputs("ocr: \\(path): \\(error.localizedDescription)\\n", thread_stderr)'):
+        assert needle in swift, needle
+    assert 'replaceCommand("ocr", "ocr_main", false)' in read(ASHELL + "/a-Shell/AppDelegate.swift")
+    system = os.path.dirname(IOS_SYSTEM)
+    assert 'getopt(argc, argv, "v:f:r:")' in read(system + "/text_cmds_grp/say.m")
+    tool = read(OCR_PY)
+    assert "ENGINE_SIDE = 4096" in tool and '["say", "-f", path]' in tool and '["magick", path, "-auto-orient"]' in tool
+
+
+@check("ocr.sh: clean for a-Shell's dash, installs the tool alone, and with no connection keeps the copy already there")
+def _():
+    assert run(["dash", "-n", OCR_SH]).returncode == 0
+    if shutil.which("shellcheck"):
+        r = run(["shellcheck", "-s", "dash", OCR_SH])
+        assert r.returncode == 0, r.stdout
+    code = "\n".join(x for x in read(OCR_SH).splitlines() if not x.lstrip().startswith("#"))
+    assert not re.search(r"(?m)^\s*(?:exit|cd)\b|<<|(?<!\|)\|(?!\|)|python3 -c", code), code
+    line = re.search(r"#   (curl .*)", read(OCR_SH)).group(1)
+    assert line == "curl -fsSL %socr.sh | sh" % RAW, line
+    page_ = read(os.path.join(SITE, "ocr.html"))
+    assert 'encodeURIComponent("%s")' % line in page_
+    home = tempfile.mkdtemp(prefix="ictrl-ocrsh-")
+    tool = os.path.join(home, "Documents", "bin", "ictrl-ocr")
+    try:
+        env = {"HOME": home, "ICTRL_BASE": "file://" + SITE, "TERM_PROGRAM": "xterm"}
+        r = run(["dash", OCR_SH], env=env)
+        assert "This runs in a-Shell" in r.stdout and not os.path.exists(tool), r.stdout + r.stderr
+        env["TERM_PROGRAM"] = "a-Shell"
+        r = run(["dash", OCR_SH], env=env)
+        assert r.returncode == 0 and "Installed." in r.stdout and open(tool, "rb").read() == open(OCR_PY, "rb").read(), r.stdout + r.stderr
+        assert os.access(tool, os.X_OK) and os.listdir(os.path.dirname(tool)) == ["ictrl-ocr"]
+        assert run([sys.executable, tool, "features"], env=env).stdout.count("\n") > 100
+        r = run(["dash", OCR_SH], env=dict(env, ICTRL_BASE="file:///nowhere"))
+        assert "Couldn't download it" in r.stdout and os.path.isfile(tool), r.stdout
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+@check("ocr.html: made from the tool's own list, 100 entries, four buttons that run what they say, and no claim of an iPhone run")
+def _():
+    path = os.path.join(SITE, "ocr.html")
+    p, text = page(path), read(path)
+    js = "".join(p.script)
+    assert set(re.findall(r'getElementById\("([^"]+)"\)', js)) == {"install", "last", "everything", "copy-text"} <= set(p.ids)
+    assert re.findall(r'encodeURIComponent\("(ictrl-ocr[^"]*)"\)', js) == ["ictrl-ocr last", "ictrl-ocr last --everything", "ictrl-ocr last --copy"]
+    m = runpy.run_path(OCR_PY, run_name="x")
+    import html as h
+    items = [h.unescape(re.sub(r"<[^>]+>", "", x)) for x in re.findall(r"<li>(.*?)</li>", text[text.index("<h2>"):], re.S)]
+    want = [x.split(" ", 1)[1] for x in m["FEATURES"].strip().splitlines() if x[0].isdigit()]
+    assert len(want) == 100 and items[-100:] == want, [a for a, b in zip(items[-100:], want) if a != b][:3]
+    starts = [int(x) for x in re.findall(r'<ol start="(\d+)">', text)]
+    assert starts == [int(re.search(r"\n%s\n(\d+) " % re.escape(t), "\n" + m["FEATURES"]).group(1)) for t in re.findall(r"(?m)^([A-Z][A-Z ,;.()a-z]+)$", m["FEATURES"])], starts
+    assert "None has run on an iPhone yet" in text and "Version %s." % m["VERSION"] in text and '<a class="alt" href="ocr.html">' in read(PAGE)
+    try:
+        import html5lib
+    except ImportError:
+        return
+    html5lib.HTMLParser(strict=True).parse(text)
+
+
+class Raw(BaseHTTPRequestHandler):
+    body = b""
+    asked = 0
+
+    def do_GET(self):
+        type(self).asked += 1
+        good = self.path == "/ictrl_ocr.py" and self.body
+        self.send_response(200 if good else 404)
+        self.send_header("Content-Length", str(len(self.body) if good else 0))
+        self.end_headers()
+        self.wfile.write(self.body if good else b"")
+
+    def log_message(self, *a):
+        pass
+
+
+@check("setup: ictrl-ocr comes with the install, only as the pinned file, and never stands in the install's way")
+def _():
+    server = HTTPServer(("127.0.0.1", 0), Raw)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    root = "http://127.0.0.1:%d/" % server.server_address[1]
+    box = Sandbox()
+    tool = os.path.join(box.docs, "bin", "ictrl-ocr")
+    dead = "http://127.0.0.1:9/tags http://127.0.0.1:9/api/ http://127.0.0.1:9/dl/"
+    env = {"ICTRL_RAW": root, "ICTRL_OFFLINE": "", "ICTRL_RELEASES": dead, "ICTRL_MINIS_RELEASES": "http://127.0.0.1:9/m http://127.0.0.1:9/d/"}
+    good = open(OCR_PY, "rb").read()
+    try:
+        for bad in (b"", b"print('something else')\n", good + b"\n"):
+            Raw.body = bad
+            r = box.setup("go", **env)
+            assert "STEP 3 of 4" in r.stdout and "comes on a later tap" in r.stdout and not os.path.exists(tool), (bad[:20], r.stdout)
+            assert not os.path.exists(tool + ".new")
+        r = box.setup("ocr", **env)
+        assert r.returncode == 1 and "could not be fetched and checked" in r.stdout and not os.path.exists(tool), r.stdout
+        assert "ictrl-ocr is not installed: ictrl-setup ocr" in box.setup("status").stdout
+        Raw.body = good
+        r = box.setup("go", **env)
+        assert "STEP 3 of 4" in r.stdout and "later tap" not in r.stdout and open(tool, "rb").read() == good and os.access(tool, os.X_OK), r.stdout
+        assert "Pictures    ictrl-ocr is installed" in box.setup("status").stdout
+        Raw.asked = 0
+        box.setup("go", **env)
+        assert Raw.asked == 0                                            # in place and right: not fetched again
+        with open(tool, "ab") as f:
+            f.write(b"# changed\n")
+        assert "another ictrl-ocr is installed" in box.setup("status").stdout
+        r = box.setup("ocr", **env)
+        assert r.returncode == 0 and "ictrl-ocr is installed: it reads" in r.stdout and open(tool, "rb").read() == good, r.stdout
+        os.makedirs(os.path.join(box.docs, "ictrl-ocr"))
+        r = box.setup("reset")
+        assert "ictrl-ocr" in r.stdout and "Documents/ictrl-ocr (the text" in r.stdout, r.stdout
+        box.setup("reset", "yes")
+        assert not os.path.exists(tool) and not os.path.exists(os.path.join(box.docs, "ictrl-ocr"))
+    finally:
+        server.shutdown()
+        server.server_close()
+        box.close()
+
+
+@check("preview: in every state it names what the next tap then does, and changes nothing itself")
+def _():
+    def tree(box):
+        out = {}
+        for base, _, names in os.walk(box.docs):
+            for n in names:
+                path = os.path.join(base, n)
+                out[os.path.relpath(path, box.docs)] = hashlib.sha256(open(path, "rb").read()).hexdigest()
+        out.pop("ictrl/.ictrl/devices.json", None)      # iCTRL's client notes which device answers at an address, whoever asks
+        return out
+
+    def agree(box, says, does, **env):
+        before = tree(box)
+        r = box.setup("preview", **env)
+        assert r.returncode == 0 and says in r.stdout and "Nothing was changed." in r.stdout, (says, r.stdout, r.stderr)
+        assert tree(box) == before, (says, set(tree(box)) ^ set(before))
+        out = box.setup("go", **env).stdout
+        assert does in out, (says, does, out)
+        return out
+    box = Sandbox(siboot=False)
+    try:
+        agree(box, "Install siboot from its author's script", "siboot isn't installed")
+        agree(box, "Stop: this iPhone runs iOS 26.4", "This iPhone runs iOS 26.4.", ICTRL_IOS="26.4")
+        os.remove(os.path.join(box.work, "iCTRLUITests-Runner.ipa"))
+        r = box.setup("preview", ICTRL_FREE_MB="20")
+        assert "It would stop: only 20 MB are free." in r.stdout, r.stdout
+        assert "First: download the iCTRL runner (about 2 MB)" in box.setup("preview").stdout and 1 << 20 < os.path.getsize(IPA) < 2 << 20
+    finally:
+        box.close()
+    box = Sandbox(sidestore=False)
+    try:
+        plain_siboot(box)
+        agree(box, "open it and start", "STEP 1 of 4")
+        agree(box, "Stop: mobile data without Wi-Fi", "mobile data without Wi-Fi", FAKE_LINKS="mobile")
+    finally:
+        box.close()
+    box = why_box(WHY_LOGS["later"][0])
+    try:
+        plain_siboot(box)
+        agree(box, "then say why it", "Done that already?")              # explained once,
+        agree(box, "open it and start", "STEP 1 of 4")                   # and the tap after that opens siboot
+    finally:
+        box.close()
+    box = why_box(WHY_LOGS["refused"][0])
+    try:
+        plain_siboot(box)
+        first, last, home = free_span()
+        try:
+            agree(box, "iPhone's pairing service, then open siboot", "Checking it now", ICTRL_PAIRING_AT="127.0.0.1:%d-%d" % (first, last))
+        finally:
+            home.close()
+    finally:
+        box.close()
+    box = Sandbox()
+    try:
+        out = agree(box, "Mount the developer disk image", "STEP 2 of 4")
+        assert "STEP 3 of 4" in out
+        agree(box, "Then start the runner", "Starting the runner", FAKE_MODE="runner")
+        with FakeRunner():
+            agree(box, "Pair a-Shell with the runner", "Pairing.")
+            agree(box, "Make a test call. Everything is installed.", "Test call (device_info):")
+            os.remove(os.path.join(box.work, "minis-offered"))
+            agree(box, "open SideStore with Minis", "STEP 4 of 4: Minis")
+        import socket
+        held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        held.bind(("127.0.0.1", 0))
+        try:
+            agree(box, "another app holds Loopback's port", "Another app holds Loopback's port", ICTRL_LOOPBACK_PORT=str(held.getsockname()[1]))
+        finally:
+            held.close()
+    finally:
+        box.close()
+
+
+@check("iOS version: told from the kernel as siboot tells it, older than 27 stops before siboot, unknown stops nothing")
+def _():
+    m = setup_module()
+    src = read(SIBOOT + "/siboot/ashell.py")
+    assert "return (major - 6 if major <= 24 else major + 1), minor" in src and "26 is 27" in src
+    kept = os.uname
+    try:
+        for release, want in (("26.4.0", (27, 4)), ("26.0.0", (27, 0)), ("25.4.0", (26, 4)), ("24.6.0", (18, 6)), ("27.0.0", (28, 0)), ("odd", None), ("26", (27, 0))):
+            os.uname = lambda r=release: os.uname_result(("Darwin", "iPhone", r, "v", "iPhone19,1"))
+            assert m["ios_version"]() == want, (release, m["ios_version"]())
+        os.uname = lambda: os.uname_result(("Linux", "x", "6.1.0", "v", "x86_64"))
+        assert m["ios_version"]() is None and m["too_old"]() == ""
+    finally:
+        os.uname = kept
+    box = Sandbox(sidestore=False)
+    try:
+        plain_siboot(box)
+        for text, stops in (("26.4", True), ("18.0", True), ("27.0", False), ("27.4", False), ("28.1", False), ("junk", False)):
+            r = box.setup("go", ICTRL_IOS=text)
+            assert ("needs iOS 27 or later" in r.stdout) == stops and ("STEP 1 of 4" in r.stdout) != stops, (text, r.stdout)
+            assert r.returncode == (1 if stops else 0), (text, r.returncode)
+        assert "iPhone      iOS 27.4\n" in box.setup("status", ICTRL_IOS="27.4").stdout
+        assert "iPhone      iOS 26.4 (27 or later is needed)" in box.setup("status", ICTRL_IOS="26.4").stdout
+        assert re.search(r"^ok iOS +27\.4$", box.setup("doctor", ICTRL_IOS="27.4").stdout, re.M)
+        r = box.setup("doctor", ICTRL_IOS="26.4")
+        assert re.search(r"^NO iOS +26\.4$", r.stdout, re.M) and "First thing to fix:\n  Update iOS" in r.stdout, r.stdout
+    finally:
+        box.close()
+    box = Sandbox()                                                      # SideStore already in: an older iOS is not this setup's business
+    try:
+        assert "STEP 2 of 4" in box.setup("go", ICTRL_IOS="26.4").stdout
+    finally:
+        box.close()
+
+
+@check("log: what each run said is kept, dated, blanked and short; the report carries it; looking writes nothing")
+def _():
+    box = Sandbox()
+    log = os.path.join(box.work, "setup.log")
+    try:
+        r = box.setup("log")
+        assert r.returncode == 1 and "has no log yet" in r.stdout and not os.path.exists(log), r.stdout
+        r = box.setup("go")
+        text = read(log)
+        assert re.match(r"== \d{4}-\d\d-\d\d \d\d:\d\d:\d\d  ictrl-setup 2\.15, go\n", text), text[:80]
+        assert text.split("\n", 1)[1] == r.stdout, (text, r.stdout)      # word for word
+        for quiet in (["status"], ["why"], ["report"], ["help"], ["log"], ["preview"], ["reset"], ["nonsense"]):
+            box.setup(*quiet)
+            assert read(log) == text, quiet
+        assert box.setup("log").stdout == "".join(x + "\n" for x in text.splitlines()[-80:])
+        out = box.setup("report").stdout
+        assert "What the setup said last:" in out and "  STEP 3 of 4" in out, out
+        # a stop with an address and a number in it
+        m = setup_module()
+        m["logging"]["on"] = True
+        g = m["logged"].__globals__
+        g["WORK"], g["SETUP_LOG"] = box.work, log
+        m["logged"]("Sign in as ann@example.com or call 225-555-0142\nid 123456789012")
+        assert read(log).endswith("Sign in as <email> or call <number>\nid <number>\n"), read(log)[-90:]
+        with open(log, "w") as f:
+            f.write("".join("line %d of an old log\n" % n for n in range(20000)))
+        box.setup("check")
+        kept = read(log).splitlines()
+        assert os.path.getsize(log) < 110000 and re.fullmatch(r"line \d+ of an old log", kept[0]) and "check" in kept[-7] + kept[-8] + kept[-9] + kept[-10], kept[-10:]
+        with open(log, "wb") as f:
+            f.write(b"\xff\xfe broken \x00\n" * 5)
+        assert "Traceback" not in box.setup("report").stdout + box.setup("log").stderr
+        box.setup("reset", "yes")
+        assert not os.path.exists(box.work)                              # the log goes with the rest, and does not come back
+    finally:
+        box.close()
+    box = Sandbox(siboot=False)                                          # a first run: lines said before the folder exists are kept too
+    try:
+        shutil.move(os.path.join(box.work, "iCTRLUITests-Runner.ipa"), box.home)
+        shutil.rmtree(box.work)
+        r = box.setup("go", ICTRL_FREE_MB="20")
+        assert "Only 20 MB are free" in read(log.replace(os.path.dirname(box.work), box.docs).replace(log, os.path.join(box.work, "setup.log"))), r.stdout
+    finally:
+        box.close()
+
+
 WORKFLOW = os.path.join(os.path.dirname(SITE), ".github", "workflows", "ictrl-checks.yml")
 if not os.path.isfile(WORKFLOW):
     WORKFLOW = os.environ.get("ICTRL_WORKFLOW") or "/home/claude/work/site/workflow/ictrl-checks.yml"
@@ -2756,7 +3063,7 @@ def _():
         assert flow["permissions"] == {"contents": "read"}, flow["permissions"]
         steps = flow["jobs"]["checks"]["steps"]
         assert all("uses" not in step for step in steps), "the workflow should need no third-party action"
-    assert "sh ictrl/checks/upstream.sh" in text and "python ictrl/checks/run_checks.py" in text
+    assert "sh ictrl/checks/upstream.sh" in text and "python ictrl/checks/run_checks.py" in text and "python ictrl/checks/ocr_checks.py" in text
     assert "secrets." not in text and "pull_request_target" not in text
     script = read(os.path.join(HERE, "upstream.sh"))
     pinned = dict(re.findall(r'^get "\$UP/([\w/]+)" [\w./-]+ ([0-9a-f]{40})', script, re.M))
@@ -2792,10 +3099,10 @@ def fetch(url, method="GET"):
 
 
 if not OFFLINE:
-    @check("live: the eight published files are the ones checked here")
+    @check("live: the twelve published files are the ones checked here")
     def _():
-        for name in ("install.sh", "ictrl_setup.py", "index.html", "start.html", "apple-touch-icon.png",
-                     "checks/run_checks.py", "checks/load_real.py", "checks/upstream.sh"):
+        for name in ("install.sh", "ictrl_setup.py", "index.html", "start.html", "apple-touch-icon.png", "ictrl_ocr.py", "ocr.sh", "ocr.html",
+                     "checks/run_checks.py", "checks/ocr_checks.py", "checks/load_real.py", "checks/upstream.sh"):
             status, body = fetch(RAW + name + "?check=" + hashlib.sha256(open(os.path.join(SITE, name), "rb").read()).hexdigest()[:8])
             assert status == 200, (name, status)
             assert body == open(os.path.join(SITE, name), "rb").read(), name + " differs from the published copy"
