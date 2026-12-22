@@ -48,6 +48,7 @@ if [ "$ictrl_ok" = 1 ] && [ ! -f "$ICTRL_DOCS/bin/siboot" ]; then
   if [ -s "$ICTRL_DIR/siboot-install.sh" ]; then
     # Its own script, run in this shell; it checks siboot's SHA-256 itself.
     # SIBOOT_NO_START: the setup opens siboot when it is its turn.
+    # shellcheck disable=SC2034  # read by siboot's installer, sourced below
     SIBOOT_NO_START=1
     . "$ICTRL_DIR/siboot-install.sh"
   else

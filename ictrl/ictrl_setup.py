@@ -48,7 +48,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.10"
+VERSION = "2.11"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -497,7 +497,9 @@ def find_pairing(sb, ports=None):
         ports = ports or [p for p in range(FIRST_PORT + 1, LAST_PORT + 1) if p != 62078]
         shown = [0]
 
-        def progress(done, total=len(ports)):
+        total = len(ports)
+
+        def progress(done):
             pct = done * 100 // max(total, 1) // 20 * 20
             if shown[0] < pct < 100:
                 shown[0] = pct
@@ -1059,7 +1061,18 @@ def main(argv):
     if name not in commands or len(argv) > 1:
         say(__doc__)
         return 2
-    return commands[name]()
+    try:
+        return commands[name]()
+    except KeyboardInterrupt:
+        say()
+        say("Stopped. " + AGAIN)
+        return 130
+    except Exception as e:  # never a Python traceback on the phone: one line, and what to do
+        say()
+        say("The setup hit an error it didn't expect:")
+        say("  %s: %s" % (type(e).__name__, " ".join(str(e).split())[:200]))
+        say("Nothing was changed by that. " + AGAIN)
+        return 1
 
 
 if __name__ == "__main__":
