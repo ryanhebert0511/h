@@ -4144,11 +4144,20 @@ def main(argv):
     except KeyboardInterrupt:
         note("Stopped.")
         return 130
+    except BrokenPipeError:     # "| head -3" has seen enough
+        return 0
     except Exception as e:      # never a Python traceback on the phone
         note("ictrl-ocr hit an error it didn't expect: %s: %s" % (type(e).__name__, " ".join(str(e).split())[:200]))
         return 2
     finally:
         shutil.rmtree(work, ignore_errors=True)
+        try:
+            sys.stdout.flush()
+        except (OSError, ValueError):
+            try:
+                sys.stdout.close()      # nobody reads it any more; Python would complain about it as it ends
+            except (OSError, ValueError):
+                pass
 
 
 if __name__ == "__main__":

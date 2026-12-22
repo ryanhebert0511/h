@@ -2847,7 +2847,7 @@ def _():
     heads = [x for x in m["FEATURES"].strip().splitlines() if not x[0].isdigit()]
     assert starts == [int(re.search(r"\n%s\n(\d+) " % re.escape(t), "\n" + m["FEATURES"]).group(1)) for t in heads], starts
     assert "None has run on an iPhone yet" in text and "Version %s." % m["VERSION"] in text and '<a class="alt" href="ocr.html">' in read(PAGE)
-    steps = m["shortcut_steps"].__code__.co_consts[1] if isinstance(m["shortcut_steps"].__code__.co_consts[1], str) else "".join(c for c in m["shortcut_steps"].__code__.co_consts if isinstance(c, str))
+    steps = run([sys.executable, OCR_PY, "shortcut"]).stdout                      # what the command itself prints
     for words in ("Get Latest Screenshots", "Put File", "Execute Command", "ictrl-ocr last --copy --once"):
         assert words in text and words in steps, words
     try:
@@ -2855,6 +2855,24 @@ def _():
     except ImportError:
         return
     html5lib.HTMLParser(strict=True).parse(text)
+
+
+@check("both tools: a following command that stops reading (| head -1) ends them quietly, not with an error")
+def _():
+    home = tempfile.mkdtemp()
+    try:
+        os.makedirs(os.path.join(home, "Documents"))
+        env = dict(os.environ, HOME=home)
+        for script, words in ((OCR_PY, ["features"]), (OCR_PY, ["shortcut"]), (OCR_PY, ["help"]), (os.path.join(SITE, "ictrl_setup.py"), ["help"]), (os.path.join(SITE, "ictrl_setup.py"), ["status"]), (os.path.join(SITE, "ictrl_setup.py"), ["doctor"])):
+            for read_first in (True, False):
+                p = subprocess.Popen([sys.executable, script] + words, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                first = p.stdout.readline() if read_first else b""
+                p.stdout.close()
+                err = p.stderr.read().decode()
+                code = p.wait()
+                assert err == "" and code in ((0,) if words != ["doctor"] else (0, 1)), (words, read_first, code, err[:300], first[:80])
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
 
 
 @check("a one-tap Shortcut: the action names and answers its steps give are a-Shell's own")

@@ -302,7 +302,14 @@ logging = {"on": False, "held": []}
 
 
 def say(text=""):
-    print(text, flush=True)
+    try:
+        print(text, flush=True)
+    except BrokenPipeError:         # "| head -5" has seen enough: the work itself goes on
+        try:
+            sys.stdout.close()
+        except OSError:
+            pass
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
     logged(text)
 
 
@@ -509,7 +516,7 @@ def install_commands():
 
 RAW = os.environ.get("ICTRL_RAW") or "https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/"
 OCR = os.path.join(BIN, "ictrl-ocr")
-OCR_SHA256 = "6162250861e9b10c5e4f229b3f857daa971be746064732c2e568aa0bbffe7e1b"
+OCR_SHA256 = "f7ec5a8d5904a274efdf3b6d960988256d988b886aaed1a1eade5a02e5995e5b"
 
 
 def ocr_installed():
