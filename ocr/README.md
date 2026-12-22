@@ -25,6 +25,7 @@ Then type `ocrplus`.
 | `ocrplus --texts FILE` | Adds saved text messages (JSON) to the same list |
 | `ocrplus --done NAME` | You answered her; takes her off the list |
 | `ocrplus --who NAME`, `--find WORDS` | One person, or a search |
+| `ocrplus --plain-emoji` | Writes `[emoji]` in place of each emoji, for other scripts |
 | `ocrplus doc FILE` | Reads a photographed document instead of a chat |
 | `ocrplus --update` | Gets the newest version, checked before it is swapped in |
 | `ocrplus --doctor` | What this phone can do |
