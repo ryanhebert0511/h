@@ -45,7 +45,9 @@ It never waits for typed input: started from a link or a pipe it has none.
 Standard library only.
 """
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -66,7 +68,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.15"
+VERSION = "2.16"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -300,7 +302,14 @@ logging = {"on": False, "held": []}
 
 
 def say(text=""):
-    print(text, flush=True)
+    try:
+        print(text, flush=True)
+    except BrokenPipeError:         # "| head -5" has seen enough: the work itself goes on
+        try:
+            sys.stdout.close()
+        except OSError:
+            pass
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
     logged(text)
 
 
@@ -507,7 +516,7 @@ def install_commands():
 
 RAW = os.environ.get("ICTRL_RAW") or "https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/"
 OCR = os.path.join(BIN, "ictrl-ocr")
-OCR_SHA256 = "2864de83eee4a45b54676c42e140007f3a2f6c083755f79af65c101f51258faa"
+OCR_SHA256 = "f7ec5a8d5904a274efdf3b6d960988256d988b886aaed1a1eade5a02e5995e5b"
 
 
 def ocr_installed():
@@ -536,20 +545,32 @@ def install_ocr():
     return True
 
 
+def try_ocr():
+    """ictrl-ocr reading the picture it carries: whether it works on this iPhone, in its own words."""
+    said, works = io.StringIO(), False
+    try:
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            works = runpy.run_path(OCR, run_name="ictrl_ocr")["main"](["test"]) == 0
+    except Exception as e:
+        said.write("ictrl-ocr is installed, but its test stopped: %s\n" % type(e).__name__)
+    for line in said.getvalue().splitlines():
+        say(line)
+    return works
+
+
 def ocr():
     if not install_ocr():
         say("ictrl-ocr could not be fetched and checked just now. If it was")
         say("updated in the last few minutes, wait five and try again.")
         return 1
     say("ictrl-ocr is installed: it reads the text in pictures and PDFs, on")
-    say("this iPhone, and needs neither the runner nor SideStore. Try:")
-    say("  ictrl-ocr last                  the newest picture in Documents")
+    say("this iPhone, and needs neither the runner nor SideStore.")
+    works = try_ocr()
+    say("More to try:")
     say("  ictrl-ocr last --phones --dates")
-    say("  ictrl-ocr features              all 100 things it does")
-    if IN_ASHELL and not ashell(["ocr", "--help"]):
-        say("It needs a newer %s first: update it in the App Store" % app_name())
-        say("(a-Shell 2.4.1, a-Shell mini 2.5.0 or later).")
-    return 0
+    say("  ictrl-ocr last 3 --chat         who wrote what in chat screenshots")
+    say("  ictrl-ocr features              all 200 things it does")
+    return 0 if works else 1
 
 
 def prepare():
@@ -558,12 +579,21 @@ def prepare():
     except OSError as e:
         say("Can't write in %s: %s" % (DOCS, e))
         return False
+    # Picture reading first: it needs nothing of what follows, so one tap
+    # leaves that much working whatever the rest still asks for.
+    had = ocr_installed()
+    if install_ocr():
+        if not had:
+            say("PICTURE READING (ictrl-ocr):")
+            try_ocr()
+            say()
+            say("PHONE CONTROL (iCTRL):")
+    elif not OFFLINE:
+        say("(ictrl-ocr, the picture reader, comes on a later tap.)")
     if not fetch_runner():
         say("Check the connection and the space. " + AGAIN)
         return False
     install_commands()
-    if not install_ocr() and not OFFLINE:
-        say("(ictrl-ocr, the picture reader, comes on a later tap.)")
     return True
 
 
@@ -1498,7 +1528,10 @@ GUIDE = [
     "READING PICTURES (needs no runner)",
     "  ictrl-ocr last              the newest picture in Documents",
     "  ictrl-ocr bill.pdf --total  just the total",
-    "  ictrl-ocr features          all 100 things it does",
+    "  ictrl-ocr last 3 --chat     who wrote what in chat screenshots",
+    "  ictrl-ocr receipts FOLDER   a table of receipts (--xlsx NAME)",
+    "  ictrl-ocr shortcut          how to make a one-tap Shortcut",
+    "  ictrl-ocr features          all 200 things it does",
     "  ictrl-setup ocr             installs or updates it",
     "",
     "IF SOMETHING STOPS",

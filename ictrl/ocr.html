@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Read the text in pictures</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
   :root { color-scheme: light dark; --ink: #14171a; --soft: #5b6470; --line: #d9dee4; --paper: #f6f7f9; --card: #fff; --go: #0b6b4f; --go-ink: #fff; }
   @media (prefers-color-scheme: dark) {
@@ -18,10 +19,10 @@
   .go { display: block; margin: 1.25rem 0 0.5rem; padding: 1rem; border-radius: 14px; background: var(--go); color: var(--go-ink); text-align: center; text-decoration: none; font-weight: 650; font-size: 1.15rem; }
   .alt { display: block; margin-top: 0.6rem; padding: 0.7rem; border-radius: 12px; border: 1px solid var(--line); text-align: center; text-decoration: none; font-weight: 600; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.1rem; margin-top: 1.25rem; }
-  h2 { font-size: 1.05rem; margin: 1.6rem 0 0.4rem; }
+  h2 { font-size: 1rem; margin: 0 0 0.4rem; }
   summary { font-weight: 650; cursor: pointer; }
   details[open] summary { margin-bottom: 0.4rem; }
-  ol { margin: 0.25rem 0 0; padding-left: 2.2rem; }
+  ol { margin: 0.25rem 0 0; padding-left: 1.25rem; }
   li { margin: 0.35rem 0; }
   a { color: inherit; }
   code, textarea { font: 0.82rem/1.4 ui-monospace, Menlo, monospace; }
@@ -34,163 +35,379 @@
 <body>
 <main>
   <h1>Read the text in pictures, on this iPhone</h1>
-  <p class="soft">ictrl-ocr runs in a-Shell and uses Apple's own text recognition through a-Shell's ocr command. It needs no runner, no SideStore and no computer. Pictures stay on the iPhone and are never changed.</p>
+  <p class="soft">One tap installs it, then it reads a test picture to show that it works. It uses Apple's own text recognition through a-Shell. No computer, no Apple Account sign-in, no developer mode.</p>
 
   <a class="go" id="install" href="#">Install ictrl-ocr</a>
-  <p class="soft">Needs <a href="https://apps.apple.com/app/id1473805438">a-Shell</a> 2.4.1 or <a href="https://apps.apple.com/app/id1543537943">a-Shell mini</a> 2.5.0, or later: update it in the App Store first.</p>
+  <p class="soft">Needs <a href="https://apps.apple.com/app/id1473805438">a-Shell</a> 2.4.1 or <a href="https://apps.apple.com/app/id1543537943">a-Shell mini</a> 2.5.0, or later: update it in the App Store first. If the button does nothing, open a-Shell once, then tap again.</p>
 
   <div class="card">
-    <h2 style="margin-top:0">First picture</h2>
-    <ol>
-      <li>Take a screenshot, tap it, then Share &rsaquo; Save to Files &rsaquo; On My iPhone &rsaquo; a-Shell.</li>
-      <li>In a-Shell, type <code>ictrl-ocr last</code>.</li>
-    </ol>
+    <h2 style="margin-top:0">Then use it</h2>
+    <p class="soft">Put a picture where a-Shell can see it: Share &rsaquo; Save to Files &rsaquo; On My iPhone &rsaquo; a-Shell. Or make the one-tap Shortcut below.</p>
     <a class="alt" id="last" href="#">Read the newest picture</a>
-    <a class="alt" id="everything" href="#">Find everything in it: phones, dates, totals</a>
-    <a class="alt" id="copy-text" href="#">Read it and copy the text</a>
+    <a class="alt" id="copy-text" href="#">Copy its text</a>
+    <a class="alt" id="everything" href="#">Find everything in it: numbers, dates, totals ...</a>
+    <a class="alt" id="chat" href="#">Chat: who wrote what in the newest three</a>
+    <a class="alt" id="receipt" href="#">Receipt: store, total, tax</a>
+    <a class="alt" id="pick" href="#">Choose photos and read them</a>
+    <a class="alt" id="evidence" href="#">Log the newest picture as evidence</a>
+    <a class="alt" id="test" href="#">Check that it works</a>
+    <a class="alt" id="update" href="#">Get the newest version</a>
+    <p class="soft">To keep these buttons at hand: Share &rsaquo; Add to Home Screen, with Open as Web App off if it shows that switch.</p>
   </div>
 
-  <h2>Where the text comes from</h2>
-  <ol start="1">
-    <li>pictures (PNG, JPEG, HEIC and more): <code>ictrl-ocr photo.png</code></li>
-    <li>PDF files, every page: <code>ictrl-ocr bill.pdf</code></li>
-    <li>several files at once, in the order given</li>
-    <li>a folder: every picture in it, photo2 before photo10</li>
-    <li><code>--deep</code>: the folders inside it too</li>
-    <li>last: the newest picture in Documents</li>
-    <li>last 3: the newest three, oldest first</li>
-    <li><code>--since</code> 2h: only pictures from the last 2 hours (m, h or d)</li>
-    <li>a .zip of pictures</li>
-    <li>the https address of a picture</li>
-    <li>clip: the text on the clipboard</li>
-    <li>a .txt file, to clean or search it the same way</li>
-    <li>- : text piped in from another command</li>
-    <li>screen: the screen now, a-Shell itself without <code>--app</code> (iCTRL runner)</li>
-    <li>screen <code>--app</code> BUNDLE-ID: opens that app, reads it, comes back</li>
-    <li>screen <code>--pages</code> 3: pages down and reads on</li>
-  </ol>
+  <details class="card">
+    <summary>Read a screenshot in one tap (a Shortcut, made once)</summary>
+    <ol>
+      <li>Open <a href="shortcuts://create-shortcut">a new Shortcut</a>.</li>
+      <li>Add <b>Get Latest Screenshots</b>.</li>
+      <li>Add a-Shell's <b>Put File</b>. File: Latest Screenshots. Overwrite existing file: on.</li>
+      <li>Add a-Shell's <b>Execute Command</b>. Command: <code>ictrl-ocr last --copy --once</code>. Open the app to execute the commands: yes.</li>
+      <li>Name it Read Screenshot. Put it on the Home Screen, the Action Button or Back Tap.</li>
+    </ol>
+    <p class="soft">It takes the newest screenshot, reads it, and leaves the text on the clipboard. <code>--once</code> deletes the copy that step 3 made, not your screenshot.</p>
+  </details>
 
-  <h2>Recognition</h2>
-  <ol start="17">
-    <li><code>--lang</code> en,es: the languages to expect</li>
-    <li><code>--fast</code>: quicker, less exact</li>
-    <li><code>--best</code>: reads the picture five ways and keeps the best reading</li>
-    <li>nothing found: tries again with the picture cleaned up, by itself</li>
-    <li>the same picture isn't read twice</li>
-    <li><code>--again</code>: reads it again anyway</li>
-    <li><code>--private</code>: keeps nothing of this reading</li>
-    <li>tall scrolling screenshots are read in pieces, so small text survives</li>
-    <li>a file that can't be read is named and the rest go on</li>
-  </ol>
+  <details class="card">
+    <summary>Receipts, chats and an evidence log</summary>
+    <ol>
+      <li><code>ictrl-ocr receipts Receipts --xlsx spending</code><br>A folder of receipts as an Excel sheet.</li>
+      <li><code>ictrl-ocr last 3 --chat --them Ann --docx talk</code><br>Three chat screenshots as one conversation, in a Word file.</li>
+      <li><code>ictrl-ocr evidence photo.jpg --note "leak under the sink"</code><br>Logs the photo with its SHA-256 fingerprint and the time, and keeps an untouched copy.</li>
+      <li><code>ictrl-ocr evidence export</code><br>The log as one page to print or send.</li>
+    </ol>
+    <p class="soft">A matching fingerprint shows that a file has not changed since it was logged. It does not show who took it or when.</p>
+  </details>
 
-  <h2>Cleaning up the picture (a copy; the original is never changed)</h2>
-  <ol start="26">
-    <li><code>--gray</code></li>
-    <li><code>--invert</code>: light text on dark</li>
-    <li><code>--contrast</code></li>
-    <li><code>--sharpen</code></li>
-    <li><code>--bigger</code> 2: twice the size (1 to 4)</li>
-    <li><code>--bw</code> 50: black and white only, split at 50%</li>
-    <li><code>--straighten</code>: a photo tilted by up to 9 degrees</li>
-    <li><code>--denoise</code>: speckles</li>
-    <li><code>--rotate</code> 90</li>
-    <li><code>--crop</code> X,Y,W,H in pixels</li>
-    <li><code>--part</code> top|bottom|left|right|middle</li>
-    <li><code>--no-bars</code>: cuts off the status bar and the home bar</li>
-    <li><code>--border</code>: a white edge, for text that touches the side</li>
-    <li><code>--flatten</code>: a see-through background becomes white</li>
-    <li><code>--keep-prepared</code>: saves the cleaned picture to look at</li>
-  </ol>
+  <details class="card">
+    <summary>What stays on the iPhone, and what doesn't</summary>
+    <p class="soft">Reading is done on the iPhone. Pictures are never changed. What was read is kept in Documents/ictrl-ocr, so the same picture isn't read twice; <code>--private</code> keeps nothing and <code>ictrl-ocr forget</code> deletes it all. Text leaves the iPhone only when you ask: <code>--translate</code> hands it to Google, and <code>--shortcut</code>, <code>--sms</code>, <code>--mail</code>, <code>--map</code> and <code>--open</code> hand it to the app they name.</p>
+  </details>
 
-  <h2>Cleaning up the text</h2>
-  <ol start="41">
-    <li>odd spaces and invisible characters go (<code>--raw</code> keeps them)</li>
-    <li>joined letters such as ﬁ become fi</li>
-    <li><code>--straight</code>: curly quotes and long dashes become plain ones</li>
-    <li><code>--join</code>: wrapped lines become paragraphs</li>
-    <li>with <code>--join</code>, words split by a hyphen are put back together</li>
-    <li><code>--dedupe</code>: a line repeated right after itself is dropped</li>
-    <li><code>--no-clock</code>: drops the status bar's clock, signal and battery</li>
-    <li><code>--no-repeats</code>: drops headers and footers that come back 3 times</li>
-    <li><code>--no-page-numbers</code></li>
-    <li><code>--fix-numbers</code>: O and l inside numbers become 0 and 1</li>
-    <li><code>--fix-links</code>: puts broken web and e-mail addresses back together</li>
-    <li><code>--min</code> 3: drops lines shorter than 3 characters</li>
-    <li><code>--bullets</code>: every kind of bullet becomes "- "</li>
-    <li><code>--stitch</code>: overlapping screenshots become one text, once each line</li>
-    <li><code>--width</code> 60: wraps the text to 60 characters</li>
-    <li><code>--one-line</code></li>
-  </ol>
+  <details class="card">
+    <summary>If the button does nothing</summary>
+    <p class="soft">Paste this line into a-Shell and press Return. It does the same thing.</p>
+    <textarea id="line" rows="3" readonly></textarea>
+    <button id="copy" type="button">Copy the line</button>
+  </details>
 
-  <h2>Finding things</h2>
-  <ol start="57">
-    <li><code>--phones</code></li>
-    <li><code>--emails</code></li>
-    <li><code>--links</code></li>
-    <li><code>--dates</code>, also as 2026-12-22 (<code>--day-first</code> for 22/12)</li>
-    <li><code>--times</code>, also as 21:41</li>
-    <li><code>--amounts</code></li>
-    <li><code>--total</code>: the total on a receipt or bill</li>
-    <li><code>--sum</code>: adds up every amount</li>
-    <li><code>--codes</code>: sign-in codes</li>
-    <li><code>--addresses</code> (US)</li>
-    <li><code>--tracking</code>: UPS, USPS and FedEx numbers whose check digit is right</li>
-    <li><code>--handles</code>: @names and #tags</li>
-    <li><code>--refs</code>: invoice, case, account and order numbers</li>
-    <li><code>--fields</code>: every "Label: value"</li>
-    <li><code>--vins</code>: car VINs whose check digit is right</li>
-    <li><code>--rows</code>: screen text side by side on one line, as a table</li>
-    <li><code>--todo</code>: bullets and numbered lines as a checklist</li>
-    <li><code>--everything</code>: all of these in one report</li>
-  </ol>
+  <h2>All 200 features</h2>
+  <details class="card">
+    <summary>WHERE THE TEXT COMES FROM</summary>
+    <ol start="1">
+      <li>pictures (PNG, JPEG, HEIC and more): ictrl-ocr photo.png</li>
+      <li>PDF files, every page: ictrl-ocr bill.pdf</li>
+      <li>several files at once, in the order given</li>
+      <li>a folder: every picture in it, photo2 before photo10</li>
+      <li>--deep: the folders inside it too</li>
+      <li>last: the newest picture in Documents</li>
+      <li>last 3: the newest three, oldest first</li>
+      <li>--since 2h: only pictures from the last 2 hours (m, h or d)</li>
+      <li>a .zip of pictures</li>
+      <li>the https address of a picture</li>
+      <li>clip: the text on the clipboard</li>
+      <li>a .txt file, to clean or search it the same way</li>
+      <li>- : text piped in from another command</li>
+      <li>screen: the screen now, a-Shell itself without --app (iCTRL runner)</li>
+      <li>screen --app BUNDLE-ID: opens that app, reads it, comes back</li>
+      <li>screen --pages 3: pages down and reads on</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>RECOGNITION</summary>
+    <ol start="17">
+      <li>--lang en,es: the languages to expect</li>
+      <li>--fast: quicker, less exact</li>
+      <li>--best: reads the picture five ways and keeps the best reading</li>
+      <li>nothing found: tries again with the picture cleaned up, by itself</li>
+      <li>the same picture isn't read twice</li>
+      <li>--again: reads it again anyway</li>
+      <li>--private: keeps nothing of this reading</li>
+      <li>tall scrolling screenshots are read in pieces, so small text survives</li>
+      <li>a file that can't be read is named and the rest go on</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>CLEANING UP THE PICTURE (a copy; the original is never changed)</summary>
+    <ol start="26">
+      <li>--gray</li>
+      <li>--invert: light text on dark</li>
+      <li>--contrast</li>
+      <li>--sharpen</li>
+      <li>--bigger 2: twice the size (1 to 4)</li>
+      <li>--bw 50: black and white only, split at 50%</li>
+      <li>--straighten: a photo tilted by up to 9 degrees</li>
+      <li>--denoise: speckles</li>
+      <li>--rotate 90</li>
+      <li>--crop X,Y,W,H in pixels</li>
+      <li>--part top|bottom|left|right|middle</li>
+      <li>--no-bars: cuts off the status bar and the home bar</li>
+      <li>--border: a white edge, for text that touches the side</li>
+      <li>--flatten: a see-through background becomes white</li>
+      <li>--keep-prepared: saves the cleaned picture to look at</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>CLEANING UP THE TEXT</summary>
+    <ol start="41">
+      <li>odd spaces and invisible characters go (--raw keeps them)</li>
+      <li>joined letters such as ﬁ become fi</li>
+      <li>--straight: curly quotes and long dashes become plain ones</li>
+      <li>--join: wrapped lines become paragraphs</li>
+      <li>with --join, words split by a hyphen are put back together</li>
+      <li>--dedupe: a line repeated right after itself is dropped</li>
+      <li>--no-clock: drops the status bar's clock, signal and battery</li>
+      <li>--no-repeats: drops headers and footers that come back 3 times</li>
+      <li>--no-page-numbers</li>
+      <li>--fix-numbers: O and l inside numbers become 0 and 1</li>
+      <li>--fix-links: puts broken web and e-mail addresses back together</li>
+      <li>--min 3: drops lines shorter than 3 characters</li>
+      <li>--bullets: every kind of bullet becomes "- "</li>
+      <li>--stitch: overlapping screenshots become one text, once each line</li>
+      <li>--width 60: wraps the text to 60 characters</li>
+      <li>--one-line</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>FINDING THINGS</summary>
+    <ol start="57">
+      <li>--phones</li>
+      <li>--emails</li>
+      <li>--links</li>
+      <li>--dates, also as 2026-12-22 (--day-first for 22/12)</li>
+      <li>--times, also as 21:41</li>
+      <li>--amounts</li>
+      <li>--total: the total on a receipt or bill</li>
+      <li>--sum: adds up every amount</li>
+      <li>--codes: sign-in codes</li>
+      <li>--addresses (US)</li>
+      <li>--tracking: UPS, USPS and FedEx numbers whose check digit is right</li>
+      <li>--handles: @names and #tags</li>
+      <li>--refs: invoice, case, account and order numbers</li>
+      <li>--fields: every "Label: value"</li>
+      <li>--vins: car VINs whose check digit is right</li>
+      <li>--rows: what stands side by side goes on one line (screen or picture)</li>
+      <li>--todo: bullets and numbered lines as a checklist</li>
+      <li>--everything: all of these, and 132, 133 and 167 to 180, in one report</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>SEARCHING</summary>
+    <ol start="75">
+      <li>--find TEXT: only the lines with it</li>
+      <li>--near: forgives misread letters (rn for m, 0 for O)</li>
+      <li>--regex: TEXT is a pattern</li>
+      <li>--context 2: two lines around each</li>
+      <li>--not TEXT: only the lines without it</li>
+      <li>--count: how many, per file</li>
+      <li>exit status 0 found, 1 not found, for Shortcuts and scripts</li>
+      <li>search TEXT: everything read before, newest first</li>
+      <li>compare A B: what changed between two pictures</li>
+      <li>--between "A" "B": the text between two phrases</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>WHAT COMES OUT</summary>
+    <ol start="85">
+      <li>--json</li>
+      <li>--csv</li>
+      <li>--md</li>
+      <li>--html: one page to open or share</li>
+      <li>--out FILE: never overwrites, it numbers the new one</li>
+      <li>--append FILE</li>
+      <li>--copy: to the clipboard</li>
+      <li>--names and --numbers: the file's name, the lines' numbers</li>
+      <li>--stats: words, lines and how clean the reading looks</li>
+      <li>--say: read aloud</li>
+      <li>--contact NAME: a contact card with the phones and e-mails found</li>
+      <li>--redact: blanks phones, e-mails, cards, SSNs and codes</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>DOING THINGS</summary>
+    <ol start="97">
+      <li>tap TEXT --app BUNDLE-ID: opens the app and taps that text (iCTRL runner)</li>
+      <li>wait TEXT 20 --app BUNDLE-ID: waits up to 20 seconds for it to appear</li>
+      <li>rename FILES: proposes names from what they say; --yes does it</li>
+      <li>forget: deletes every saved reading</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>CHAT SCREENSHOTS</summary>
+    <ol start="101">
+      <li>--chat: who wrote what, by the side each bubble is on: "Me:" and "Them:"</li>
+      <li>--me NAME --them NAME: with --chat, their names instead</li>
+      <li>--only me or --only them</li>
+      <li>with --chat, times and dates in the middle become notes: -- Today 9:41 AM --</li>
+      <li>with --chat, each bubble is one paragraph, however it was wrapped</li>
+      <li>--chat with several screenshots: one conversation, each message once</li>
+      <li>--chat --json or --csv: a "who" for each message</li>
+      <li>--chat --stats: messages and words of each side</li>
+      <li>--chat --phones (or --dates, --amounts ...): and who wrote it</li>
+      <li>--unanswered: what they asked since my last message (with --chat)</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>HOW THE PAGE IS LAID OUT</summary>
+    <ol start="111">
+      <li>--blocks: each block of text as one paragraph</li>
+      <li>--columns: newspaper columns, the left one first</li>
+      <li>--table: rows and cells, with or without ruled lines (also --csv, --md)</li>
+      <li>--trim: cuts off the empty edges</li>
+      <li>--auto: looks at the picture and picks the clean-up it needs</li>
+      <li>check FILES: why a picture is hard to read, and what helps</li>
+      <li>about FILES: size, date taken and camera</li>
+      <li>about says when a photo carries the place it was taken</li>
+      <li>clean-copy FILES: a copy without place, date and camera</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>RECEIPTS AND BILLS</summary>
+    <ol start="120">
+      <li>receipts FILES: date, store and total of each, and of all</li>
+      <li>receipts reads the store's name off the top</li>
+      <li>receipts gives tax and tip</li>
+      <li>receipts tells how it was paid, with the card's last four digits</li>
+      <li>receipts --items: every thing bought and its price</li>
+      <li>receipts checks that the prices add up to the total</li>
+      <li>receipts counts a receipt photographed twice once</li>
+      <li>receipts --by month</li>
+      <li>receipts --by store</li>
+      <li>receipts --by kind: groceries, gas, pharmacy, eating out, home, other</li>
+      <li>--xlsx FILE: an Excel sheet, money as numbers (also of tables and finds)</li>
+      <li>receipts --csv or --json</li>
+      <li>--due: what a bill asks for and by when</li>
+      <li>--returns: the last day to take it back</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>AN EVIDENCE LOG</summary>
+    <ol start="134">
+      <li>evidence FILES: logs each picture with its SHA-256 fingerprint and the time</li>
+      <li>evidence FILES --note TEXT: what it shows</li>
+      <li>evidence FILES --case NAME: a log for each matter</li>
+      <li>evidence keeps an untouched, read-only copy of each file</li>
+      <li>evidence writes down the date the photo itself gives</li>
+      <li>evidence verify: is every file still as it was logged?</li>
+      <li>evidence verify also finds log entries that were changed or removed</li>
+      <li>evidence seal: one line that stands for the whole log, to e-mail to yourself</li>
+      <li>evidence verify SEAL: is the log still the one that seal was made from?</li>
+      <li>evidence list</li>
+      <li>evidence find TEXT: in the notes and in the pictures' own words</li>
+      <li>evidence export: one page with pictures, text and fingerprints</li>
+      <li>evidence export --xlsx FILE, --csv or --json</li>
+      <li>evidence export --checksums: a list any SHA-256 tool can check</li>
+      <li>timeline FILES: every dated line from all of them, in order</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>HANDING IT OVER</summary>
+    <ol start="149">
+      <li>--translate es: opens Google Translate with the text (it goes to Google)</li>
+      <li>--language: which language it looks like</li>
+      <li>--shortcut NAME: hands the text to one of my Shortcuts</li>
+      <li>--open: opens the web address in it</li>
+      <li>--map: opens its street address in Maps</li>
+      <li>--call: its phone number, ready to dial</li>
+      <li>--sms: a new text message to its phone number</li>
+      <li>--mail: a new e-mail to its e-mail address</li>
+      <li>--calendar: a calendar file with every date still to come</li>
+      <li>pick: choose photos in Photos and read them (needs Limited Access)</li>
+      <li>shortcut: how to make a one-tap Shortcut (--once deletes its copy after)</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>READING IT RIGHT</summary>
+    <ol start="160">
+      <li>--doubt: reads twice and marks[?] the words that came out different</li>
+      <li>--sure: only the lines both readings agree on</li>
+      <li>learn WRONG RIGHT: fixes that from now on</li>
+      <li>learned, and unlearn WRONG</li>
+      <li>--names-from FILE: spells names as in my list or contacts file (.vcf)</li>
+      <li>--no-caps: LINES IN CAPITALS become ordinary sentences</li>
+      <li>--sensitive: what private things it shows, before I share it</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>MORE TO FIND</summary>
+    <ol start="167">
+      <li>--percents</li>
+      <li>--measures: weights, lengths and volumes</li>
+      <li>--serials: serial, model and part numbers; IMEIs with a right check digit</li>
+      <li>--flights</li>
+      <li>--wifi: network name and password</li>
+      <li>--people: names after Dr, Judge, Dear, From and the like</li>
+      <li>--companies</li>
+      <li>--headings</li>
+      <li>--deadlines: dates after due, by, until, expires</li>
+      <li>--laws: La. R.S., U.S.C., C.F.R. and case citations</li>
+      <li>--hours: opening hours</li>
+      <li>--isbns whose check digit is right</li>
+      <li>--barcodes: UPC and EAN numbers whose check digit is right</li>
+      <li>--ips: IP and MAC addresses</li>
+      <li>--questions: every question it asks</li>
+      <li>--top-words 10: the words that come back most</li>
+      <li>--short 3: the three sentences that say the most</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>WHAT WAS READ BEFORE</summary>
+    <ol start="184">
+      <li>search A B --all-words, or --any-word</li>
+      <li>search TEXT --since 7d</li>
+      <li>search TEXT --csv, --json or --xlsx FILE</li>
+      <li>recent: the last ten readings</li>
+      <li>show 2: the second of those again, for any option here</li>
+      <li>--new: only pictures that weren't read before</li>
+      <li>same FILES: which are the same picture, also resized or saved again</li>
+      <li>sort FILES: into Receipts, Bills, Letters, Tickets ...; --yes does it</li>
+      <li>--tag WORD: a label for this reading; search --tag WORD</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>WHAT COMES OUT, TOO</summary>
+    <ol start="193">
+      <li>--docx FILE: a Word document</li>
+      <li>--split: a text file for each picture</li>
+      <li>--large: a page in large print</li>
+      <li>--say --rate 40 --voice Samantha: slower, faster, another voice</li>
+      <li>--first 5: only the first five lines or finds</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>THE TOOL ITSELF</summary>
+    <ol start="198">
+      <li>test: reads a picture kept inside it, to prove it works on this iPhone</li>
+      <li>update: puts the newest version in place, once it proves whole</li>
+      <li>uninstall: --yes removes it and what it kept, not the evidence log</li>
+    </ol>
+  </details>
 
-  <h2>Searching</h2>
-  <ol start="75">
-    <li><code>--find</code> TEXT: only the lines with it</li>
-    <li><code>--near</code>: forgives misread letters (rn for m, 0 for O)</li>
-    <li><code>--regex</code>: TEXT is a pattern</li>
-    <li><code>--context</code> 2: two lines around each</li>
-    <li><code>--not</code> TEXT: only the lines without it</li>
-    <li><code>--count</code>: how many, per file</li>
-    <li>exit status 0 found, 1 not found, for Shortcuts and scripts</li>
-    <li>search TEXT: everything read before, newest first</li>
-    <li>compare A B: what changed between two pictures</li>
-    <li><code>--between</code> "A" "B": the text between two phrases</li>
-  </ol>
-
-  <h2>What comes out</h2>
-  <ol start="85">
-    <li><code>--json</code></li>
-    <li><code>--csv</code></li>
-    <li><code>--md</code></li>
-    <li><code>--html</code>: one page to open or share</li>
-    <li><code>--out</code> FILE: never overwrites, it numbers the new one</li>
-    <li><code>--append</code> FILE</li>
-    <li><code>--copy</code>: to the clipboard</li>
-    <li><code>--names</code> and <code>--numbers</code>: the file's name, the lines' numbers</li>
-    <li><code>--stats</code>: words, lines and how clean the reading looks</li>
-    <li><code>--say</code>: read aloud</li>
-    <li><code>--contact</code> NAME: a contact card with the phones and e-mails found</li>
-    <li><code>--redact</code>: blanks phones, e-mails, cards, SSNs and codes</li>
-  </ol>
-
-  <h2>Doing things</h2>
-  <ol start="97">
-    <li>tap TEXT <code>--app</code> BUNDLE-ID: opens the app and taps that text (iCTRL runner)</li>
-    <li>wait TEXT 20 <code>--app</code> BUNDLE-ID: waits up to 20 seconds for it to appear</li>
-    <li>rename FILES: proposes names from what they say; <code>--yes</code> does it</li>
-    <li>forget: deletes every saved reading</li>
-  </ol>
-
-  <p class="soft" style="margin-top:1.5rem">Version 1.0. Every one of the 100 was checked on real pictures with another reading engine (Tesseract) standing in for Apple's, and the screen commands against a stand-in for the runner. None has run on an iPhone yet. What it reads can be wrong: check a number before you rely on it.</p>
-  <p class="soft">What was read is kept in Documents/ictrl-ocr on the iPhone, so <code>ictrl-ocr search</code> works. <code>--private</code> keeps nothing; <code>ictrl-ocr forget</code> deletes it.</p>
-  <a class="alt" href="./">The iCTRL setup page</a>
+  <p class="soft" style="margin-top:1.5rem">Version 2.0. Each feature is checked by itself on real pictures, on a Mac with Apple's own text recognition and on Linux with another one. None has run on an iPhone yet. The main setup page is <a href="./">here</a>.</p>
 </main>
 <script>
-  document.getElementById("install").href = "ashell:" + encodeURIComponent("curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/ocr.sh | sh");
-  document.getElementById("last").href = "ashell:" + encodeURIComponent("ictrl-ocr last");
-  document.getElementById("everything").href = "ashell:" + encodeURIComponent("ictrl-ocr last --everything");
-  document.getElementById("copy-text").href = "ashell:" + encodeURIComponent("ictrl-ocr last --copy");
+  const line = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/ocr.sh | sh";
+  document.getElementById("install").href = "ashell:" + encodeURIComponent(line);
+  const commands = {
+    "last": "ictrl-ocr last",
+    "copy-text": "ictrl-ocr last --copy",
+    "everything": "ictrl-ocr last --everything",
+    "chat": "ictrl-ocr last 3 --chat",
+    "receipt": "ictrl-ocr receipts last",
+    "pick": "ictrl-ocr pick",
+    "evidence": "ictrl-ocr evidence last",
+    "test": "ictrl-ocr test",
+    "update": "ictrl-ocr update"
+  };
+  for (const [id, command] of Object.entries(commands)) {
+    document.getElementById(id).href = "ashell:" + encodeURIComponent(command);
+  }
+  const box = document.getElementById("line");
+  box.value = line;
+  document.getElementById("copy").addEventListener("click", async (e) => {
+    box.select();
+    try { await navigator.clipboard.writeText(line); e.target.textContent = "Copied"; }
+    catch (err) { document.execCommand("copy"); e.target.textContent = "Copied"; }
+  });
 </script>
 </body>
 </html>
