@@ -749,22 +749,24 @@ class Sheet:
 def by_itself(piece, opts, work):
     """The text of a piece no wider than one character. Apple's recognition
     passes over most single characters: a 2 in a cell, a K for an answer. It
-    does read three of them side by side in its fast mode, so that is asked when
-    the first answer isn't one letter or figure."""
+    does read three of them side by side in its fast mode, so that is asked, at
+    a few sizes, when the first answer isn't one letter or figure."""
     lines = [t for t in (tidy(line) for line in engine(piece, opts)) if t]
     if len(lines) == 1 and re.fullmatch(r"[^\W_]|[?!]+", lines[0]):
         return lines
     quick = argparse.Namespace(**dict(vars(opts), fast=True, lang="en"))
-    made = magick(piece, ["-duplicate", "2", "+append"], work)
-    try:
-        words = "".join(engine(made, quick)).replace(" ", "")
-    except (OSError, Stop):
-        return lines
-    finally:
-        os.remove(made)
-    if len(words) == 3 and len(set(words)) == 1 and re.match(r"[A-Za-z0-9$?!|]", words):
-        # Alone, a tall stroke is a 1 and a ring a 0 far more often than a letter.
-        return [{"I": "1", "l": "1", "|": "1", "o": "0", "O": "0"}.get(words[0], words[0])]
+    three = ["-duplicate", "2", "+append"]
+    for args in (three, ["-fuzz", "20%", "-trim", "+repage", "-bordercolor", "white", "-border", "10x20"] + three + ["-border", "20"], ["-resize", "60%"] + three):
+        made = magick(piece, args, work)
+        try:
+            words = "".join(engine(made, quick)).replace(" ", "")
+        except (OSError, Stop):
+            break
+        finally:
+            os.remove(made)
+        if len(words) == 3 and len(set(words)) == 1 and re.match(r"[A-Za-z0-9$?!|]", words):
+            # Alone, a tall stroke is a 1 and a ring a 0 far more often than a letter.
+            return [{"I": "1", "l": "1", "|": "1", "o": "0", "O": "0"}.get(words[0], words[0])]
     return lines
 
 
@@ -1011,8 +1013,8 @@ def read_chat(path, size, opts, work):
         text = one_paragraph(by_itself(piece, opts, work) if bubble and x1 - x0 <= 1.05 * (y1 - y0) else
                              [t for t in (tidy(line) for line in engine(piece, opts)) if t])
         os.remove(piece)
-        if bubble == "round" and not text:
-            continue            # a button of the app's own
+        if bubble == "round" and not text and not who:
+            continue            # a button of the app's own; at a side it could be a message, so it is shown
         if bubble:
             out.append([who, text if re.search(r"[^\W_]|[?!.]", text) else "(a picture or emoji)"])
         elif without_clock([text]) and re.search(r"[^\W_]", text):

@@ -694,7 +694,8 @@ def tall_in_pieces():
         with open(os.path.join(phone.tools, "magick"), "w") as f:           # none, as a-Shell says it, whatever this machine has
             f.write("#!/bin/sh\necho 'magick: command not found' >&2\nexit 127\n")
         r = phone.run("tall.png", "--again")
-        assert r.returncode == 0 and "Read whole, not in pieces: this a-Shell has no magick command" in r.stderr, r.stderr
+        # Read whole it is shrunk to a third: Tesseract still reads some of it, Apple's recognition none.
+        assert r.returncode == (1 if APPLE else 0) and "Read whole, not in pieces: this a-Shell has no magick command" in r.stderr, r.stderr
     swift = open(UP + "/ashell_src/repo/a-Shell/ExtraCommands.swift", encoding="utf-8").read()
     assert "kCGImageSourceThumbnailMaxPixelSize: 4096]" in swift and '@_cdecl("ocr_main")' in swift
 
