@@ -653,7 +653,8 @@ def tall_in_pieces():
             pen.text((60, 2500 + 34 * n), "Entry %d in the list" % (n + 1), font=font, fill=(0, 0, 0))
         im.save(phone.path("dense.png"))
         eq([int(re.search(r"\d+", x).group(0)) for x in phone.lines("dense.png")[1:]], list(range(1, 31)))
-        os.remove(os.path.join(phone.tools, "magick"))
+        with open(os.path.join(phone.tools, "magick"), "w") as f:           # none, as a-Shell says it, whatever this machine has
+            f.write("#!/bin/sh\necho 'magick: command not found' >&2\nexit 127\n")
         r = phone.run("tall.png", "--again")
         assert r.returncode == 0 and "Read whole, not in pieces: this a-Shell has no ImageMagick" in r.stderr, r.stderr
     swift = open(UP + "/ashell_src/repo/a-Shell/ExtraCommands.swift", encoding="utf-8").read()
