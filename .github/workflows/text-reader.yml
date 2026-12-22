@@ -1,0 +1,20 @@
+name: text reader test
+on:
+  push:
+    branches: [text-reader-test]
+permissions:
+  contents: write
+jobs:
+  read:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sw_vers; python3 -m venv v && v/bin/pip -q install pillow
+          mkdir -p out; [ -d vt/in ] || v/bin/python vt/draw.py out/pics
+          swiftc -O vt/ocr.swift -o ocr
+          for d in out/pics vt/in; do [ -d $d ] && ./ocr $d out/$(basename $d).json; done
+          sw_vers > out/system.txt
+          git config user.name test; git config user.email test@users.noreply.github.com
+          git checkout --orphan res && git rm -rfq --cached . && git add -f out && git commit -qm "results" && git push -f origin res:text-reader-out
