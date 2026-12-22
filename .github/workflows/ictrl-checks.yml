@@ -34,5 +34,5 @@ jobs:
         run: sh ictrl/checks/upstream.sh "$RUNNER_TEMP/up"
       - name: All checks
         run: |
-          export PATH="$RUNNER_TEMP/venv/bin:$PATH" ICTRL_UPSTREAM="$RUNNER_TEMP/up"
+          export PATH="$RUNNER_TEMP/venv/bin:$PATH" ICTRL_UPSTREAM="$RUNNER_TEMP/up" ICTRL_HEAVY=1
           python ictrl/checks/run_checks.py

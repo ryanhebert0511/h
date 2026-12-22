@@ -228,7 +228,8 @@ def _():
     table = re.search(r"commands = \{(.*?)\}", read(PY), re.S).group(1)
     have = set(re.findall(r'"([a-z-]+)":', table))
     asked = page_commands(js)
-    assert asked == {"finish", "check", "status", "runner", "report", "help", "minis", "minis-basic", "minis-verified"}, asked
+    assert asked == {"finish", "check", "status", "doctor", "runner", "report", "help", "minis", "minis-basic",
+                     "minis-verified", "minis-latest"}, asked
     assert asked <= have, asked - have
     # Minis goes through the setup, so its checksum check is never skipped: the page itself hands SideStore nothing.
     assert "sidestore://" not in read(PAGE) and "sideinstaller.com" not in read(PAGE)
@@ -238,7 +239,8 @@ def _():
         assert name in have, name
     wrapper = m["CLIENT_WRAPPER"]
     for verb in set(re.findall(r"<code>ictrl ([a-z]+)", text)):
-        assert verb == "call" or 'verb == "%s"' % verb in wrapper, verb
+        assert verb == "call" or 'verb == "%s"' % verb in wrapper or (verb == "run" and 'typed[:1] == ["run"]' in wrapper), verb
+    assert '<a class="alt" href="minis://">Open Minis</a>' in text and m["MINIS_ID"] in text
     assert len(re.findall(r'<span class="say">[^<]{20,}</span><button class="cp" type="button">Copy</button>', text)) == 6
     assert "They have not been run on an iPhone" in text and "have run only against stand-ins, not on an iPhone" in text
 
@@ -441,10 +443,16 @@ FAKE = {
         "import os\n"
         "class Links:\n"
         "    mobile_only = os.environ.get('FAKE_LINKS') == 'mobile'\n"
+        "    wifi = os.environ.get('FAKE_LINKS', '') == ''\n"
+        "    known = os.environ.get('FAKE_LINKS') != 'unknown'\n"
         "def links():\n"
         "    return Links()\n"),
     "siboot/held.py": "def start(): pass\ndef stop(): pass\n",
-    "siboot/main.py": "def loopback(on): pass\n",
+    "siboot/main.py": (
+        "import os\n"
+        "def loopback(on):\n"
+        "    if os.environ.get('FAKE_LOOPBACK_LOG'):\n"
+        "        with open(os.environ['FAKE_LOOPBACK_LOG'], 'a') as f: f.write('on\\n' if on else 'off\\n')\n"),
     "siboot/sources.py": "def client(): return 'client'\n",
     "siboot/device/__init__.py": "",
     "siboot/device/jit.py": (
@@ -460,6 +468,10 @@ FAKE = {
         "    apps = [{'CFBundleIdentifier': 'com.SideStore.SideStore.TEAM'}, {'CFBundleIdentifier': 'com.openminis.ictrl.TEAM'}]\n"
         "    if 'runner' in os.environ.get('FAKE_MODE', ''):\n"
         "        apps.append({'CFBundleIdentifier': 'com.openminis.ictrl.uitests.xctrunner.TEAM'})\n"
+        "    if 'minis' in os.environ.get('FAKE_MODE', ''):\n"
+        "        apps.append({'CFBundleIdentifier': 'com.openminis.app.TEAM9', 'CFBundleName': 'Minis'})\n"
+        "    if 'lookalike' in os.environ.get('FAKE_MODE', ''):\n"
+        "        apps.append({'CFBundleIdentifier': 'com.openminis.application.TEAM9'})\n"
         "    return apps\n"),
     "siboot/state.py": (
         "import os\n"
@@ -483,7 +495,9 @@ FAKE = {
         "ANSWERED, CLOSED, SILENT = 'answered', 'closed', 'silent'\n"
         "MODE = os.environ.get('FAKE_PAIR', '')\n"
         "asked = {}\n"
-        "def vpn_up(tries=2, quiet=False): return 'novpn' not in MODE\n"
+        "def vpn_up(tries=2, quiet=False):\n"
+        "    if 'boom' in MODE: raise RuntimeError('the tunnel\\nfell over')\n"
+        "    return 'novpn' not in MODE\n"
         "def knock(host, port, answer):\n"
         "    asked[port] = asked.get(port, 0) + 1\n"
         "    if 'echo' in MODE and asked[port] > 1: return CLOSED\n"
@@ -540,6 +554,10 @@ class Sandbox:
     def env(self, **more):
         env = {"HOME": self.home, "ICTRL_SETUP_DOCS": self.docs, "SIBOOT_HOME": os.path.join(self.docs, ".siboot"),
                "TERM_PROGRAM": "xterm", "FAKE_MODE": "", "ICTRL_OFFLINE": "1"}
+        # Only the stand-in servers on this machine can be reached from a sandbox: anything else is refused at once.
+        for name in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+            env[name] = "http://127.0.0.1:9"
+        env["no_proxy"] = env["NO_PROXY"] = "127.0.0.1,localhost"
         env.update(more)
         return env
 
@@ -1847,7 +1865,7 @@ def _():
     box = Sandbox(siboot=False)
     try:
         out = box.setup("status").stdout
-        for line in ("ictrl-setup 2.13, runner package v1.98.16", "siboot      not installed", "SideStore   not installed yet",
+        for line in ("ictrl-setup 2.14, runner package v1.98.16", "siboot      not installed", "SideStore   not installed yet",
                      "Runner      not answering on 127.0.0.1:8200", "Minis       not handed to SideStore yet",
                      "Next        tap Install / Continue"):
             assert line in out, (line, out)
@@ -2020,7 +2038,9 @@ class Releases(BaseHTTPRequestHandler):
     digest = None           # what the asset list says for the runner package
     body = b""              # what the download gives
     sums = None             # the Minis release's checksum list, or None for a 404
+    asked = []              # the downloads asked for
     api = None              # the asset list word for word, when a test wants a broken one
+    mtags = ["ios-v1.17-beta-build15", "ios-v1.17-beta-build16"]     # the Minis project's tags
 
     def do_GET(self):
         cls = type(self)
@@ -2038,7 +2058,16 @@ class Releases(BaseHTTPRequestHandler):
                 asset["digest"] = cls.digest
             body, kind = json.dumps({"tag_name": self.path[5:], "assets": [{"name": "iCTRL.ipa", "digest": "sha256:" + "0" * 64},
                                                                            asset]}).encode(), "application/json"
-        elif self.path.startswith("/dl/"):
+        elif self.path.startswith("/mtags"):
+            lines = ["001e# service=git-upload-pack", "0000"]
+            for i, tag in enumerate(cls.mtags + ["android-v9.9-build99", "v3.0"]):
+                lines.append("%040x refs/tags/%s" % (i + 1, tag))
+                lines.append("%040x refs/tags/%s^{}" % (i + 100, tag))
+            body, kind = "\n".join(lines).encode(), "application/x-git-upload-pack-advertisement"
+        elif self.path.startswith("/dl/") and self.path.endswith("/SHA256SUMS.txt") and cls.sums is not None:
+            body, kind = cls.sums.encode(), "text/plain"
+        elif self.path.startswith("/dl/") and not self.path.endswith("/SHA256SUMS.txt"):
+            cls.asked.append(self.path)
             body, kind = cls.body, "application/octet-stream"
         elif self.path.startswith("/sums") and cls.sums is not None:
             body, kind = cls.sums.encode(), "text/plain"
@@ -2062,8 +2091,10 @@ def releases():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     root = "http://127.0.0.1:%d" % server.server_address[1]
     Releases.tags, Releases.digest, Releases.body, Releases.sums = ["v1.98.15", "v1.98.16"], None, b"", None
-    Releases.api = None
-    return server, root, {"ICTRL_RELEASES": "%s/tags %s/api/ %s/dl/" % (root, root, root), "ICTRL_OFFLINE": ""}
+    Releases.api, Releases.asked = None, []
+    Releases.mtags = ["ios-v1.17-beta-build15", "ios-v1.17-beta-build16"]
+    return server, root, {"ICTRL_RELEASES": "%s/tags %s/api/ %s/dl/" % (root, root, root), "ICTRL_OFFLINE": "",
+                          "ICTRL_MINIS_RELEASES": "%s/mtags %s/dl/" % (root, root)}
 
 
 @check("update-runner: only a newer release whose published checksum the download matches is taken; anything else changes nothing")
@@ -2195,7 +2226,7 @@ def _():
     name, digest = m["MINIS"]["minis"]
     basic, basic_digest = m["MINIS"]["minis-basic"]
     link = "sidestore://install?url=" + m["MINIS_BASE"]
-    env = {"ICTRL_MINIS_SUMS": root + "/sums", "ICTRL_OFFLINE": ""}
+    env["ICTRL_MINIS_SUMS"] = root + "/sums"
     box = ashell_box()
     env.update(box.shell)
     try:
@@ -2285,7 +2316,7 @@ def _():
         for text in (r.stdout, clip):
             assert "example.co.uk" not in text and "555-0142" not in text and "123456789012" not in text, text
             assert "owner <email> at <number> id <number>" in text, text
-            assert "ictrl-setup 2.13, runner package v1.98.16" in text and "siboot's last stop: No connection to the device" in text, text
+            assert "ictrl-setup 2.14, runner package v1.98.16" in text and "siboot's last stop: No connection to the device" in text, text
             assert "device: port 49152 refused" in text and "siboot      9.9.9 installed" in text, text
         assert re.match(r"ictrl-setup report, \d{4}-\d\d-\d\d \d\d:\d\d\n", clip), clip[:60]
         m = setup_module()
@@ -2315,13 +2346,14 @@ def _():
         assert read(os.path.join(box.work, "README.txt")) == out.stdout
         table = re.search(r"commands = \{(.*?)\}", read(PY), re.S).group(1)
         have = set(re.findall(r'"([a-z-]+)":', table))
-        assert have >= {"go", "status", "report", "help", "runner", "update-runner", "pinned-runner", "minis-verified", "jit", "reset"}, have
+        assert have >= {"go", "status", "report", "help", "runner", "update-runner", "pinned-runner", "minis-verified", "jit", "reset",
+                        "doctor", "minis-latest", "backup-key", "restore-key"}, have
         told = set(re.findall(r"ictrl-setup ([a-z][a-z-]*)", out.stdout))
         usage = set(re.findall(r"^    ictrl-setup ([a-z][a-z-]*)", read(PY), re.M))
         assert told <= have and usage <= have, (told - have, usage - have)
         assert have - usage == set() and have - told <= {"go", "have-sidestore", "help"}, (have - usage, have - told)
         for name in have:                                                # every one of them runs to an end, none with a traceback
-            if name in ("go", "finish", "runner", "update-runner", "minis-verified"):
+            if name in ("go", "finish", "runner", "update-runner", "minis-verified", "minis-latest"):
                 continue
             r = box.setup(name)
             assert "Traceback" not in r.stdout + r.stderr and r.returncode in (0, 1, 2), (name, r.stdout, r.stderr)
@@ -2372,7 +2404,7 @@ def _():
         box.close()
 
 
-@check("jit: it needs a siboot with openjit and an app's bundle id, runs siboot's own command with it, and puts argv back")
+@check("jit: with no id it opens Minis by the id this iPhone has it under; with one, that app; always through siboot's own command")
 def _():
     box = Sandbox(siboot=False)
     try:
@@ -2388,19 +2420,311 @@ def _():
         with zipfile.ZipFile(os.path.join(app, "siboot-9.9.9.zip"), "w") as z:
             for name, text in FAKE.items():
                 z.writestr(name, text + ("def open_jit(name, script, there): pass\n" if name == "siboot/main.py" else ""))
-        r = box.setup("jit")
-        assert r.returncode == 2 and "Usage: ictrl-setup jit BUNDLE-ID" in r.stdout and "ictrl call list_apps" in r.stdout, r.stdout
         os.makedirs(os.path.join(box.docs, "bin"), exist_ok=True)
         with open(os.path.join(box.docs, "bin", "siboot"), "w") as f:
             f.write("import sys\nprint('[siboot got %s]' % sys.argv[1:])\nsys.exit(int(__import__('os').environ.get('FAKE_EXIT', '0')))\n")
-        r = box.setup("jit", "com.openminis.minis.ABC123")
-        assert r.returncode == 0 and "[siboot got ['openjit', 'com.openminis.minis.ABC123']]" in r.stdout, r.stdout + r.stderr
+        seen = os.path.join(box.work, "minis-id")
+        log = os.path.join(box.home, "loopback.log")
+        # Minis is not on the phone: said, nothing run
+        r = box.setup("jit", FAKE_LOOPBACK_LOG=log)
+        assert r.returncode == 1 and "Minis is not installed on this iPhone." in r.stdout and "[siboot got" not in r.stdout, r.stdout + r.stderr
+        assert read(log) == "on\noff\n" and not os.path.exists(seen)
+        r = box.setup("jit", FAKE_MODE="lookalike")                       # a longer id that only starts the same is not Minis
+        assert r.returncode == 1 and "[siboot got" not in r.stdout and not os.path.exists(seen), r.stdout
+        r = box.setup("jit", FAKE_MODE="fail")                            # the list can't be read: the reason is given
+        assert r.returncode == 1 and "The list could not be read: Loopback is off." in r.stdout, r.stdout
+        # it is there: found, remembered, opened
+        r = box.setup("jit", FAKE_MODE="minis runner")
+        assert r.returncode == 0 and "Looking for Minis" in r.stdout, r.stdout + r.stderr
+        assert "[siboot got ['openjit', 'com.openminis.app.TEAM9']]" in r.stdout and read(seen) == "com.openminis.app.TEAM9\n", r.stdout
+        r = box.setup("jit")
+        assert r.returncode == 0 and "Looking for Minis" not in r.stdout and "'com.openminis.app.TEAM9']]" in r.stdout, r.stdout
+        assert "on this iPhone as com.openminis.app.TEAM9" in box.setup("status").stdout
+        for junk in ("../../etc/passwd", "com.other.app", "com.openminis.app.X; rm -rf /", ""):
+            with open(seen, "w") as f:
+                f.write(junk)
+            r = box.setup("jit", FAKE_MODE="minis")                       # a note that isn't Minis's id is not used: it looks again
+            assert "'com.openminis.app.TEAM9']]" in r.stdout and "Looking for Minis" in r.stdout, (junk, r.stdout)
+        # the setup's own look at the phone keeps the note true: Minis gone, note gone
+        box.setup("go")
+        assert not os.path.exists(seen) and "on this iPhone as" not in box.setup("status").stdout
+        box.setup("go", FAKE_MODE="minis")
+        assert read(seen) == "com.openminis.app.TEAM9\n"
+        # another app, by id
+        r = box.setup("jit", "com.example.other.ABC123")
+        assert r.returncode == 0 and "[siboot got ['openjit', 'com.example.other.ABC123']]" in r.stdout, r.stdout + r.stderr
         assert box.setup("jit", "com.x.y", FAKE_EXIT="3").returncode == 3
+        for bad in ("a/b", "x y", "-rf", "a;b", "$(id)"):
+            r = box.setup("jit", bad)
+            assert r.returncode == 2 and "Usage: ictrl-setup jit [BUNDLE-ID]" in r.stdout and "[siboot got" not in r.stdout, (bad, r.stdout)
         assert box.setup("jit", "a", "b").returncode == 2
         probe = ("import runpy, sys\nsys.argv = ['keep', 'these']\n"
                  "m = runpy.run_path(%r, run_name='probe')\nm['jit']('com.x.y')\nassert sys.argv == ['keep', 'these'], sys.argv\nprint('argv ok')\n" % PY)
         r = run([sys.executable, "-c", probe], env=box.env())
         assert "argv ok" in r.stdout, r.stdout + r.stderr
+        m = setup_module()
+        assert m["MINIS_ID"] == "com.openminis.app" and "CFBundleIdentifier" in read(SIBOOT + "/siboot/device/services.py")
+    finally:
+        box.close()
+
+
+@check("doctor: each link is tested in order, the first broken one is named with its fix, and every line fits a phone")
+def _():
+    import socket
+    box = Sandbox(siboot=False)
+    outputs = []
+
+    def doctor(**env):
+        r = box.setup("doctor", **env)
+        assert "Traceback" not in r.stdout + r.stderr and not r.stderr.strip(), r.stdout + r.stderr
+        outputs.append(r.stdout)
+        return r
+    try:
+        r = doctor()
+        assert r.returncode == 1 and re.search(r"^NO siboot +not installed$", r.stdout, re.M), r.stdout
+        assert "First thing to fix:\n  Tap Install / Continue: it installs siboot." in r.stdout, r.stdout
+        box.close()
+        box = Sandbox()
+        log = os.path.join(box.home, "loopback.log")
+        r = doctor(FAKE_PAIR_PORT="49152", FAKE_LOOPBACK_LOG=log)
+        want = [r"^\?  a-Shell +this is not a-Shell$", r"^ok Free space +\d+ MB$", r"^ok siboot +9\.9\.9$", r"^ok Network +on Wi-Fi$",
+                r"^ok Loopback's port \d+ is free$", r"^ok Loopback +carries traffic$", r"^ok Pairing service answers on port 49152$",
+                r"^\?  Runner +not answering \(not started yet\?\)$"]
+        found = [bool(re.search(w, r.stdout, re.M)) for w in want]
+        assert all(found) and r.returncode == 0 and "Nothing here stands in the way." in r.stdout, (found, r.stdout)
+        order = [re.search(w, r.stdout, re.M).start() for w in want]
+        assert order == sorted(order) and "GitHub" not in r.stdout and read(log) == "on\noff\n", (order, r.stdout)
+        with open(os.path.join(box.docs, ".siboot", "device-port"), "w") as f:
+            f.write("50123\n")
+        assert "answers on port 50123" in doctor(FAKE_PAIR_PORT="50123").stdout          # the port siboot saved is asked first
+        r = doctor()                                                                       # on neither: not a fault, and why
+        assert r.returncode == 0 and re.search(r"^\?  Pairing service not on its usual port$", r.stdout, re.M), r.stdout
+        assert "A restart of the iPhone puts it back on 49152." in r.stdout, r.stdout
+        r = doctor(FAKE_PAIR="novpn")
+        assert r.returncode == 1 and re.search(r"^NO Loopback +carries nothing$", r.stdout, re.M) and "Pairing service" not in r.stdout, r.stdout
+        assert "First thing to fix:\n  Turn Loopback on in WireGuard" in r.stdout, r.stdout
+        os.remove(log)
+        r = doctor(FAKE_PAIR="boom", FAKE_LOOPBACK_LOG=log)                                # siboot failing inside: said, and Loopback let go
+        assert r.returncode == 0 and re.search(r"^\?  Loopback +can't be asked: RuntimeError$", r.stdout, re.M), r.stdout
+        assert read(log) == "on\noff\n"
+        for links, phrase in (("mobile", "mobile data without Wi-Fi"), ("none", "no Wi-Fi address")):
+            r = doctor(FAKE_LINKS=links, FAKE_PAIR="novpn")
+            assert r.returncode == 1 and re.search(r"^NO Network +%s$" % phrase, r.stdout, re.M), (links, r.stdout)
+            assert "First thing to fix:\n  Join Wi-Fi." in r.stdout and "NO Loopback" in r.stdout, r.stdout   # the first, with the rest shown
+        assert re.search(r"^\?  Network +can't be read here$", doctor(FAKE_LINKS="unknown").stdout, re.M)
+        r = doctor(ICTRL_FREE_MB="20", FAKE_PAIR="novpn")
+        assert re.search(r"^NO Free space +20 MB$", r.stdout, re.M) and "First thing to fix:\n  Free some space" in r.stdout, r.stdout
+        held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        held.bind(("127.0.0.1", 0))
+        port = str(held.getsockname()[1])
+        os.remove(log)
+        try:
+            r = doctor(ICTRL_LOOPBACK_PORT=port, FAKE_LOOPBACK_LOG=log)
+            assert r.returncode == 1 and re.search(r"^NO Loopback's port %s is held by another app$" % port, r.stdout, re.M), r.stdout
+            assert re.search(r"^\?  Loopback +not tested while its port is held$", r.stdout, re.M) and "Swipe SideStore away" in r.stdout, r.stdout
+            assert not os.path.exists(log), "siboot's Loopback server was started on a held port"
+        finally:
+            held.close()
+        with FakeRunner():
+            r = doctor()
+            assert re.search(r"^ok Runner +answering, not paired yet$", r.stdout, re.M) and "To pair: ictrl-setup finish" in r.stdout, r.stdout
+            box.setup("finish")
+            r = doctor(FAKE_PAIR_PORT="49152")
+            assert re.search(r"^ok Runner +answering, paired$", r.stdout, re.M) and r.returncode == 0, r.stdout
+            assert "The runner answers and is paired: nothing to fix." in r.stdout and "Tap Install" not in r.stdout, r.stdout
+        server, root, env = releases()
+        try:
+            assert re.search(r"^ok GitHub +reachable$", doctor(**env).stdout, re.M)
+            dead = dict(env, ICTRL_RELEASES="http://127.0.0.1:9/tags http://127.0.0.1:9/api/ http://127.0.0.1:9/dl/")
+            r = doctor(**dead)
+            assert r.returncode == 1 and re.search(r"^NO GitHub +can't be reached$", r.stdout, re.M), r.stdout
+            assert "First thing to fix:\n  Check the internet connection." in r.stdout, r.stdout
+        finally:
+            server.shutdown()
+            server.server_close()
+        build = os.path.join(box.docs, ".siboot", "app", "siboot-9.9.9.zip")       # a build that can't be loaded
+        with zipfile.ZipFile(build, "w") as z:
+            z.writestr("siboot/__init__.py", 'VERSION = "9.9.9"\n')
+        r = doctor()
+        assert r.returncode == 1 and "Open siboot once (type: siboot) so it updates itself." in r.stdout, r.stdout
+        for out in outputs:
+            for line in out.splitlines():
+                assert len(line) <= 66 or line.startswith("This siboot build can't be used"), line
+    finally:
+        box.close()
+    assert "state.read_text(\"device-port\")" in read(PY) and "def read_text" in read(SIBOOT + "/siboot/state.py")
+
+
+@check("the pairing key: a copy is made only of a real key, kept private, left by a reset, and put back only if it is one")
+def _():
+    box = Sandbox()
+    key = os.path.join(box.work, ".ictrl", "token.json")
+    copy = os.path.join(box.docs, "ictrl-key-backup.json")
+    try:
+        r = box.setup("backup-key")
+        assert r.returncode == 1 and "There is no pairing key yet" in r.stdout and not os.path.exists(copy), r.stdout
+        r = box.setup("restore-key")
+        assert r.returncode == 1 and "There is no copy of the key" in r.stdout, r.stdout
+        with FakeRunner():
+            box.setup("finish")
+            paired = open(key, "rb").read()
+            r = box.setup("backup-key")
+            assert r.returncode == 0 and "keep it out of shared folders" in r.stdout, r.stdout + r.stderr
+            assert open(copy, "rb").read() == paired and os.stat(copy).st_mode & 0o777 == 0o600
+            r = box.setup("reset")
+            assert "ictrl-key-backup.json" in r.stdout and "stays too" in r.stdout, r.stdout
+            r = box.setup("reset", "yes")
+            assert "Documents/ictrl-key-backup.json was left where it is." in r.stdout and not os.path.exists(box.work), r.stdout
+            assert open(copy, "rb").read() == paired
+            os.makedirs(box.work)
+            shutil.copy(IPA, box.work)                                   # as the next tap of the button would
+            r = box.setup("restore-key")
+            assert r.returncode == 0 and "back in place" in r.stdout and "The runner accepts it." in r.stdout, r.stdout + r.stderr
+            assert open(key, "rb").read() == paired and os.stat(key).st_mode & 0o777 == 0o600
+            r = run([sys.executable, os.path.join(box.docs, "bin", "ictrl"), "info"], env=box.env())
+            assert r.returncode == 0 and '"method": "device_info"' in r.stdout and "Pairing" not in r.stdout, r.stdout + r.stderr
+            # a key the runner no longer knows
+            stale = json.loads(paired)
+            stale = {k: (v[::-1] if isinstance(v, str) else v) for k, v in stale.items()} if all(isinstance(v, str) for v in stale.values()) \
+                else json.loads(json.dumps(stale).replace(RUNNER_KEY.hex(), "cd" * 32))
+            with open(copy, "w") as f:
+                json.dump(stale, f)
+            r = box.setup("restore-key")
+            assert r.returncode == 1 and "The runner does not accept it" in r.stdout and "ictrl-setup finish" in r.stdout, r.stdout
+        with open(copy, "wb") as f:
+            f.write(paired)
+        r = box.setup("restore-key")                                     # runner down: back in place, nothing claimed about it
+        assert r.returncode == 0 and "back in place" in r.stdout and "accept" not in r.stdout, r.stdout
+        for junk in (b"", b"not json", b"[]", b"{}", b'"a string"', b"\xff\xfe\x00"):
+            with open(copy, "wb") as f:
+                f.write(junk)
+            if os.path.exists(key):
+                os.remove(key)
+            r = box.setup("restore-key")
+            assert r.returncode == 1 and "There is no copy of the key" in r.stdout and not os.path.exists(key), (junk, r.stdout)
+        os.makedirs(os.path.dirname(key), exist_ok=True)
+        with open(key, "w") as f:
+            f.write("{}")
+        assert box.setup("backup-key").returncode == 1                   # an empty key file is not a key
+    finally:
+        box.close()
+
+
+@check("minis-latest: a newer build is taken only if its own release lists one checksum for it and the download matches")
+def _():
+    server, root, env = releases()
+    box = ashell_box()
+    env.update(box.shell)
+    package = b"a newer Minis package, for a check " * 3000
+    good = hashlib.sha256(package).hexdigest()
+    group, basic = "Minis-1.18-2-group-jit.ipa", "Minis-1.18-2-basic-jit.ipa"
+
+    def nothing():
+        left = [n for n in os.listdir(box.work) if n.startswith("Minis") or n.endswith(".part")]
+        assert not left and box.opened() == [] and not os.path.exists(os.path.join(box.work, "minis-offered")), (left, box.opened())
+    try:
+        r = box.setup("minis-latest", **env)
+        assert r.returncode == 0 and "ios-v1.17-beta-build16 is the newest." in r.stdout and "ictrl-setup minis-verified" in r.stdout, r.stdout + r.stderr
+        nothing()
+        Releases.mtags = ["ios-v1.17-beta-build16", "ios-v1.17-beta-build17", "ios-v1.18-beta-build2", "ios-v1.9-beta-build40"]
+        r = box.setup("minis-latest", **env)                             # no checksum list in that release
+        assert r.returncode == 1 and "ios-v1.18-beta-build2 is out, but its release lists no checksum" in r.stdout, r.stdout
+        nothing()
+        refused = ("", "%s  Minis-1.18-2-full-jit.ipa\n" % good, "%s  %s\n%s  Other-group-jit.ipa\n" % (good, group, good),
+                   "%s  ../../%s\n" % (good, group), "%s  sub/%s\n" % (good, group), "short  %s\n" % group, "%s\n" % group,
+                   "%s  .%s\n" % (good, group))
+        for sums in refused:
+            Releases.sums, Releases.asked = sums, []
+            r = box.setup("minis-latest", **env)
+            assert r.returncode == 1 and "lists no checksum for a group-jit.ipa" in r.stdout, (sums, r.stdout)
+            assert Releases.asked == [], (sums, Releases.asked)
+            nothing()
+        Releases.sums = "%s  %s\n%s  %s\n" % ("ab" * 32, group, good, basic)
+        Releases.body = package
+        r = box.setup("minis-latest", **env)
+        assert r.returncode == 1 and "CHECKSUM MISMATCH" in r.stdout, r.stdout
+        nothing()
+        Releases.sums = "%s  %s\n%s *%s\n" % (good.upper(), group, good, basic)
+        r = box.setup("minis-latest", ICTRL_FREE_MB="300", **env)
+        assert r.returncode == 1 and "Only 300 MB are free" in r.stdout, r.stdout
+        nothing()
+        Releases.asked = []
+        r = box.setup("minis-latest", **env)
+        assert r.returncode == 0 and open(os.path.join(box.work, group), "rb").read() == package, r.stdout + r.stderr
+        assert Releases.asked == ["/dl/ios-v1.18-beta-build2/" + group], Releases.asked
+        assert "the one its own" in r.stdout and "checks ran with ios-v1.17-beta-build16 only" in r.stdout and "On My iPhone" in r.stdout, r.stdout
+        assert "ictrl > %s" % group in r.stdout and box.opened() == ["sidestore://"], (r.stdout, box.opened())
+        Releases.asked = []
+        r = box.setup("minis-latest", **env)                             # already here and right: not fetched again
+        assert r.returncode == 0 and Releases.asked == [] and "Downloading" not in r.stdout, r.stdout
+        r = box.setup("minis-latest", "basic", **env)
+        assert r.returncode == 0 and os.path.isfile(os.path.join(box.work, basic)), r.stdout + r.stderr
+        assert box.setup("minis-latest", "huge", **env).returncode == 2
+        # the one line a day that says so
+        os.remove(os.path.join(box.work, "release-checked")) if os.path.exists(os.path.join(box.work, "release-checked")) else None
+        out = box.setup("status", **env).stdout
+        assert "A newer Minis is out (ios-v1.18-beta-build2). To get it, checked: ictrl-setup minis-latest" in out, out
+        assert "newer Minis" not in box.setup("status", **env).stdout
+        dead = dict(env, ICTRL_MINIS_RELEASES="http://127.0.0.1:9/mtags http://127.0.0.1:9/dl/")
+        r = box.setup("minis-latest", **dead)
+        assert r.returncode == 1 and "can't be read right now. Nothing changed." in r.stdout, r.stdout
+    finally:
+        server.shutdown()
+        server.server_close()
+        box.close()
+
+
+@check("ictrl run: a file is read whole before anything runs, played line by line, and a stop says where to carry on")
+def _():
+    box = Sandbox()
+    tool = os.path.join(box.docs, "bin", "ictrl")
+    steps = os.path.join(box.docs, "my steps.txt")
+
+    def play(text, *more):
+        with open(steps, "w", encoding="utf-8") as f:
+            f.write(text)
+        return run([sys.executable, tool, "run", steps] + list(more), env=box.env())
+
+    def methods(out):
+        return re.findall(r'"method": "([a-z_]+)"', out)
+    try:
+        with FakeRunner():
+            assert box.setup("finish").returncode == 0
+            r = play('# open Settings, then look\nlaunch com.apple.Preferences\n\nwait 0.2\ntap "Wi-Fi & more"   # a label with spaces\n'
+                     'tap 10 20\ntype "it\'s here"\ncall screen_text \'{}\'\nhome\n')
+            assert r.returncode == 0 and not r.stderr.strip(), r.stdout + r.stderr
+            assert methods(r.stdout) == ["launch_app", "tap_element", "tap", "type", "screen_text", "home"], r.stdout
+            assert '"element_id": "Wi-Fi & more"' in r.stdout and '"text": "it\'s here"' in r.stdout, r.stdout
+            shown = re.findall(r"^(\d+): ", r.stdout, re.M)
+            assert shown == ["2", "4", "5", "6", "7", "8", "9"], shown
+            # a line the client refuses stops the file there, and says how to go on
+            r = play("home\nnonsense here\ntext\ninfo\n")
+            assert r.returncode != 0 and methods(r.stdout) == ["home"], r.stdout + r.stderr
+            assert "Stopped at line 2." in r.stdout and "To carry on from there: ictrl run '%s' 2" % steps in r.stdout, r.stdout
+            r = play("home\nnonsense here\ntext\ninfo\n", "3")
+            assert r.returncode == 0 and methods(r.stdout) == ["screen_text", "device_info"], r.stdout + r.stderr
+            # slips are caught before the first line runs
+            for text, phrase in (('home\ntap "unclosed\n', "line 2: No closing quotation"), ("home\nrun other.txt\n", "line 2: a file can't run a file"),
+                                 ("home\nwait\n", "line 2: wait takes seconds"), ("home\nwait 999\n", "wait takes seconds"),
+                                 ("home\nwait -1\n", "wait takes seconds"), ("home\nwait soon\n", "wait takes seconds")):
+                r = play(text)
+                assert r.returncode == 2 and phrase in r.stdout and "Nothing was run." in r.stdout and methods(r.stdout) == [], (text, r.stdout)
+            assert "nothing to run" in play("# only a comment\n\n").stdout
+            assert "nothing to run" in play("home\n", "5").stdout
+            for more in (["0"], ["x"], ["1", "2"], ["-3"]):
+                r = play("home\n", *more)
+                assert r.returncode == 2 and "Usage: ictrl run FILE [LINE]" in r.stdout and methods(r.stdout) == [], (more, r.stdout)
+            r = run([sys.executable, tool, "run", os.path.join(box.docs, "missing.txt")], env=box.env())
+            assert r.returncode == 2 and "can't read" in r.stdout and "Traceback" not in r.stdout + r.stderr, r.stdout + r.stderr
+            assert run([sys.executable, tool, "run"], env=box.env()).returncode == 2
+        r = play("home\ntext\n")                                         # the runner gone: one line, not a traceback
+        assert r.returncode != 0 and "Stopped at line 1." in r.stdout and "Traceback" not in r.stdout + r.stderr, r.stdout + r.stderr
+        # as a-Shell runs it, in one Python: HOME and argv come back, also after a stop
+        probe = ("import os, runpy, sys\nhome, sys.argv = os.environ['HOME'], [%r, 'run', %r]\nkept = list(sys.argv)\n"
+                 "try:\n    runpy.run_path(%r, run_name='__main__')\nexcept SystemExit as e:\n    print('status', e.code)\n"
+                 "assert os.environ['HOME'] == home and sys.argv == kept, (os.environ['HOME'], sys.argv)\nprint('state ok')\n" % (tool, steps, tool))
+        r = run([sys.executable, "-c", probe], env=box.env())
+        assert "state ok" in r.stdout and "status" in r.stdout, r.stdout + r.stderr
     finally:
         box.close()
 
@@ -2499,6 +2823,22 @@ if not OFFLINE:
         m = setup_module()
         status, body = fetch(m["BASE"] + m["RUNNER_IPA"])
         assert status == 200 and hashlib.sha256(body).hexdigest() == m["RUNNER_SHA256"]
+
+    if os.environ.get("ICTRL_HEAVY") == "1":
+        @check("live, heavy: both Minis packages match their pinned checksums byte for byte, and are the app the setup looks for")
+        def _():
+            m = setup_module()
+            want = {"minis": (3, "129 MB"), "minis-basic": (0, "124 MB")}
+            for which, (name, digest) in m["MINIS"].items():
+                status, body = fetch(m["MINIS_BASE"] + name)
+                assert status == 200 and hashlib.sha256(body).hexdigest() == digest, name
+                assert "%.0f MB" % (len(body) / 1048576) == want[which][1] == m["MINIS_SIZE"][which], (name, len(body))
+                with zipfile.ZipFile(__import__("io").BytesIO(body)) as z:
+                    info = plistlib.loads(z.read("Payload/Minis.app/Info.plist"))
+                    extensions = [n for n in z.namelist() if re.fullmatch(r"Payload/Minis\.app/PlugIns/[^/]+\.appex/Info\.plist", n)]
+                assert info["CFBundleIdentifier"] == m["MINIS_ID"] and info["CFBundleName"] == "Minis", info["CFBundleIdentifier"]
+                schemes = [x for t in info.get("CFBundleURLTypes", []) for x in t.get("CFBundleURLSchemes", [])]
+                assert "minis" in schemes and len(extensions) == want[which][0], (schemes, extensions)   # 1 app + 3 extensions = 4 App IDs
 
     @check("live: both Minis packages and siboot's install script are where the links point")
     def _():

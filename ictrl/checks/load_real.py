@@ -41,6 +41,22 @@ takes(sb["state"].write_private, 2, "state.write_private(path, data)")
 for meth, n in (("spawn_task", 3), ("snapshot", 0), ("answer", 2), ("drop_session", 0), ("device_for_tool", 0), ("status", 1)):
     takes(getattr(App, meth), n + 1, "App.%s" % meth)
 assert sb["session"].ANSWERED == "answered"
+# siboot's own Wi-Fi / mobile data answer, as the setup's doctor and its mobile-data stop read it.
+net = sb["netinfo"]
+assert net is not None, "this build has no siboot.pairing.netinfo"
+takes(net.links, 0, "netinfo.links()")
+made = list(inspect.signature(net.Links.__init__).parameters)
+assert made[:3] == ["self", "wifi", "mobile"] and "known" in made, made
+assert isinstance(net.Links.mobile_only, property), "Links.mobile_only is no longer a property"
+print("  ok  netinfo.Links(wifi, mobile, known) with .mobile_only")
+# `siboot openjit APP` exists from 2.4.0 on; the setup's jit command asks for it by this name.
+has_jit = hasattr(sb["main"], "open_jit")
+assert has_jit is (tuple(int(x) for x in siboot.VERSION.split(".")[:2]) >= (2, 4)), "open_jit disagrees with the version"
+if has_jit:
+    takes(sb["main"].open_jit, 3, "main.open_jit(name, script, there)")
+    usage = sb["main"].USAGE
+    assert "siboot openjit APP [script]" in usage, usage
+print("  siboot has openjit:", has_jit)
 alone = m["searches_alone"](sb["session"])
 print("  siboot searches every port itself:", alone)
 assert alone is (tuple(int(x) for x in siboot.VERSION.split(".")[:2]) >= (2, 4)), "searches_alone disagrees with the version"

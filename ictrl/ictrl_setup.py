@@ -21,6 +21,10 @@ is next:
     ictrl-setup minis-verified  download Minis here and check it before installing
     ictrl-setup jit       open Minis with JIT through siboot
     ictrl-setup reset     what a reset removes; `reset yes` removes it
+    ictrl-setup doctor    test each link in the chain and name the first to fix
+    ictrl-setup minis-latest    the newest Minis build, downloaded and checked
+    ictrl-setup backup-key      copy the pairing key to Documents
+    ictrl-setup restore-key     put that copy back
 
 What a run does by itself: downloads the iCTRL packages from the project's
 own GitHub release (refused unless their SHA-256 matches), installs the
@@ -59,7 +63,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.13"
+VERSION = "2.14"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -78,6 +82,12 @@ SIDESTORE_URL = "sidestore://install?url=" + BASE + RUNNER_IPA
 MINIS_BASE = "https://github.com/OpenMinis/OpenMinis/releases/download/ios-v1.17-beta-build16/"
 # Sizes as its release page lists them.
 MINIS_SIZE = {"minis": "129 MB", "minis-basic": "124 MB"}
+MINIS_ID = "com.openminis.app"      # CFBundleIdentifier in both packages; SideStore adds ".<team>"
+MINIS_TAG = MINIS_BASE.rstrip("/").rsplit("/", 1)[1]
+MINIS_TAGS = "https://github.com/OpenMinis/OpenMinis.git/info/refs?service=git-upload-pack"
+MINIS_DOWNLOADS = "https://github.com/OpenMinis/OpenMinis/releases/download/"
+if os.environ.get("ICTRL_MINIS_RELEASES"):      # tests: "<tags url> <downloads url>"
+    MINIS_TAGS, MINIS_DOWNLOADS = os.environ["ICTRL_MINIS_RELEASES"].split()
 MINIS = {
     # for a free Apple Account: widgets, share and Files extensions; 4 App IDs
     "minis": ("Minis-1.17-16-group-jit.ipa", "f6a8c071f9bd0c4ac44bf68b8b9fae6188e2c02dbc42f677b84b440235cc6dab"),
@@ -144,8 +154,10 @@ Short forms, besides the client's own (call, pair, list, shot, scan):
     ictrl text                the text on screen
     ictrl info                the device
     ictrl screenshot [FILE]   save a screenshot (Documents/screenshot.jpg)
+    ictrl run FILE [LINE]     play FILE: one of the above per line, from LINE on;
+                              "wait 2" pauses 2 seconds, # starts a comment
 """
-import json, os, runpy, sys
+import json, os, runpy, shlex, sys, time
 work = WORK_PATH
 
 
@@ -188,17 +200,88 @@ def short(args):
     return opts + ["call", call[0], json.dumps(call[1])]
 
 
+def client(args):
+    """The client, once: its exit status, an error as one line."""
+    sys.argv = [os.path.join(work, "ictrl_rpc.py")] + list(args)
+    try:
+        runpy.run_path(sys.argv[0], run_name="__main__")
+    except SystemExit as e:
+        if e.code is None or isinstance(e.code, int):
+            return e.code or 0
+        print(e.code)
+        return 1
+    except Exception as e:
+        print("%s: %s" % (type(e).__name__, e))
+        return 1
+    return 0
+
+
+def play(path, first):
+    """FILE's lines, one command each, from line `first`. Every line is read
+    before the first one runs, so a slip on line 9 stops nothing halfway."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except (OSError, UnicodeDecodeError) as e:
+        print("ictrl run: can't read %s: %s" % (path, getattr(e, "strerror", None) or e))
+        return 2
+    steps = []
+    for at, line in enumerate(lines, 1):
+        try:
+            words = shlex.split(line, comments=True)
+        except ValueError as e:
+            print("ictrl run: line %d: %s. Nothing was run." % (at, e))
+            return 2
+        if words and words[0] == "run":
+            print("ictrl run: line %d: a file can't run a file. Nothing was run." % at)
+            return 2
+        if words and words[0] == "wait" and not (len(words) == 2 and number(words[1]) and 0 <= float(words[1]) <= 60):
+            print("ictrl run: line %d: wait takes seconds, 0 to 60. Nothing was run." % at)
+            return 2
+        if words and at >= first:
+            steps.append((at, line.strip(), words))
+    if not steps:
+        print("ictrl run: nothing to run in %s from line %d." % (path, first))
+        return 2
+    for at, shown, words in steps:
+        print("%d: %s" % (at, shown), flush=True)
+        if words[0] == "wait":
+            time.sleep(float(words[1]))
+            continue
+        began = time.time()
+        code = client(short(words))
+        if code:
+            print("Stopped at line %d." % at)
+            if time.time() - began >= 5:
+                print("iOS pauses a-Shell a few seconds after another app comes to the")
+                print("front; that may be what cut this line short.")
+            print("To carry on from there: ictrl run %s %d" % (shlex.quote(path), at))
+            return code
+    return 0
+
+
 home = os.environ.get("HOME")
+kept = list(sys.argv)
 os.environ["HOME"] = work
-sys.argv = [os.path.join(work, "ictrl_rpc.py")] + short(sys.argv[1:])
 try:
-    runpy.run_path(sys.argv[0], run_name="__main__")
+    typed = kept[1:]
+    if typed[:1] == ["run"]:
+        if len(typed) == 2 or (len(typed) == 3 and typed[2].isdigit() and int(typed[2]) >= 1):
+            status = play(typed[1], int(typed[2]) if len(typed) == 3 else 1)
+        else:
+            print("Usage: ictrl run FILE [LINE]")
+            status = 2
+    else:
+        status = client(short(typed))
 finally:
-    # a-Shell runs every command in one process: put HOME back.
+    # a-Shell runs every command in one process: put HOME and argv back.
+    sys.argv = kept
     if home is None:
         os.environ.pop("HOME", None)
     else:
         os.environ["HOME"] = home
+if status:
+    sys.exit(status)
 '''
 
 SETUP_WRAPPER = '''#!/usr/bin/env python3
@@ -685,6 +768,7 @@ def mount_and_look(sb):
             s = x.device_for_tool()
         ids = [str(a.get("CFBundleIdentifier") or "") for a in sb["services"].installed_apps(s)]
         found["runner"] = any(i.startswith(RUNNER_ID) for i in ids)
+        note_minis(ids)
         return "Developer disk image mounted." if mounted else "Developer disk image already mounted."
 
     sb["held"].start()
@@ -1244,6 +1328,7 @@ GUIDE = [
     "",
     "COMMANDS",
     "  ictrl-setup status          where everything stands",
+    "  ictrl-setup doctor          test each link, say what to fix",
     "  ictrl-setup why             why siboot's last install stopped",
     "  ictrl-setup report          status and log lines, to paste",
     "  ictrl-setup check           is the runner answering",
@@ -1253,7 +1338,11 @@ GUIDE = [
     "  ictrl-setup minis-basic     the smaller Minis (1 App ID)",
     "  ictrl-setup minis-verified  download Minis here, check it, then",
     "                              install that file from SideStore",
+    "  ictrl-setup minis-latest    the newest Minis build, checked the",
+    "                              same way against its own release",
     "  ictrl-setup jit             open Minis with JIT through siboot",
+    "  ictrl-setup backup-key      copy the pairing key to Documents",
+    "  ictrl-setup restore-key     put that copy back",
     "  ictrl-setup update-runner   move to iCTRL's newest runner",
     "  ictrl-setup pinned-runner   back to the tested runner",
     "  ictrl-setup reset           what a reset removes (reset yes)",
@@ -1264,7 +1353,13 @@ GUIDE = [
     "  ictrl text                  ictrl screenshot",
     "  ictrl launch com.apple.Preferences",
     "  ictrl open https://example.com",
-    "  ictrl call METHOD '{json}'  any other iCTRL method (ictrl list)",
+    "  ictrl call METHOD '{json}'  any other iCTRL method",
+    "  ictrl run steps.txt         play a file of these, one per line;",
+    "                              wait 2 pauses, # starts a comment.",
+    "                              iOS pauses a-Shell soon after",
+    "                              another app comes to the front:",
+    "                              a file that stops says how to",
+    "                              carry on.",
     "",
     "IF SOMETHING STOPS",
     "  ictrl-setup why reads siboot's log and says the cause.",
@@ -1358,6 +1453,9 @@ def release_notice():
     tag = newer_release()
     if tag:
         say("iCTRL %s is out (this uses %s). To move to it: ictrl-setup update-runner" % (tag, RELEASE))
+    tag = newest_minis()
+    if tag and tag_numbers(tag) > tag_numbers(MINIS_TAG):
+        say("A newer Minis is out (%s). To get it, checked: ictrl-setup minis-latest" % tag)
 
 
 def published_digest(tag):
@@ -1496,6 +1594,267 @@ def minis_verified(which="minis"):
     return 0
 
 
+def tag_numbers(tag):
+    """A Minis tag's numbers, for telling newer from older: version, then build."""
+    return tuple(int(x) for x in re.findall(r"\d+", tag))
+
+
+def newest_minis():
+    """The Minis project's newest iOS release tag, from its repository's own
+    tag list; None if it can't be read."""
+    text = fetch_text(MINIS_TAGS)
+    if text is None:
+        return None
+    tags = set(re.findall(r"refs/tags/(ios-v[\w.-]+)(?![\w.^-])", text))
+    return max(tags, key=tag_numbers) if tags else None
+
+
+def minis_latest(which="minis"):
+    kind = "-group-jit.ipa" if which == "minis" else "-basic-jit.ipa"
+    say("Looking for the newest Minis build...")
+    tag = newest_minis()
+    if tag is None:
+        say("Its list of releases can't be read right now. Nothing changed.")
+        return 1
+    if tag_numbers(tag) <= tag_numbers(MINIS_TAG):
+        say("%s is the newest." % MINIS_TAG)
+        say("For that one: ictrl-setup minis-verified")
+        return 0
+    sums = fetch_text(MINIS_DOWNLOADS + tag + "/SHA256SUMS.txt") or ""
+    listed = []
+    for line in sums.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and re.fullmatch("[0-9a-fA-F]{64}", parts[0]):
+            name = parts[1].lstrip("*")
+            if name.endswith(kind) and re.fullmatch(r"[A-Za-z0-9][\w.-]*", name):
+                listed.append((name, parts[0].lower()))
+    if len(listed) != 1:
+        say("%s is out, but its release lists no checksum for a %s" % (tag, kind[1:]))
+        say("package, so it can't be checked. Nothing was downloaded.")
+        return 1
+    name, digest = listed[0]
+    try:
+        os.makedirs(WORK, exist_ok=True)
+    except OSError as e:
+        say("Can't write in %s: %s" % (DOCS, e))
+        return 1
+    path = os.path.join(WORK, name)
+    if not (os.path.isfile(path) and sha256(path) == digest):
+        free = free_mb()
+        if free is not None and free < 400:
+            say("Only %d MB are free. Minis needs about 130 MB to download and" % free)
+            say("more than that again to install. Free some space first.")
+            return 1
+        if not download(MINIS_DOWNLOADS + tag + "/" + name, path, "%s (%s)" % (name, tag), digest):
+            return 1
+    say("%s is in Documents/ictrl. Its SHA-256 is the one its own" % name)
+    say("release lists:")
+    say("  " + digest)
+    say("This setup's checks ran with %s only." % MINIS_TAG)
+    say("Install that exact file: SideStore > My Apps > + > On My iPhone >")
+    say("%s > ictrl > %s. Loopback must be on." % (app_name(), name))
+    stamp(MINIS_OFFERED)
+    open_app("sidestore://")
+    return 0
+
+
+MINIS_SEEN = os.path.join(WORK, "minis-id")
+
+
+def note_minis(ids):
+    """Keeps Minis's bundle id as this iPhone has it installed (SideStore adds
+    the team to it), from the phone's own list of apps; forgets it when the
+    list no longer has it."""
+    mine = [i for i in ids if i == MINIS_ID or i.startswith(MINIS_ID + ".")]
+    try:
+        if mine:
+            os.makedirs(WORK, exist_ok=True)
+            with open(MINIS_SEEN, "w", encoding="utf-8") as f:
+                f.write(mine[0] + "\n")
+        elif os.path.exists(MINIS_SEEN):
+            os.remove(MINIS_SEEN)
+    except OSError:
+        pass
+
+
+def minis_id():
+    try:
+        with open(MINIS_SEEN, encoding="utf-8") as f:
+            found = f.read().strip()
+    except OSError:
+        return None
+    return found if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", found) and found.startswith(MINIS_ID) else None
+
+
+def network(sb):
+    """"wifi", "mobile" (mobile data without Wi-Fi), "none" or "unknown", by siboot's own check."""
+    try:
+        links = sb["netinfo"].links()
+        if links.mobile_only:
+            return "mobile"
+        if getattr(links, "known", True) is False:
+            return "unknown"
+        return "wifi" if links.wifi else "none"
+    except Exception:
+        return "unknown"
+
+
+def probe(sb):
+    """Loopback and the pairing service, asked as siboot asks them: (Loopback
+    carries traffic, the port the service answers on or None). Only the saved
+    port and the usual one are tried: the install looks through the rest."""
+    session, state = sb["session"], sb["state"]
+    sb["held"].start()
+    sb["main"].loopback(True)
+    try:
+        if not session.vpn_up():
+            return False, None
+        try:
+            saved = int(state.read_text("device-port").strip())
+        except ValueError:
+            saved = None
+        for port in (saved, FIRST_PORT):
+            if port and session.knock(LOOPBACK_IP, port, 5) == session.ANSWERED:
+                return True, port
+        return True, None
+    finally:
+        sb["main"].loopback(False)
+        sb["held"].stop()
+
+
+def doctor():
+    fixes = []
+
+    def row(name, ok, text, *fix):
+        say("%-2s %-15s %s" % ("ok" if ok else "?" if ok is None else "NO", name, text))
+        if ok is False and fix:
+            fixes.append(fix)
+
+    row("a-Shell", True if IN_ASHELL else None, app_name() if IN_ASHELL else "this is not a-Shell")
+    free = free_mb()
+    if free is not None:
+        row("Free space", free >= 50, "%d MB" % free, "Free some space on the iPhone.")
+    version = siboot_version()
+    sb = load_siboot() if version else None
+    if sb is None and not version:
+        row("siboot", False, "not installed", "Tap Install / Continue: it installs siboot.")
+    elif sb is None:
+        row("siboot", False, "can't be used from here", "Open siboot once (type: siboot) so it updates itself.")
+    else:
+        row("siboot", True, version)
+        net = network(sb)
+        row("Network", {"wifi": True, "unknown": None}.get(net, False),
+            {"wifi": "on Wi-Fi", "mobile": "mobile data without Wi-Fi", "none": "no Wi-Fi address",
+             "unknown": "can't be read here"}[net], "Join Wi-Fi.")
+        if port_held():
+            row("Loopback's port", False, "%d is held by another app" % LOOPBACK_PORT,
+                "Swipe SideStore away in the App Switcher (and", "SideInstaller, or a siboot left open in another window).")
+            row("Loopback", None, "not tested while its port is held")
+        else:
+            row("Loopback's port", True, "%d is free" % LOOPBACK_PORT)
+            try:
+                carries, port = probe(sb)
+            except Exception as e:      # siboot's internals moved
+                row("Loopback", None, ("can't be asked: %s" % type(e).__name__)[:46])
+            else:
+                row("Loopback", carries, "carries traffic" if carries else "carries nothing",
+                    "Turn Loopback on in WireGuard, then come back to", "%s and run this again." % app_name())
+                if carries and port:
+                    row("Pairing service", True, "answers on port %d" % port)
+                elif carries:
+                    row("Pairing service", None, "not on its usual port")
+                    say("   The install looks through the other ports itself.")
+                    say("   A restart of the iPhone puts it back on %d." % FIRST_PORT)
+    working = False
+    if runner_up():
+        working = client("--host", RUNNER, "call", "device_info", quiet=True)
+        row("Runner", True, "answering, " + ("paired" if working else "not paired yet"))
+        if not working:
+            say("   To pair: ictrl-setup finish")
+    else:
+        row("Runner", None, "not answering (not started yet?)")
+    if not OFFLINE:
+        online = fetch_text(TAGS_URL, timeout=6) is not None
+        row("GitHub", online, "reachable" if online else "can't be reached", "Check the internet connection.")
+    say()
+    if fixes:
+        say("First thing to fix:")
+        for line in fixes[0]:
+            say("  " + line)
+        return 1
+    if working:
+        say("The runner answers and is paired: nothing to fix.")
+        return 0
+    say("Nothing here stands in the way.")
+    say("Tap Install / Continue (or type: ictrl-setup go).")
+    return 0
+
+
+KEY = os.path.join(WORK, ".ictrl", "token.json")
+KEY_BACKUP = os.path.join(DOCS, "ictrl-key-backup.json")
+
+
+def read_key(path):
+    """A pairing-key file's bytes if it holds keys, else None."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read(1 << 20)
+        keys = json.loads(data.decode("utf-8"))
+        return data if isinstance(keys, dict) and keys else None
+    except (OSError, ValueError):
+        return None
+
+
+def write_private(path, data):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    os.chmod(path, 0o600)
+
+
+def backup_key():
+    data = read_key(KEY)
+    if data is None:
+        say("There is no pairing key yet. Pair first: ictrl-setup finish")
+        return 1
+    try:
+        write_private(KEY_BACKUP, data)
+    except OSError as e:
+        say("The copy could not be written: %s" % (e.strerror or e))
+        return 1
+    say("The pairing key is copied to Documents/ictrl-key-backup.json.")
+    say("Whoever holds that file can drive this iPhone through iCTRL while")
+    say("the runner is up: keep it out of shared folders. A reset leaves it.")
+    say("To put it back: ictrl-setup restore-key")
+    say("(Pairing again instead means allowing one notification.)")
+    return 0
+
+
+def restore_key():
+    data = read_key(KEY_BACKUP)
+    if data is None:
+        say("There is no copy of the key at Documents/ictrl-key-backup.json.")
+        say("To make one: ictrl-setup backup-key. To pair afresh: ictrl-setup finish")
+        return 1
+    try:
+        os.makedirs(os.path.dirname(KEY), exist_ok=True)
+        write_private(KEY, data)
+    except OSError as e:
+        say("The key could not be put back: %s" % (e.strerror or e))
+        return 1
+    say("The pairing key is back in place.")
+    if runner_up():
+        if not os.path.isfile(CLIENT) and not prepare():
+            return 1
+        if client("--host", RUNNER, "call", "device_info", quiet=True):
+            say("The runner accepts it.")
+        else:
+            say("The runner does not accept it: it was reinstalled or the pairing")
+            say("was removed since. To pair again: ictrl-setup finish")
+            return 1
+    return 0
+
+
 def port_held():
     """Whether another app holds Loopback's port, bound as siboot binds it."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -1591,6 +1950,8 @@ def status_lines(now=None):
         lines.append("            the real dates: SideStore > My Apps")
     else:
         lines.append("Minis       not handed to SideStore yet")
+    if minis_id():
+        lines.append("            on this iPhone as " + minis_id())
     lines.append("Loopback    port %d %s" % (LOOPBACK_PORT, "held by another app (SideStore open?)"
                                              if port_held() else "free for siboot"))
     free = free_mb()
@@ -1645,12 +2006,23 @@ def jit(app=None):
         say("once so it updates itself, then try again.")
         return 1
     if app is None:
-        say("Usage: ictrl-setup jit BUNDLE-ID")
-        say("The bundle id is the app's id as installed, with the team")
-        say("SideStore added to it. With the runner up, this can list it:")
-        say("  ictrl call list_apps")
-        say("iCTRL says newer iOS can refuse that list; it then shows only")
-        say("apps it has opened itself.")
+        app = minis_id()
+        if app is None:
+            say("Looking for Minis among this iPhone's apps (Loopback must be on):")
+            try:
+                error, _ = mount_and_look(sb)
+            except Exception as e:      # siboot's internals moved
+                error = "%s: %s" % (type(e).__name__, e)
+            app = minis_id()
+            if app is None:
+                say(("The list could not be read: " + error) if error else "Minis is not installed on this iPhone.")
+                say("For another app: ictrl-setup jit BUNDLE-ID")
+                return 1
+            time.sleep(2)   # siboot's Loopback server lets go of its port
+    elif not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", app):
+        say("Usage: ictrl-setup jit [BUNDLE-ID]")
+        say("With no id it opens Minis. A bundle id has letters, digits, dots")
+        say("and hyphens only.")
         return 2
     say("siboot opens %s with JIT now (Loopback on, SideStore swiped away)." % app)
     command = os.path.join(BIN, "siboot")
@@ -1675,12 +2047,17 @@ def reset(confirm=None):
         say("It does not touch siboot, SideStore, the runner app, Minis or")
         say("WireGuard: delete those from the Home Screen like any app.")
         say("siboot's own files are Documents/.siboot and Documents/bin/siboot.")
+        if os.path.isfile(KEY_BACKUP):
+            say("Your copy of the pairing key, Documents/ictrl-key-backup.json,")
+            say("stays too: delete it in Files if you no longer want it.")
         say("To do it, type: ictrl-setup reset yes")
         return 0
     for name in here:
         os.remove(os.path.join(BIN, name))
     shutil.rmtree(WORK, ignore_errors=True)
     say("Removed. To install again, tap the page's button.")
+    if os.path.isfile(KEY_BACKUP):
+        say("Documents/ictrl-key-backup.json was left where it is.")
     return 0
 
 
@@ -1697,9 +2074,10 @@ def main(argv):
                 "minis": minis, "minis-basic": lambda: minis("minis-basic"),
                 "have-sidestore": have_sidestore, "status": status, "report": report, "help": show_help,
                 "runner": runner_again, "update-runner": update_runner, "pinned-runner": pinned_runner,
-                "minis-verified": minis_verified, "jit": jit, "reset": reset}
+                "minis-verified": minis_verified, "jit": jit, "reset": reset, "doctor": doctor,
+                "minis-latest": minis_latest, "backup-key": backup_key, "restore-key": restore_key}
     # the few that take one more word
-    takes = {"jit": None, "reset": ("yes",), "minis-verified": ("basic",)}
+    takes = {"jit": None, "reset": ("yes",), "minis-verified": ("basic",), "minis-latest": ("basic",)}
     name = argv[0] if argv else "go"
     extra = argv[1:]
     if name not in commands or len(extra) > (1 if name in takes else 0) or (
@@ -1707,8 +2085,8 @@ def main(argv):
         say(__doc__)
         return 2
     try:
-        if name == "minis-verified" and extra:
-            return minis_verified("minis-basic")
+        if name in ("minis-verified", "minis-latest") and extra:
+            return commands[name]("minis-basic")
         return commands[name](*extra)
     except KeyboardInterrupt:
         say()
