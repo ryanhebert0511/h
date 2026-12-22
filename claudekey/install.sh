@@ -6,13 +6,13 @@
 # the fingerprint below, swaps itself in and runs a practice run. An older copy
 # stays in place until the new one has passed. Run it again at any time to update.
 CK_BASE="${CK_BASE:-https://ryanhebert0511.github.io/h/claudekey}"
-CK_SHA="b300ae8c72ad7ed877d4b71b62d933b4eaaae5b095fbc27d5a65cc75e05e0c26"
+CK_SHA="72048be2952a0c93835f55f5de098b1e4946abed4a24350b9f6c53ce1f8b5867"
 CK_DIR="$HOME/Documents"
 ck_ok=1
 if [ ! -d "$CK_DIR" ]; then
   CK_DIR="$HOME"
 fi
-echo "Downloading claudekey 1.2.0 ..."
+echo "Downloading claudekey 1.3.0 ..."
 rm -f "$CK_DIR/claudekey.new"
 if ! curl -fsSL "$CK_BASE/claudekey.py" -o "$CK_DIR/claudekey.new"; then
   echo "The download failed. Check the internet connection, then tap Install again."

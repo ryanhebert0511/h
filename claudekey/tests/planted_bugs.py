@@ -47,14 +47,46 @@ M = [
  ("join sends pictures one by one", '    prompt = (CHAT_PROMPT if chat else PLAIN_PROMPT) + (JOIN_NOTE if len(paths) > 1 else "")', '    prompt = (CHAT_PROMPT if chat else PLAIN_PROMPT)'),
  ("join count limit dropped", '    if len(paths) > MAX_JOIN_PICTURES:', '    if False:'),
  ("join size limit dropped", '    if total > MAX_JOIN_BYTES:', '    if False:'),
- ("latest picks oldest", '        if changed > when:', '        if changed < when or when < 0:'),
- ("latest takes folders", ' or not os.path.isfile(full):\n            continue', ':\n            continue'),
+ ("latest picks oldest", '    return found[-1][2] if found else ""', '    return found[0][2] if found else ""'),
+ ("latest takes folders", '            if name.startswith(".") or not name.lower().endswith(PICTURE_ENDINGS) or not os.path.isfile(full):', '            if name.startswith(".") or not name.lower().endswith(PICTURE_ENDINGS):'),
  ("contact file name unsafe", '    stem = re.sub(r"[^A-Za-z0-9 ._\\-]+", "", full_name).strip(" .") or "contact"', '    stem = full_name or "contact"'),
  ("contact card lines end wrong", '    return "\\r\\n".join(lines) + "\\r\\n"', '    return "\\n".join(lines) + "\\n"'),
  ("card made with no name asked", '    if theirs and values.get("--name"):', '    if theirs:'),
  ("old key not flagged", '"" if days <= OLD_KEY_DAYS else', '"" if True else'),
- ("forget leaves usage", '    for extra in (usage_path(), cap_path(), dollar_cap_path(), rates_path()):', '    for extra in (dollar_cap_path(), rates_path()):'),
- ("forget leaves rates and dollar limit", '    for extra in (usage_path(), cap_path(), dollar_cap_path(), rates_path()):', '    for extra in (usage_path(), cap_path()):'),
+ ("forget leaves usage", '    for extra in (usage_path(), cap_path(), dollar_cap_path(), rates_path(), me_path(), tone_path(), seen_path()):', '    for extra in (dollar_cap_path(), rates_path(), me_path(), tone_path(), seen_path()):'),
+ ("forget leaves rates and dollar limit", '    for extra in (usage_path(), cap_path(), dollar_cap_path(), rates_path(), me_path(), tone_path(), seen_path()):', '    for extra in (usage_path(), cap_path(), me_path(), tone_path(), seen_path()):'),
+ ("forget leaves number, notes and place", '    for extra in (usage_path(), cap_path(), dollar_cap_path(), rates_path(), me_path(), tone_path(), seen_path()):', '    for extra in (usage_path(), cap_path(), dollar_cap_path(), rates_path()):', "Version13"),
+ ("own number not skipped", '    skip = values.get("--skip", []) + ([load_my_number()] if load_my_number() else [])', '    skip = values.get("--skip", [])', "Version13"),
+ ("invitation sent although the number is in the chat", '    if my_number and my_number not in phone_numbers(transcript):', '    if my_number:', "Version13"),
+ ("invitation never added", '    if my_number and my_number not in phone_numbers(transcript):', '    if False:', "Version13"),
+ ("tone notes ignored", '    if tone:\n        prompt += TONE_NOTE % tone', '    if False:\n        prompt += TONE_NOTE % tone', "Version13"),
+ ("tone length limit dropped", '    if len(tone) > MAX_TONE_CHARS:\n        say("Keep the notes', '    if False:\n        say("Keep the notes', "Version13"),
+ ("bad own number saved", '    return "%s-%s-%s" % (digits[:3], digits[3:6], digits[6:]) if len(digits) == 10 else ""', '    return "%s-%s-%s" % (digits[:3], digits[3:6], digits[6:]) if digits else ""', "Version13"),
+ ("--new rereads old pictures", '    fresh = [item for item in found if (item[0], item[1]) > mark]', '    fresh = list(found)', "Version13"),
+ ("same-second pictures lost", '    fresh = [item for item in found if (item[0], item[1]) > mark]', '    fresh = [item for item in found if item[0] > mark[0]]', "Version13"),
+ ("--new first run reads everything", '        return found[-1:], 0, True', '        return found, 0, True', "Version13"),
+ ("--new forgets its place", '            _show_reading(text, note, path + ".txt", options, values, key, model)\n            if path in marks:', '            _show_reading(text, note, path + ".txt", options, values, key, model)\n            if False:', "Version13"),
+ ("--new reads past a refusal", '                    say("Stopped here. Run it again to carry on from this picture.")\n                    break', '                    say("Stopped here. Run it again to carry on from this picture.")\n                    continue', "Version13"),
+ ("--new blocked by a bad file", '                mark_seen(*marks[path])\n                failures += 1\n                continue', '                failures += 1\n                break', "Version13"),
+ ("--new batch limit dropped", '    return fresh[:MAX_JOIN_PICTURES], max(0, len(fresh) - MAX_JOIN_PICTURES), False', '    return fresh, 0, False', "Version13"),
+ ("shortcut folder not searched", '        if os.path.realpath(here) != os.path.realpath(folders[0]):\n            folders.append(here)', '        if False:\n            folders.append(here)', "Version13"),
+ ("partly converted photo accepted", '    if want[0] and got[0] * got[1] < 0.9 * want[0] * want[1]:', '    if False:', "Version13"),
+ ("non-JPEG conversion accepted", '    if done is None or image_type(jpeg[:16]) != "image/jpeg":\n        return b"", "it is a HEIC photo and it could not', '    if False:\n        return b"", "it is a HEIC photo and it could not', "Version13"),
+ ("converted photo size limit dropped", '    if len(jpeg) > MAX_IMAGE_BYTES:\n        return b"", "it is a HEIC photo over 5 MB', '    if False:\n        return b"", "it is a HEIC photo over 5 MB', "Version13"),
+ ("scratch picture left behind", '        try:\n            os.remove(out)\n        except OSError:', '        try:\n            pass\n        except OSError:', "Version13"),
+ ("video frames left behind", '                    if folder:\n                        _remove_tree(folder)', '                    if False:\n                        _remove_tree(folder)', "Version13"),
+ ("video sent as one picture", '                        text, note, problem = read_pictures(key, model, frames, chat=chat)', '                        text, note, problem = read_pictures(key, model, frames[:1], chat=chat)', "Version13"),
+ ("end of the recording missed", '        last = max(0.0, seconds - 0.3)', '        last = max(0.0, seconds / 2)', "Version13"),
+ ("video inside a join accepted", '        if is_video(data[:16]):\n            return "", b"", "it is a video; read it on its own, without --join"', '        if False:\n            return "", b"", "it is a video; read it on its own, without --join"', "Version13"),
+ ("downloads allowed from any site", '    if not (url.startswith(PLUS_PAGE) or _is_local(url)):\n        return None\n    cafile = None', '    if False:\n        return None\n    cafile = None', "Version13"),
+ ("download size limit dropped", '                return data if reply.status == 200 and 0 < len(data) <= limit else None', '                return data if reply.status == 200 else None', "Version13"),
+ ("fingerprint not checked", '    if not want or hashlib.sha256(data).hexdigest() != want:', '    if False:', "Version13"),
+ ("missing fingerprint accepted", '    if not want or hashlib.sha256(data).hexdigest() != want:', '    if want and hashlib.sha256(data).hexdigest() != want:', "Version13"),
+ ("failed OCR Plus install reported as done", '    if problem or code or not plus_path():', '    if False:', "Version13"),
+ ("OCR Plus download left behind", '    code, problem = _run_python_file(new, ["--finish-install"])\n    try:\n        os.remove(new)', '    code, problem = _run_python_file(new, ["--finish-install"])\n    try:\n        pass', "Version13"),
+ ("install all skips OCR Plus", '    if "all" in args[1:]:', '    if False:', "Version13"),
+ ("install all hides an OCR Plus problem", '        return result or extra', '        return result', "Version13"),
+ ("practice download address accepted from anywhere", '    if override and _is_local(override):\n        return override.rstrip("/") + "/"', '    if override:\n        return override.rstrip("/") + "/"', "Version13"),
  ("usage grows forever", '[-12:]\n    try:\n        write_private(usage_path()', '\n    try:\n        write_private(usage_path()'),
  ("picture not looked for in a-Shell folder", '    return inside if os.path.exists(inside) else path', '    return path'),
  ("dollar limit ignored", '    if limit and dollars is not None and dollars >= limit:', '    if False:'),
@@ -87,15 +119,19 @@ elif len(sys.argv) > 3:
     part, parts = [int(x) for x in sys.argv[3].split('/')]
     M = M[part::parts]
 def one(item):
-    name, old, new = item
+    name, old, new = item[:3]
     if src.count(old) != 1:
         return name, None
     folder = tempfile.mkdtemp(); path = os.path.join(folder, "claudekey.py")
     open(path, "w", encoding="utf-8").write(src.replace(old, new))
-    r = subprocess.run([sys.executable, tests], env=dict(os.environ, CLAUDEKEY_TOOL=path), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
-    return name, r.returncode != 0
+    # -f stops a run at its first failing test. A named test class is tried first, then everything.
+    for extra in ([list(item[3:4])] if item[3:] else []) + [[]]:
+        r = subprocess.run([sys.executable, tests, "-f"] + extra, env=dict(os.environ, CLAUDEKEY_TOOL=path), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        if r.returncode != 0:
+            return name, True
+    return name, False
 caught = missed = 0
-with ThreadPoolExecutor(3) as pool:
+with ThreadPoolExecutor(2) as pool:
     for name, ok in pool.map(one, M):
         caught += bool(ok); missed += (not ok)
         if not ok:

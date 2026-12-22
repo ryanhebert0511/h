@@ -17,7 +17,9 @@ import unittest
 import functools
 import http.server
 import threading
+import json
 import urllib.parse
+from html import unescape as html_unescape
 from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -31,6 +33,10 @@ spec = importlib.util.spec_from_file_location("claudekey", TOOL)
 ck = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ck)
 GOOD = "sk-ant-api03-" + "PAGEpage0123456789abcdefghijklmnopqrstuvwxyzABCDEFGH_-WWWW"
+_BUILDER = os.path.join(DIST, "build_page.py") if os.path.exists(os.path.join(DIST, "build_page.py")) else os.path.join(DIST, "..", "build_page.py")
+spec = importlib.util.spec_from_file_location("build_page", _BUILDER)
+bp = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bp)
 
 
 class Reader(HTMLParser):
@@ -108,7 +114,8 @@ class PageShape(unittest.TestCase):
         self.assertNotIn("XMLHttpRequest", HTML)
 
     def test_no_unfilled_marks_and_no_secret(self):
-        for mark in ("__VERSION__", "__CHECKS__", "__SHA__", "__INSTALL_LINK__", "__OFFLINE_LINK__", "__SAVE_LINK__", "__CHECK_LINK__", "__LATEST_LINK__", "__SOURCE_B64__"):
+        for mark in ("__VERSION__", "__CHECKS__", "__SHA__", "__INSTALL_LINK__", "__OFFLINE_LINK__", "__SAVE_LINK__", "__CHECK_LINK__", "__LATEST_LINK__", "__SOURCE_B64__",
+                     "__ALL_LINK__", "__TASKS_JSON__", "__FIXES_HTML__", "__COMMANDS_HTML__", "__REPORT_HTML__", "__SHORTCUT_LINE__", "__ALL__"):
             self.assertNotIn(mark, HTML)
         visible = " ".join(DOC.text)
         self.assertIsNone(re.search(r"sk-ant-[A-Za-z0-9_\-]{20,}", visible))
@@ -133,7 +140,9 @@ class PageShape(unittest.TestCase):
             shutil.rmtree(home, ignore_errors=True)
         line = re.search(r"PRACTICE RUN: \d+ of \d+ passed", done.stdout).group(0)
         self.assertIn(line, visible)
-        for typed in re.findall(r"python3 claudekey\.py[ a-z\-.]*", visible):
+        typed_commands = [html_unescape(found) for found in re.findall(r"<code>(python3 claudekey\.py[^<]*)</code>", HTML)]
+        self.assertGreater(len(typed_commands), 30)
+        for typed in typed_commands:
             words = typed.split()[2:]
             if words and not words[0].startswith("-"):
                 self.assertIn(words[0], ck.COMMANDS, typed)
@@ -149,13 +158,23 @@ class PageShape(unittest.TestCase):
         script = DOC.scripts["inline"]
         for needed in ("navigator.clipboard.writeText", "catch", "addEventListener(\"click\"", "showBox"):
             self.assertIn(needed, script)
-        for banned in ("alert(", "confirm(", "prompt(", "window.open", "localStorage", "clipboard.read"):
+        for banned in ("alert(", "confirm(", "prompt(", "window.open", "clipboard.read", "sessionStorage", "document.cookie"):
             self.assertNotIn(banned, script)
+        stored = [line.strip() for line in script.split("\n") if "localStorage" in line]
+        self.assertEqual(len(stored), 2, "only the theme choice is remembered")
+        for line in stored:
+            self.assertTrue(line.startswith("try {") and "claudekey-theme" in line, line)
 
 
 SITE = "https://ryanhebert0511.github.io/h/claudekey"
 with open(os.path.join(DIST, "install.sh"), encoding="utf-8") as stream:
     INSTALL_SH = stream.read()
+with open(os.path.join(DIST, "install-all.sh"), encoding="utf-8") as stream:
+    INSTALL_ALL_SH = stream.read()
+TASKS = json.loads(DOC.scripts["tasks"])
+FAKE_PLUS = ("import os, sys\nhere = os.path.abspath(__file__)\n"
+             "if '--finish-install' in sys.argv:\n    os.replace(here, os.path.join(os.path.dirname(here), 'ocr_plus.py'))\n"
+             "    print('FAKE PLUS INSTALLED')\nelse:\n    print('FAKE PLUS REPORT')\n")
 
 
 class Phone(unittest.TestCase):
@@ -215,6 +234,7 @@ class Phone(unittest.TestCase):
 class TapLinks(Phone):
     def test_every_link_is_the_exact_line_it_should_be(self):
         want = {"install": "curl -fsSL %s/install.sh | sh" % SITE,
+                "install-all": "curl -fsSL %s/install-all.sh | sh" % SITE,
                 "save": "python3 ~/Documents/claudekey.py",
                 "check": "python3 ~/Documents/claudekey.py check --copy",
                 "latest": "python3 ~/Documents/claudekey.py read --latest --chat"}
@@ -224,6 +244,7 @@ class TapLinks(Phone):
             self.assertEqual(a_shell_command(link), line)
             self.assertEqual(link, "ashell:" + urllib.parse.quote(line, safe=""))
         self.assertIn("#   %s\n" % want["install"], INSTALL_SH)
+        self.assertIn("#   %s\n" % want["install-all"], INSTALL_ALL_SH)
 
     def test_offline_link_is_plain_and_decodable(self):
         link = DOC.links["install-offline"]
@@ -299,18 +320,49 @@ class TapLinks(Phone):
 
 class InstallScript(Phone):
     def test_keeps_to_the_rules_for_a_shell(self):
-        code = [line for line in INSTALL_SH.split("\n") if line.strip() and not line.lstrip().startswith("#")]
-        body = "\n".join(code)
-        for banned in ("exit", "cd ", "|", "<<", "python3 -c", "`", "$("):
-            self.assertNotIn(banned, body, banned)
-        self.assertIn("python3 ", code[-1])
-        self.assertEqual(sum("python3" in line for line in code), 1, "Python starts once, on the last line")
-        self.assertTrue(INSTALL_SH.startswith("#!/bin/sh\n"))
-        self.assertNotIn("\r", INSTALL_SH)
-        with open(TOOL, "rb") as stream:
-            self.assertIn('CK_SHA="%s"' % hashlib.sha256(stream.read()).hexdigest(), INSTALL_SH)
-        self.assertIn('CK_BASE="${CK_BASE:-%s}"' % SITE, INSTALL_SH)
-        self.assertEqual(subprocess.run(["sh", "-n", os.path.join(DIST, "install.sh")], check=False).returncode, 0)
+        for name, text in (("install.sh", INSTALL_SH), ("install-all.sh", INSTALL_ALL_SH)):
+            code = [line for line in text.split("\n") if line.strip() and not line.lstrip().startswith("#")]
+            body = "\n".join(code)
+            for banned in ("exit", "cd ", "|", "<<", "python3 -c", "`", "$("):
+                self.assertNotIn(banned, body, banned)
+            self.assertIn("python3 ", code[-1])
+            self.assertEqual(sum("python3" in line for line in code), 1, "Python starts once, on the last line")
+            self.assertTrue(text.startswith("#!/bin/sh\n"))
+            self.assertNotIn("\r", text)
+            self.assertNotIn("__", text)
+            with open(TOOL, "rb") as stream:
+                self.assertIn('CK_SHA="%s"' % hashlib.sha256(stream.read()).hexdigest(), text)
+            self.assertIn('CK_BASE="${CK_BASE:-%s}"' % SITE, text)
+            self.assertEqual(subprocess.run(["sh", "-n", os.path.join(DIST, name)], check=False).returncode, 0)
+        self.assertTrue(INSTALL_SH.rstrip().endswith('finish-install "$CK_SHA"; fi'))
+        self.assertTrue(INSTALL_ALL_SH.rstrip().endswith('finish-install "$CK_SHA" all; fi'))
+
+    def plus_site(self):
+        folder = tempfile.mkdtemp(prefix="ck-plus-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        with open(os.path.join(folder, "ocr_plus.py"), "w") as stream:
+            stream.write(FAKE_PLUS)
+        with open(os.path.join(folder, "ocr_plus.py"), "rb") as stream, open(os.path.join(folder, "version.json"), "w") as out:
+            json.dump({"version": "9.9.9", "sha256": hashlib.sha256(stream.read()).hexdigest()}, out)
+        return self.serve(folder) + "/"
+
+    def test_install_all_the_way_the_tap_runs_it(self):
+        base = self.serve(DIST)
+        code, out, err = self.shell("curl -fsSL %s/install-all.sh | sh" % base, extra={"CK_BASE": base, "CLAUDEKEY_PLUS_URL": self.plus_site()})
+        self.assertEqual((code, err), (0, ""), out[-500:] + err[-500:])
+        self.assertRegex(out, r"PRACTICE RUN: (\d+) of \1 passed")
+        self.assertIn("FAKE PLUS INSTALLED", out)
+        self.assertIn("INSTALL ALL: claudekey ok, OCR Plus ok", out)
+        self.assertEqual(sorted(os.listdir(self.docs)), ["claudekey.py", "ocrplus"])
+        self.assertEqual(os.listdir(os.path.join(self.docs, "ocrplus")), ["ocr_plus.py"])
+        self.assertEqual(os.listdir(self.elsewhere), [])
+
+    def test_install_all_says_so_when_ocr_plus_cannot_be_fetched(self):
+        base = self.serve(DIST)
+        _, out, _ = self.shell("curl -fsSL %s/install-all.sh | sh" % base, extra={"CK_BASE": base, "CLAUDEKEY_PLUS_URL": "http://127.0.0.1:9/"})
+        self.assertRegex(out, r"PRACTICE RUN: (\d+) of \1 passed")
+        self.assertIn("INSTALL ALL: claudekey ok, OCR Plus PROBLEM", out)
+        self.assertEqual(sorted(os.listdir(self.docs)), ["claudekey.py"], "claudekey is still installed")
 
     def test_piped_install_the_way_the_tap_runs_it(self):
         base = self.serve(DIST)
@@ -365,6 +417,126 @@ class InstallScript(Phone):
         code, out, err = self.shell("sh %s" % shlex.quote(os.path.join(DIST, "install.sh")), extra={"CK_BASE": base})
         self.assertEqual(code, 0, out + err)
         self.assertEqual(sorted(n for n in os.listdir(self.home) if not n.startswith(".")), ["claudekey.py"])
+
+
+class Website(Phone):
+    """The tabs, the command builder's list, the problem finder and the command list."""
+
+    def test_five_tabs_and_their_sections(self):
+        hrefs = re.findall(r'<a href="#([a-z]+)"(?: class="on")?>([A-Za-z]+)</a>', HTML.split('<nav class="tabs"')[1].split("</nav>")[0])
+        self.assertEqual(hrefs, [("setup", "Setup"), ("commands", "Commands"), ("cost", "Cost"), ("fix", "Fix"), ("more", "More")])
+        sections = re.findall(r'<section class="tab(?: on)?" id="([a-z]+)">', HTML)
+        self.assertEqual(sections, [name for name, _ in hrefs])
+        self.assertEqual(HTML.count('<section class="tab on"'), 1, "without scripts the first tab is the open one")
+        self.assertIn("html.js section.tab:not(.on){display:none}", HTML, "tabs hide only when scripts run")
+
+    def test_builder_only_offers_what_the_tool_has(self):
+        self.assertEqual(TASKS, json.loads(json.dumps(bp.TASKS)))
+        self.assertEqual(len(set(task["id"] for task in TASKS)), len(TASKS))
+        for task in TASKS:
+            words = task["base"].split()
+            self.assertIn(words[0], ck.COMMANDS, task["id"])
+            reading = words[0] == "read"
+            for flag in words[1:] + task.get("fixed", []) + [option[0] for option in task.get("options", [])]:
+                self.assertIn(flag, ck.READ_FLAGS if reading else ("--copy", "--offline"), task["id"])
+            for field in task.get("fields", []):
+                self.assertIn(field["flag"], ck.READ_VALUES)
+                self.assertEqual(field["kind"], "word")
+            for chosen in task.get("on", []):
+                self.assertIn(chosen, [option[0] for option in task["options"]])
+            if "value" in task:
+                self.assertIn(task["value"]["kind"], ("int", "phone", "words"))
+        self.assertEqual([task["id"] for task in TASKS if task.get("danger")], ["forget"])
+        self.assertIn('var TOOL = "python3 ~/Documents/claudekey.py";', DOC.scripts["inline"])
+
+    def test_every_built_command_runs(self):
+        self.tap_offline()
+        with open(self.clip, "w") as stream:
+            stream.write(GOOD)
+        self.assertEqual(self.tap("save")[0], 0)
+        for name in ("a.png", "b.png"):
+            with open(os.path.join(self.docs, name), "wb") as stream:
+                stream.write(ck.tiny_png())
+        samples = {"int": "100", "phone": "2255550100", "words": "short, warm, a little playful"}
+        ordered = [task for task in TASKS if not task.get("danger")] + [task for task in TASKS if task.get("danger")]
+        for task in ordered:
+            for full in (False, True):
+                parts = ["python3 ~/Documents/claudekey.py", task["base"]]
+                if task.get("files"):
+                    parts.append("a.png b.png" if task["files"] > 1 else "a.png")
+                parts += task.get("fixed", [])
+                if "value" in task:
+                    parts.append(samples[task["value"]["kind"]])
+                parts += [option[0] for option in task.get("options", []) if full or option[0] in task.get("on", [])]
+                if full:
+                    for field in task.get("fields", []):
+                        parts += [field["flag"], "Anna" if field["flag"] == "--name" else "Hinge"]
+                command = " ".join(parts)
+                self.assertRegex(command, r"^[A-Za-z0-9 ._,~/-]+$")
+                code, out, err = self.shell(command, extra={"CLAUDEKEY_PLUS_URL": "http://127.0.0.1:9/"})
+                self.assertEqual(err, "", command)
+                self.assertIn(code, (0, 1), command + "\n" + out[-300:])
+                for wrong in ("Unknown command", "is not an option here", "needs a value after it", "See: python3 claudekey.py --help"):
+                    self.assertNotIn(wrong, out, command)
+                if task["id"] in ("latest", "file", "join") or (task["id"] == "new" and not full):
+                    self.assertEqual(code, 0, command + "\n" + out[-300:])
+                    self.assertIn("PHONE NUMBER(S) IN THIS PICTURE: 225-555-0142", out, command)
+        self.assertFalse(os.path.exists(os.path.join(self.docs, ".claudekey")), "the last command was forget")
+
+    def test_problem_finder_quotes_the_tool(self):
+        with open(TOOL, encoding="utf-8") as stream:
+            source = stream.read()
+        listed = HTML.split('<ul class="found" id="fixes">')[1].split("</ul>")[0]
+        self.assertEqual(listed.count("<li>"), len(bp.FIXES) + len(bp.OTHER_FIXES))
+        for says, do, command in bp.FIXES:
+            self.assertIn(says, source, "the tool no longer prints this")
+            self.assertIn("<b>%s</b>" % says.replace("'", "&#x27;"), listed)
+            self.assertTrue(do.endswith("."))
+            if command:
+                words = command.split()
+                self.assertEqual(words[:2], ["python3", "claudekey.py"])
+                if len(words) > 2 and not words[2].startswith("-"):
+                    self.assertIn(words[2], ck.COMMANDS, command)
+                for flag in [w for w in words if w.startswith("--")]:
+                    self.assertIn(flag, ck.HELP + " --copy --offline", command)
+        self.assertEqual(len(set(says for says, _, _ in bp.FIXES)), len(bp.FIXES))
+
+    def test_command_list_is_the_tools_own_help(self):
+        listed = HTML.split('<ul class="found" id="all-commands">')[1].split("</ul>")[0]
+        rows = bp.help_rows(TOOL)
+        self.assertEqual(listed.count("<li>"), len(rows))
+        self.assertGreaterEqual(len(rows), 25)
+        lines = [line for line in ck.HELP.split("\n")[2:] if line.startswith(("  python3", "  pbpaste", "      --"))]
+        self.assertEqual(len(rows), len(lines), "every help line is on the page")
+        for command, does in rows:
+            self.assertIn(command, ck.HELP)
+            self.assertIn(does, ck.HELP)
+            self.assertIn("<code>%s</code>" % command.replace("&", "&amp;").replace('"', "&quot;").replace(">", "&gt;"), listed)
+
+    def test_shortcut_line_and_report(self):
+        self.assertIn('<div class="out" id="shortcut-line">python3 ~/Documents/claudekey.py read --latest --chat</div>', HTML)
+        self.assertIn("have not been tried on an iPhone yet", HTML)
+        report = os.path.join(DIST, "report.json")
+        if os.path.exists(report):
+            with open(report) as stream:
+                r = json.load(stream)
+            visible = re.sub(r"\s+", " ", " ".join(DOC.text))
+            self.assertIn("%d tool tests and %d page tests passed on Python %s" % (r["tool_tests"], r["page_tests"], r["pythons"]), visible)
+            self.assertIn("%d of %d planted bugs were caught" % (r["planted_caught"], r["planted"]), visible)
+            self.assertEqual(r["planted_caught"], r["planted"])
+
+    def test_privacy_words_are_true_of_the_tool(self):
+        with open(TOOL, encoding="utf-8") as stream:
+            source = stream.read()
+        self.assertIn("The key is sent only to api.anthropic.com.", HTML)
+        self.assertEqual(source.count('"x-api-key": key'), 1, "the key header is built in one place only")
+        self.assertIn('headers = {"x-api-key": key', source.split("def api_call(")[1].split("\ndef ")[0])
+        self.assertIn('API_HOST = "https://api.anthropic.com"', source)
+        fetch = source.split("def fetch_public(")[1].split("\ndef ")[0]
+        for word in ("x-api-key", "find_key", "load_saved_key", "ENV_NAME", "api_call"):
+            self.assertNotIn(word, fetch)
+        for path in ("me_path()", "tone_path()", "seen_path()", "rates_path()", "cap_path()"):
+            self.assertIn(path, source.split("def forget_everything():")[1].split("\ndef ")[0])
 
 
 if __name__ == "__main__":

@@ -63,12 +63,15 @@ class Sandbox(unittest.TestCase):
         os.environ.pop("CLAUDEKEY_MODEL", None)
         ck._secrets.clear()
         self.outputs = []
+        self._cwd = os.getcwd()
+        os.chdir(self.home)  # pictures beside the tests must never look like the phone's pictures
 
     def tearDown(self):
         self.server.shutdown()
         self.server.server_close()
         os.environ.clear()
         os.environ.update(self._env)
+        os.chdir(self._cwd)
         shutil.rmtree(self.home, ignore_errors=True)
         shutil.rmtree(self.bin, ignore_errors=True)
 
@@ -80,17 +83,19 @@ class Sandbox(unittest.TestCase):
         with open(self.clip) as stream:
             return stream.read()
 
-    def run_tool(self, *args, stdin="", clipboard=True, root=None, extra=None):
+    def run_tool(self, *args, stdin="", clipboard=True, root=None, extra=None, cwd=None, tools=None):
         env = dict(os.environ)
         env["CLAUDEKEY_HOME"] = self.home
         env["CLAUDEKEY_BASE_URL"] = root or self.root
         env.pop(ck.ENV_NAME, None)
         base_path = "/usr/bin:/bin"
         env["PATH"] = (self.bin + ":" + base_path) if clipboard else base_path
+        if tools:
+            env["PATH"] = tools + ":" + env["PATH"]
         env.update(extra or {})
-        done = subprocess.run([sys.executable, TOOL] + list(args), input=stdin, env=env,
+        done = subprocess.run([sys.executable, TOOL] + list(args), input=stdin, env=env, cwd=cwd or self.home,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              universal_newlines=True, timeout=120, check=False)
+                              universal_newlines=True, timeout=240, check=False)
         self.outputs.append(done.stdout + done.stderr)
         self.assertEqual(done.stderr, "", "nothing should reach stderr: %r" % done.stderr[:300])
         return done.returncode, done.stdout
@@ -1429,6 +1434,598 @@ class Extras(Sandbox):
         code, out = self.finish()
         self.assertEqual(code, 0, out)
         self.assertEqual(sorted(os.listdir(self.home)), ["claudekey.py"])
+
+
+def fake_jpeg(wide, high, padding=0):
+    """Bytes that start like a JPEG of the given size. Enough for the size check, not a real picture."""
+    head = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    frame = b"\xff\xc0\x00\x11\x08" + high.to_bytes(2, "big") + wide.to_bytes(2, "big") + b"\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01"
+    return head + frame + b"\x00" * padding + b"\xff\xd9"
+
+
+def fake_heic(wide=4032, high=3024):
+    """Bytes that start like an iPhone HEIC photo: small tiles first, then the whole picture's size."""
+    def box(w, h):
+        return b"\x00\x00\x00\x14ispe\x00\x00\x00\x00" + w.to_bytes(4, "big") + h.to_bytes(4, "big")
+    return b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic" + b"\x00" * 40 + box(512, 512) + box(wide, high) + b"\x00" * 64
+
+
+REAL_FFMPEG = shutil.which("ffmpeg", path="/usr/bin:/bin")
+
+
+class Version13(Sandbox):
+    def ready(self):
+        self.set_clip(GOOD)
+        code, out = self.run_tool()
+        self.assertEqual(code, 0, out)
+
+    def usage(self):
+        try:
+            with open(os.path.join(self.home, ".claudekey", "usage.json")) as stream:
+                return json.load(stream)[time.strftime("%Y-%m")]
+        except OSError:
+            return {"requests": 0}
+
+    def png(self, name="shot.png", padding=0, age=None):
+        path = super().png(name, padding)
+        if age is not None:
+            when = time.time() - age
+            os.utime(path, (when, when))
+        return path
+
+    def fake_tools(self, body):
+        """A folder holding a stand-in ffmpeg that runs the given sh lines."""
+        folder = tempfile.mkdtemp(prefix="ck-ff-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        path = os.path.join(folder, "ffmpeg")
+        with open(path, "w") as stream:
+            stream.write("#!/bin/sh\n%s\n" % body)
+        os.chmod(path, 0o755)  # noqa: S103
+        return folder
+
+    def scratch_left(self):
+        return [n for n in os.listdir(self.home) if n.startswith(".tmp-claudekey")]
+
+    # ---- your own number
+    def test_me_command(self):
+        code, out = self.run_tool("me")
+        self.assertEqual(code, 0)
+        self.assertIn("No number saved", out)
+        for bad in (("me", "123"), ("me", "abc"), ("me", "22555501999"), ("me", "225-555")):
+            self.assertEqual(self.run_tool(*bad)[0], 2, bad)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".claudekey", "me")))
+        code, out = self.run_tool("me", "+1", "(225)", "555-0199")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Saved on this device only: 225-555-0199.", out)
+        path = os.path.join(self.home, ".claudekey", "me")
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        self.assertIn("Your number on this device: 225-555-0199", self.run_tool("me")[1])
+        self.assertIn("your number: saved (ends 0199)", self.run_tool("check", "--offline")[1])
+        code, out = self.run_tool("me", "off")
+        self.assertIn("was removed", out)
+        self.assertFalse(os.path.exists(path))
+        self.assertIn("No number was saved", self.run_tool("me", "off")[1])
+        self.assertIn("your number: not saved", self.run_tool("check", "--offline")[1])
+
+    def test_tidy_number(self):
+        self.assertEqual(ck.tidy_number("(225) 555-0199"), "225-555-0199")
+        self.assertEqual(ck.tidy_number("12255550199"), "225-555-0199")
+        for bad in ("", None, "22255550199", "555-0199", "2255550199 4"):
+            self.assertEqual(ck.tidy_number(bad), "", bad)
+
+    def test_saved_number_is_left_out_and_passed_on(self):
+        self.ready()
+        a, b = self.png("a.png"), self.png("b.png")
+        code, out = self.run_tool("read", a, b, "--join", "--chat", "--no-save")
+        self.assertIn("your own side also shows 225-555-0199", out)
+        self.run_tool("me", "2255550199")
+        os.makedirs(os.path.join(self.home, "ocrplus"))
+        with open(os.path.join(self.home, "ocrplus", "ocr_plus.py"), "w") as stream:
+            stream.write("import sys\nprint('ARGS', [x for x in sys.argv[1:] if not x.endswith('.json')])\n")
+        code, out = self.run_tool("read", a, b, "--join", "--chat", "--no-save", "--plus", "--name", "Anna", "--app", "Hinge")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("your own side also shows", out)
+        self.assertIn("PHONE NUMBER(S) IN THIS PICTURE: 225-555-0142\n", out)
+        self.assertIn("'--my-number', '225-555-0199'", out)
+        with open(os.path.join(self.home, "Anna Hinge.vcf")) as stream:
+            card = stream.read()
+        self.assertIn("+12255550142", card)
+        self.assertNotIn("0199", card)
+
+    # ---- tone notes and the invitation to text
+    def test_tone_command(self):
+        self.assertIn("No tone notes", self.run_tool("tone")[1])
+        code, out = self.run_tool("tone", "short", "and   warm,", "a little playful")
+        self.assertEqual(code, 0)
+        self.assertIn("Drafts will follow: short and warm, a little playful", out)
+        self.assertIn("Your tone notes: short and warm, a little playful", self.run_tool("tone")[1])
+        self.assertIn("tone notes: saved", self.run_tool("check", "--offline")[1])
+        code, out = self.run_tool("tone", "x" * 601)
+        self.assertEqual(code, 2)
+        self.assertIn("Nothing was saved", out)
+        self.assertEqual(ck.load_tone(), "short and warm, a little playful")
+        self.assertEqual(self.run_tool("tone", "x" * 600)[0], 0)
+        self.assertIn("removed", self.run_tool("tone", "off")[1])
+        self.assertIn("No tone notes were saved", self.run_tool("tone", "off")[1])
+        self.assertIn("tone notes: none", self.run_tool("check", "--offline")[1])
+
+    def test_draft_prompt(self):
+        chat = "ME: Hi\nTHEM: Hello there"
+        plain = ck.draft_prompt(chat)
+        self.assertTrue(plain.startswith(ck.DRAFT_PROMPT + "\n\nME: Hi"))
+        self.assertNotIn("move to text", plain)
+        self.assertNotIn("how ME writes", plain)
+        both = ck.draft_prompt(chat, "225-555-0199", "short and warm")
+        self.assertIn("move to text at 225-555-0199, worded differently", both)
+        self.assertIn("how ME writes: short and warm\n\nME: Hi", both)
+        for given in ("ME: text me at (225) 555-0199\nTHEM: ok", "THEM: is 225.555.0199 you?\nME: yes"):
+            self.assertNotIn("move to text", ck.draft_prompt(given, "225-555-0199"))
+        self.assertIn("move to text", ck.draft_prompt("THEM: my code is 22555501991", "225-555-0199"), "a longer run of digits is not your number")
+
+    def test_drafts_use_number_and_tone(self):
+        self.ready()
+        shot = self.png()
+        code, out = self.run_tool("read", shot, "--chat", "--drafts", "--skip", "2255550142", "--no-save")
+        self.assertNotIn("invites her", out)
+        self.assertNotIn("written to your notes", out)
+        self.run_tool("me", "2255550199")
+        self.run_tool("tone", "short and warm")
+        code, out = self.run_tool("read", shot, "--chat", "--drafts", "--skip", "2255550142", "--no-save")
+        self.assertEqual(code, 0, out)
+        self.assertIn("3. I am in. What time?\n(each one invites her to text 225-555-0199)\n(written to your notes: short and warm)", out)
+        a, b = self.png("a.png"), self.png("b.png")
+        code, out = self.run_tool("read", a, b, "--join", "--chat", "--drafts", "--skip", "2255550142", "--no-save")
+        self.assertIn("THREE REPLY DRAFTS", out)
+        self.assertNotIn("invites her", out, "your number is already in that chat")
+        self.assertIn("written to your notes: short and warm", out)
+        code, out = self.run_tool("read", shot, "--chat", "--drafts", "--no-save")
+        self.assertIn("They sent a phone number, so no reply was drafted", out)
+
+    # ---- pictures saved since the last run
+    def test_new_reads_only_what_was_saved_since(self):
+        self.ready()
+        code, out = self.run_tool("read", "--new")
+        self.assertEqual(code, 1)
+        self.assertIn("no picture in the a-Shell folder", out)
+        self.png("a.png", age=300)
+        self.png("b.png", age=200)
+        code, out = self.run_tool("read", "--new", "--chat")
+        self.assertEqual(code, 0, out)
+        self.assertIn("First run: reading only the newest picture", out)
+        self.assertIn("== b.png", out)
+        self.assertNotIn("== a.png", out)
+        self.assertEqual(self.usage()["requests"], 1)
+        code, out = self.run_tool("read", "--new", "--chat")
+        self.assertEqual(code, 0)
+        self.assertIn("No new pictures since the last run.", out)
+        self.assertEqual(self.usage()["requests"], 1)
+        self.png("d.png", age=50)
+        self.png("c.png", age=100)
+        code, out = self.run_tool("read", "--new", "--chat")
+        self.assertEqual(code, 0, out)
+        self.assertLess(out.index("== c.png"), out.index("== d.png"))
+        self.assertNotIn("== b.png", out)
+        self.assertEqual(self.usage()["requests"], 3)
+        self.assertIn("No new pictures", self.run_tool("read", "--new")[1])
+        for bad in (("read", "--new", "a.png"), ("read", "--new", "--join"), ("read", "--new", "--latest")):
+            code, out = self.run_tool(*bad)
+            self.assertEqual(code, 2, bad)
+            self.assertIn("--new picks the pictures itself", out)
+        self.assertEqual(self.usage()["requests"], 3)
+
+    def test_new_takes_eight_at_a_time(self):
+        self.ready()
+        self.png("first.png", age=900)
+        self.assertEqual(self.run_tool("read", "--new")[0], 0)
+        for number in range(10):
+            self.png("p%02d.png" % number, age=500 - number * 10)
+        code, out = self.run_tool("read", "--new")
+        self.assertEqual(code, 0, out)
+        self.assertIn("2 more new pictures are waiting", out)
+        self.assertEqual(out.count("\n== p"), 8)
+        self.assertIn("== p07.png", out)
+        self.assertNotIn("== p08.png", out)
+        code, out = self.run_tool("read", "--new")
+        self.assertEqual(out.count("== p"), 2)
+        self.assertNotIn("waiting", out)
+        self.assertEqual(self.usage()["requests"], 11)
+
+    def test_new_skips_a_bad_file_and_stops_on_a_refusal(self):
+        self.ready()
+        self.png("first.png", age=900)
+        self.run_tool("read", "--new")
+        with open(os.path.join(self.home, "broken.png"), "w") as stream:
+            stream.write("not a picture")
+        when = time.time() - 400
+        os.utime(os.path.join(self.home, "broken.png"), (when, when))
+        self.png("good.png", age=300)
+        code, out = self.run_tool("read", "--new")
+        self.assertEqual(code, 1, out)
+        self.assertIn("== broken.png\nSkipped: it is not a PNG", out)
+        self.assertIn("== good.png\nHey there", out)
+        self.assertIn("No new pictures", self.run_tool("read", "--new")[1])
+        self.png("later.png", age=100)
+        self.png("last.png", age=50)
+        self.run_tool("cap", "2")
+        code, out = self.run_tool("read", "--new")
+        self.assertEqual(code, 1)
+        self.assertIn("== later.png\nCould not read it: NOT SENT", out)
+        self.assertIn("Stopped here. Run it again to carry on from this picture.", out)
+        self.assertNotIn("== last.png", out)
+        self.run_tool("cap", "off")
+        code, out = self.run_tool("read", "--new")
+        self.assertEqual(code, 0, out)
+        self.assertLess(out.index("== later.png"), out.index("== last.png"))
+
+    def test_new_pictures_rules(self):
+        self.assertEqual(ck.new_pictures(), ([], 0, True))
+        e, f = self.png("e.png"), self.png("f.png")
+        for path in (e, f):
+            os.utime(path, (5000, 5000))
+        self.assertEqual([item[1] for item in ck.new_pictures()[0]], ["f.png"])
+        ck.mark_seen(5000.0, "e.png")
+        self.assertEqual(ck.load_seen(), (5000.0, "e.png"))
+        self.assertEqual([item[1] for item in ck.new_pictures()[0]], ["f.png"], "same second, later name")
+        ck.mark_seen(5000.0, "f.png")
+        self.assertEqual(ck.new_pictures(), ([], 0, False))
+        self.assertEqual(stat.S_IMODE(os.stat(ck.seen_path()).st_mode), 0o600)
+        for junk in ("", "abc\nx\n", "12"):
+            with open(ck.seen_path(), "w") as stream:
+                stream.write(junk)
+            self.assertIsNone(ck.load_seen(), junk)
+
+    def test_pictures_in_the_folder_a_shortcut_uses(self):
+        self.ready()
+        self.png("old.png", age=500)
+        inbox = tempfile.mkdtemp(prefix="ck-shortcuts-")
+        self.addCleanup(shutil.rmtree, inbox, True)
+        with open(os.path.join(inbox, "shared.png"), "wb") as stream:
+            stream.write(ck.tiny_png())
+        code, out = self.run_tool("read", "--latest", "--chat", cwd=inbox)
+        self.assertEqual(code, 0, out)
+        self.assertIn("== shared.png", out)
+        code, out = self.run_tool("read", "--latest", "--chat")
+        self.assertIn("== old.png", out)
+        here = os.getcwd()
+        try:
+            os.chdir(self.home)
+            self.assertEqual(ck.picture_folders(), [self.home])
+            os.chdir(inbox)
+            self.assertEqual([os.path.realpath(p) for p in ck.picture_folders()], [os.path.realpath(self.home), os.path.realpath(inbox)])
+        finally:
+            os.chdir(here)
+
+    # ---- HEIC photos
+    def heic(self, name="IMG_1.HEIC", wide=4032, high=3024):
+        path = os.path.join(self.home, name)
+        with open(path, "wb") as stream:
+            stream.write(fake_heic(wide, high))
+        return path
+
+    def converter(self, wide, high, padding=0):
+        jpeg = os.path.join(self.bin, "out-%dx%d-%d.jpg" % (wide, high, padding))
+        with open(jpeg, "wb") as stream:
+            stream.write(fake_jpeg(wide, high, padding))
+        return self.fake_tools('for last; do :; done\ncp "%s" "$last"' % jpeg)
+
+    def test_heic_is_converted_when_whole(self):
+        self.ready()
+        photo = self.heic()
+        for wide, high in ((4032, 3024), (3024, 4032), (4000, 3000)):
+            code, out = self.run_tool("read", photo, "--no-save", tools=self.converter(wide, high))
+            self.assertEqual(code, 0, out)
+            self.assertIn("Hey there\nCall me at (225) 555-0142", out)
+        self.assertEqual(self.usage()["requests"], 3)
+        self.assertEqual(self.scratch_left(), [])
+        code, out = self.run_tool("read", "--latest", "--no-save", tools=self.converter(4032, 3024))
+        self.assertIn("== IMG_1.HEIC", out)
+
+    def test_heic_is_refused_when_only_part_converts(self):
+        self.ready()
+        photo = self.heic()
+        code, out = self.run_tool("read", photo, tools=self.converter(512, 512))
+        self.assertEqual(code, 1)
+        self.assertIn("only part of it converted on this device (512x512 of 4032x3024); save it as JPEG or PNG first", out)
+        code, out = self.run_tool("read", photo, tools=self.converter(3600, 3024))
+        self.assertEqual(code, 1, "under nine tenths of the picture is not the whole picture")
+        code, out = self.run_tool("read", photo, tools=self.converter(4032, 3024, padding=ck.MAX_IMAGE_BYTES))
+        self.assertEqual(code, 1)
+        self.assertIn("over 5 MB once converted", out)
+        self.assertEqual(self.usage()["requests"], 0)
+        self.assertEqual(self.scratch_left(), [])
+
+    def test_heic_when_the_converter_fails_or_is_missing(self):
+        self.ready()
+        photo = self.heic()
+        text = self.fake_tools('for last; do :; done\necho "not a jpeg" > "$last"')
+        for tools in (self.fake_tools("exit 1"), self.fake_tools("exit 0"), text):
+            code, out = self.run_tool("read", photo, tools=tools)
+            self.assertEqual(code, 1)
+            self.assertIn("it is a HEIC photo and it could not be converted on this device; save it as JPEG or PNG first", out)
+        code, out = self.run_tool("read", photo, extra={"PATH": self.bin})
+        self.assertEqual(code, 1)
+        self.assertIn("could not be converted on this device", out)
+        self.assertEqual(self.usage()["requests"], 0)
+        self.assertEqual(self.scratch_left(), [])
+
+    def test_picture_sizes(self):
+        self.assertEqual(ck.jpeg_size(fake_jpeg(4032, 3024)), (4032, 3024))
+        self.assertEqual(ck.jpeg_size(fake_jpeg(10, 20).replace(b"\xff\xc0", b"\xff\xc2")), (10, 20))
+        self.assertEqual(ck.jpeg_size(b"\xff\xd8\xff\xc4\x00\x04\x00\x00" + fake_jpeg(7, 9)[20:]), (7, 9), "a table before the size is stepped over")
+        for junk in (b"", b"\xff\xd8", b"\xff\xd8\x00\x00\x00\x00\x00\x00\x00\x00\x00", fake_jpeg(5, 5)[:24]):
+            self.assertEqual(ck.jpeg_size(junk), (0, 0))
+        self.assertEqual(ck.heic_size(fake_heic(4032, 3024)), (4032, 3024))
+        self.assertEqual(ck.heic_size(fake_heic(100, 100)), (512, 512), "the largest one wins")
+        self.assertEqual(ck.heic_size(b"no boxes here"), (0, 0))
+        self.assertEqual(ck.heic_size(b"....ispe\x00\x00"), (0, 0))
+        self.assertTrue(ck.is_heic(fake_heic()[:16]))
+        self.assertFalse(ck.is_video(fake_heic()[:16]))
+        self.assertTrue(ck.is_video(b"\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00"))
+        self.assertTrue(ck.is_video(b"\x00\x00\x00\x08wide\x00\x00\x00\x00mdat"))
+        self.assertFalse(ck.is_video(ck.tiny_png()[:16]))
+
+    # ---- screen recordings
+    def make_clip(self, name="clip.mov", seconds=10):
+        path = os.path.join(self.home, name)
+        made = subprocess.run([REAL_FFMPEG, "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+                               "testsrc=duration=%s:size=640x480:rate=10" % seconds, "-c:v", "mpeg4", "-f", "mov", path],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, check=False)
+        self.assertEqual(made.returncode, 0, made.stderr[-300:])
+        return path
+
+    @unittest.skipUnless(REAL_FFMPEG, "ffmpeg is not on this computer")
+    def test_screen_recording_is_read_as_pictures(self):
+        self.ready()
+        clip = self.make_clip()
+        self.assertAlmostEqual(ck.video_seconds(clip), 10.0, delta=0.3)
+        folder, frames, note, problem = ck.video_frames(clip)
+        try:
+            self.assertEqual((problem, len(frames), note), ("", 8, "8 pictures from a 10 second recording"))
+            for frame in frames:
+                with open(frame, "rb") as stream:
+                    self.assertEqual(ck.jpeg_size(stream.read()), (1080, 810))
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        code, out = self.run_tool("read", clip, "--chat")
+        self.assertEqual(code, 0, out)
+        self.assertIn("== clip.mov\n(8 pictures from a 10 second recording)\n[Today 9:41 AM]\nME: Hey there, text me at 225-555-0199", out)
+        self.assertIn("PHONE NUMBER(S) IN THIS PICTURE: 225-555-0142", out)
+        self.assertIn("saved as clip.mov.txt", out)
+        self.assertEqual(self.usage()["requests"], 1, "one request for the whole recording")
+        self.assertEqual(self.scratch_left(), [])
+        short = self.make_clip("short.mp4", seconds=1)
+        code, out = self.run_tool("read", short, "--chat", "--no-save")
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, r"\((1 picture|2 pictures) from a 1 second recording\)")
+        code, out = self.run_tool("read", clip, self.png(), "--join")
+        self.assertEqual(code, 1)
+        self.assertIn("clip.mov: it is a video; read it on its own, without --join", out)
+        self.assertEqual(self.scratch_left(), [])
+
+    @unittest.skipUnless(REAL_FFMPEG, "ffmpeg is not on this computer")
+    def test_screen_recording_sends_each_picture_once(self):
+        Recorder.hits, Recorder.plan = [], [(200, {}, {"content": [{"type": "text", "text": "ok"}], "usage": {}}, 0)]
+        server, root = serve(Recorder)
+        folder, frames, _, _ = ck.video_frames(self.make_clip(seconds=6))
+        try:
+            ck.read_pictures(GOOD, "m", frames, chat=True, root=root)
+        finally:
+            server.shutdown()
+            server.server_close()
+            shutil.rmtree(folder, ignore_errors=True)
+        blocks = json.loads(Recorder.hits[0]["body"])["messages"][0]["content"]
+        self.assertEqual([b["type"] for b in blocks], ["image"] * len(frames) + ["text"])
+        self.assertEqual(len(set(b["source"]["data"] for b in blocks[:-1])), len(frames))
+        self.assertIn("repeated lines only once", blocks[-1]["text"])
+
+    def test_screen_recording_without_a_working_ffmpeg(self):
+        self.ready()
+        clip = os.path.join(self.home, "clip.mov")
+        with open(clip, "wb") as stream:
+            stream.write(b"\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00qt  " + b"\x00" * 200)
+        for kind in ({"tools": self.fake_tools("exit 1")}, {"extra": {"PATH": self.bin}}):
+            code, out = self.run_tool("read", clip, **kind)
+            self.assertEqual(code, 1)
+            self.assertIn("no pictures could be taken from this video on this device", out)
+        jpeg = os.path.join(self.bin, "frame.jpg")
+        with open(jpeg, "wb") as stream:
+            stream.write(fake_jpeg(1080, 2340))
+        unknown = self.fake_tools('for last; do :; done\ncase "$*" in *-vf*) cp "%s" "$(dirname "$last")/frame-01.jpg"; cp "%s" "$(dirname "$last")/frame-02.jpg";; esac\nexit 0' % (jpeg, jpeg))
+        code, out = self.run_tool("read", clip, "--no-save", tools=unknown)
+        self.assertEqual(code, 0, out)
+        self.assertIn("(2 pictures, one every 2 seconds (its length could not be read, so a long recording is cut short))", out)
+        self.assertEqual(self.usage()["requests"], 1)
+        self.assertEqual(self.scratch_left(), [])
+        named = os.path.join(self.home, "odd.mov")
+        with open(named, "wb") as stream:
+            stream.write(b"plain text in a file named like a video")
+        self.assertTrue(ck.looks_like_video(named))
+        self.assertFalse(ck.looks_like_video(self.png("really.mov")))
+        self.assertFalse(ck.looks_like_video(os.path.join(self.home, "missing.mov")))
+
+    def test_recording_pictures_span_the_whole_clip(self):
+        self.ready()
+        clip = os.path.join(self.home, "clip.mov")
+        with open(clip, "wb") as stream:
+            stream.write(b"\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00qt  " + b"\x00" * 200)
+        jpeg, log = os.path.join(self.bin, "frame.jpg"), os.path.join(self.bin, "ffmpeg.log")
+        with open(jpeg, "wb") as stream:
+            stream.write(fake_jpeg(1080, 2340))
+        for length, want in (("00:01:20.00", ["0.00", "11.39", "22.77", "34.16", "45.54", "56.93", "68.31", "79.70"]),
+                             ("00:00:02.50", ["0.00", "1.10", "2.20"]), ("00:00:00.40", ["0.00"])):
+            open(log, "w").close()
+            tools = self.fake_tools('for last; do :; done\ncase "$*" in *-ss*) echo "$*" >> "%s"; cp "%s" "$last";; '
+                                    '*) echo "  Duration: %s, start: 0.000000" >&2; exit 1;; esac' % (log, jpeg, length))
+            code, out = self.run_tool("read", clip, "--no-save", tools=tools)
+            self.assertEqual(code, 0, out)
+            with open(log) as stream:
+                calls = stream.read().strip().split("\n")
+            self.assertEqual([call.split("-ss ")[1].split(" ")[0] for call in calls], want)
+            self.assertIn("(%d pictures from a " % len(want) if len(want) > 1 else "(1 picture from a 1 second recording)", out)
+        self.assertEqual(self.scratch_left(), [])
+
+    def test_report_says_whether_ffmpeg_is_there(self):
+        self.assertIn("ffmpeg (HEIC photos, screen recordings): found", self.run_tool("check", "--offline", tools=self.fake_tools("exit 0"))[1])
+        self.assertIn("ffmpeg (HEIC photos, screen recordings): not available here", self.run_tool("check", "--offline", extra={"PATH": self.bin})[1])
+
+    # ---- OCR Plus download
+    def plus_site(self, body, sha=None, with_version=True):
+        folder = tempfile.mkdtemp(prefix="ck-plus-site-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        with open(os.path.join(folder, "ocr_plus.py"), "w") as stream:
+            stream.write(body)
+        if with_version:
+            import hashlib
+            with open(os.path.join(folder, "ocr_plus.py"), "rb") as stream:
+                real = hashlib.sha256(stream.read()).hexdigest()
+            with open(os.path.join(folder, "version.json"), "w") as stream:
+                json.dump({"version": "9.9.9", "sha256": sha or real}, stream)
+        return self.serve_folder(folder)
+
+    def serve_folder(self, folder):
+        import functools
+        import http.server
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=folder)
+        handler.log_message = lambda *args: None
+        site = http.server.HTTPServer(("127.0.0.1", 0), handler)
+        thread = threading.Thread(target=site.serve_forever, kwargs={"poll_interval": 0.02})
+        thread.daemon = True
+        thread.start()
+        self.addCleanup(site.server_close)
+        self.addCleanup(site.shutdown)
+        return "http://127.0.0.1:%d/" % site.server_address[1]
+
+    FAKE_PLUS = ("import os, sys\nhere = os.path.abspath(__file__)\n"
+                 "if '--finish-install' in sys.argv:\n    os.replace(here, os.path.join(os.path.dirname(here), 'ocr_plus.py'))\n"
+                 "    print('FAKE PLUS INSTALLED')\nelse:\n    print('FAKE PLUS REPORT', sys.argv[1])\n")
+
+    def test_get_plus_installs_it(self):
+        self.ready()
+        base = self.plus_site(self.FAKE_PLUS)
+        code, out = self.run_tool("get-plus", extra={"CLAUDEKEY_PLUS_URL": base})
+        self.assertEqual(code, 0, out)
+        self.assertIn("Downloading OCR Plus ...\nFAKE PLUS INSTALLED\n\nOCR Plus is installed.", out)
+        self.assertEqual(os.listdir(os.path.join(self.home, "ocrplus")), ["ocr_plus.py"])
+        code, out = self.run_tool("read", self.png(), "--chat", "--plus", "--no-save")
+        self.assertIn("== OCR Plus report\nFAKE PLUS REPORT --boxes", out)
+        self.assertIn("OCR Plus: found", self.run_tool("check", "--offline")[1])
+
+    def test_get_plus_refuses_a_download_it_cannot_confirm(self):
+        wrong = self.plus_site(self.FAKE_PLUS, sha="0" * 64)
+        bare = self.plus_site(self.FAKE_PLUS, with_version=False)
+        for base in (wrong, bare):
+            code, out = self.run_tool("get-plus", extra={"CLAUDEKEY_PLUS_URL": base})
+            self.assertEqual(code, 1, out)
+            self.assertIn("does not match its fingerprint", out)
+            self.assertIn("Nothing was changed", out)
+            self.assertNotIn("FAKE PLUS", out)
+            self.assertFalse(os.path.exists(os.path.join(self.home, "ocrplus")))
+        code, out = self.run_tool("get-plus", extra={"CLAUDEKEY_PLUS_URL": "http://127.0.0.1:9/"})
+        self.assertEqual(code, 1)
+        self.assertIn("Could not download OCR Plus", out)
+        self.assertFalse(os.path.exists(os.path.join(self.home, "ocrplus")))
+
+    def test_get_plus_when_its_own_install_fails(self):
+        for body, words in (("raise ValueError('no')\n", "did not finish installing (it stopped with ValueError)"),
+                            ("import sys\nsys.exit(3)\n", "did not finish installing."), ("print('did nothing')\n", "did not finish installing.")):
+            base = self.plus_site(body)
+            code, out = self.run_tool("get-plus", extra={"CLAUDEKEY_PLUS_URL": base})
+            self.assertEqual(code, 1, out)
+            self.assertIn("OCR Plus %s" % words, out)
+            self.assertEqual(os.listdir(os.path.join(self.home, "ocrplus")), [], "the download is not left behind")
+
+    def test_downloads_never_carry_the_key_and_stay_on_the_right_site(self):
+        self.ready()
+        os.environ[ck.ENV_NAME] = GOOD
+        Recorder.hits, Recorder.plan = [], [(200, {}, b"file body", 0)]
+        server, root = serve(Recorder)
+        try:
+            self.assertEqual(ck.fetch_public(root + "/ocr_plus.py"), b"file body")
+            self.assertIsNone(ck.fetch_public(root + "/big", limit=4))
+            Recorder.plan = [(404, {}, b"missing", 0)]
+            self.assertIsNone(ck.fetch_public(root + "/nothing"))
+            Recorder.plan = [(302, {"location": root + "/elsewhere"}, b"", 0)]
+            self.assertIsNone(ck.fetch_public(root + "/moved"), "a redirect is not followed")
+        finally:
+            server.shutdown()
+            server.server_close()
+        for hit in Recorder.hits:
+            self.assertNotIn("x-api-key", hit["headers"])
+            self.assertNotIn(GOOD, repr(hit))
+        self.assertEqual(len(Recorder.hits), 4)
+        touched, real = [], ck._opener
+        ck._opener = lambda *a, **k: touched.append(a) or real(*a, **k)
+        try:
+            for other in ("https://example.com/ocr_plus.py", "http://ryanhebert0511.github.io/h/ocr/ocr_plus.py",
+                          "https://ryanhebert0511.github.io/h/other/x.py", "https://ryanhebert0511.github.io.evil.example/h/ocr/x"):
+                self.assertIsNone(ck.fetch_public(other), other)
+        finally:
+            ck._opener = real
+        self.assertEqual(touched, [], "a refused address is never contacted")
+        os.environ["CLAUDEKEY_PLUS_URL"] = "https://example.com/ocr/"
+        self.assertEqual(ck.plus_base(), ck.PLUS_PAGE)
+        os.environ["CLAUDEKEY_PLUS_URL"] = "http://127.0.0.1:5/x"
+        self.assertEqual(ck.plus_base(), "http://127.0.0.1:5/x/")
+        os.environ.pop("CLAUDEKEY_PLUS_URL")
+        self.assertEqual(ck.plus_base(), "https://ryanhebert0511.github.io/h/ocr/")
+
+    def test_get_plus_with_the_real_ocr_plus(self):
+        real = os.environ.get("CLAUDEKEY_OCR_PLUS") or os.path.join(HERE, "..", "..", "ocr", "ocr_plus.py")
+        if not (os.path.isfile(real) and os.path.isfile(os.path.join(os.path.dirname(real), "version.json"))):
+            self.skipTest("the real ocr_plus.py and version.json are not beside this copy; set CLAUDEKEY_OCR_PLUS")
+        self.ready()
+        base = self.serve_folder(os.path.dirname(os.path.abspath(real)))
+        # OCR Plus checks that nothing new appears in the temp folder while it runs, so it gets
+        # a temp folder of its own here; other test runs on this computer use the shared one.
+        quiet = tempfile.mkdtemp(prefix="ck-quiet-tmp-")
+        self.addCleanup(shutil.rmtree, quiet, True)
+        code, out = self.run_tool("get-plus", extra={"CLAUDEKEY_PLUS_URL": base, "TMPDIR": quiet})
+        self.assertEqual(code, 0, out[-600:])
+        self.assertRegex(out, r"\d+ checks, 0 failed", "OCR Plus ran its own check")
+        self.assertIn("OCR Plus is installed.", out)
+        self.assertTrue(os.path.isfile(os.path.join(self.home, "ocrplus", "ocr_plus.py")))
+        self.assertFalse(os.path.exists(os.path.join(self.home, "ocrplus", "ocr_plus.new")))
+        a, b = self.png("a.png"), self.png("b.png")
+        code, out = self.run_tool("read", a, b, "--join", "--chat", "--plus", "--app", "Hinge", "--no-save")
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out.split("== OCR Plus report")[1], r"HER\s+Mine is \(225\) 555-0142")
+
+    def test_install_all(self):
+        import hashlib
+        new = os.path.join(self.home, "claudekey.new")
+        shutil.copy(TOOL, new)
+        with open(TOOL, "rb") as stream:
+            sha = hashlib.sha256(stream.read()).hexdigest()
+        env = dict(os.environ, CLAUDEKEY_HOME=self.home, PATH="/usr/bin:/bin", CLAUDEKEY_PLUS_URL=self.plus_site(self.FAKE_PLUS))
+        done = subprocess.run([sys.executable, new, "finish-install", sha, "all"], env=env, cwd=self.home, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, universal_newlines=True, timeout=240, check=False)
+        self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout[-500:])
+        self.assertRegex(done.stdout, r"PRACTICE RUN: (\d+) of \1 passed")
+        self.assertIn("FAKE PLUS INSTALLED", done.stdout)
+        self.assertIn("INSTALL ALL: claudekey ok, OCR Plus ok", done.stdout)
+        self.assertEqual(sorted(os.listdir(self.home)), ["claudekey.py", "ocrplus"])
+        shutil.copy(TOOL, new)
+        env["CLAUDEKEY_PLUS_URL"] = "http://127.0.0.1:9/"
+        done = subprocess.run([sys.executable, new, "finish-install", sha, "all"], env=env, cwd=self.home, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, universal_newlines=True, timeout=240, check=False)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("INSTALL ALL: claudekey ok, OCR Plus PROBLEM", done.stdout)
+        shutil.copy(TOOL, new)
+        done = subprocess.run([sys.executable, new, "finish-install", sha], env=env, cwd=self.home, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, universal_newlines=True, timeout=240, check=False)
+        self.assertEqual(done.returncode, 0)
+        self.assertNotIn("INSTALL ALL", done.stdout)
+        self.assertNotIn("Downloading OCR Plus", done.stdout)
+
+    def test_forget_clears_number_tone_and_place(self):
+        self.ready()
+        self.run_tool("me", "2255550199")
+        self.run_tool("tone", "short")
+        self.png()
+        self.run_tool("read", "--new")
+        self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claudekey"))), ["key", "me", "seen", "tone.txt", "usage.json"])
+        self.assertEqual(self.run_tool("forget")[0], 0)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".claudekey")))
 
 
 if __name__ == "__main__":

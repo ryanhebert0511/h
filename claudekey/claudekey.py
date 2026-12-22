@@ -39,7 +39,7 @@ import warnings
 import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 ENV_NAME = "ANTHROPIC_API_KEY"
 API_HOST = "https://api.anthropic.com"
 API_VERSION = "2026-10-21"
@@ -52,7 +52,9 @@ MAX_PDF_BYTES = 20 * 1024 * 1024
 MAX_JOIN_PICTURES = 8
 MAX_JOIN_BYTES = 20 * 1024 * 1024
 OLD_KEY_DAYS = 90
-PICTURE_ENDINGS = (".png", ".jpg", ".jpeg", ".webp", ".gif")
+PICTURE_ENDINGS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".heif")
+VIDEO_ENDINGS = (".mov", ".mp4", ".m4v")
+MAX_TONE_CHARS = 600
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 _KEY_CHARS = re.compile(r"^[A-Za-z0-9_\-]+$")
 _KEY_FINDER = re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}")
@@ -133,6 +135,18 @@ def dollar_cap_path():
 
 def rates_path():
     return os.path.join(key_dir(), "rates.json")
+
+
+def me_path():
+    return os.path.join(key_dir(), "me")
+
+
+def tone_path():
+    return os.path.join(key_dir(), "tone.txt")
+
+
+def seen_path():
+    return os.path.join(key_dir(), "seen")
 
 
 def keys_dir():
@@ -315,16 +329,16 @@ def profile_status(key):
 
 # ---------------------------------------------------------------- clipboard
 
-def _run_tool(args, text=None, patience=12):
-    """Run a small helper command. Returns its output, or None if it is missing,
-    fails, or does not finish in time (so a stuck helper can never freeze the tool)."""
+def _run_raw(args, text=None, patience=12):
+    """Run a small helper command. Returns (exit code, output, error text), or None if it
+    is missing or does not finish in time (so a stuck helper can never freeze the tool)."""
     box = []
 
     def work():
         try:
             done = subprocess.run(args, input=text, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                  timeout=max(2, patience - 4), universal_newlines=True, check=False)
-            box.append(done.stdout if done.returncode == 0 else None)
+                                  timeout=max(2, patience - 4), universal_newlines=True, errors="replace", check=False)
+            box.append((done.returncode, done.stdout or "", done.stderr or ""))
         except Exception:  # missing tool, no subprocess support, timeout
             box.append(None)
 
@@ -333,6 +347,12 @@ def _run_tool(args, text=None, patience=12):
     thread.start()
     thread.join(patience)
     return box[0] if box else None
+
+
+def _run_tool(args, text=None, patience=12):
+    """Output of a helper command, or None if it is missing, fails or is too slow."""
+    done = _run_raw(args, text=text, patience=patience)
+    return done[1] if done and done[0] == 0 else None
 
 
 def clip_read():
@@ -422,6 +442,37 @@ def api_call(method, path, key, body=None, timeout=45, root=None):
         except (OSError, ValueError) as error:
             return {"status": 0, "data": None, "kind": "offline", "note": str(error)[:120]}
     return {"status": 0, "data": None, "kind": "tls", "note": "the secure connection could not be checked"}
+
+
+def plus_base():
+    """Where OCR Plus is downloaded from. A practice address is honoured only on this device."""
+    override = os.environ.get("CLAUDEKEY_PLUS_URL", "").strip()
+    if override and _is_local(override):
+        return override.rstrip("/") + "/"
+    return PLUS_PAGE
+
+
+def fetch_public(url, limit=2 * 1024 * 1024, timeout=60):
+    """Download one public file from the OCR Plus page. The key and its header are never
+    sent on this path. Returns the bytes, or None."""
+    if not (url.startswith(PLUS_PAGE) or _is_local(url)):
+        return None
+    cafile = None
+    for attempt in (1, 2):
+        request = urllib.request.Request(url, headers={"user-agent": "claudekey/%s" % VERSION}, method="GET")
+        try:
+            with _opener(url, cafile).open(request, timeout=timeout) as reply:
+                data = reply.read(limit + 1)
+                return data if reply.status == 200 and 0 < len(data) <= limit else None
+        except urllib.error.URLError as error:
+            if isinstance(error.reason, ssl.SSLError) and attempt == 1:
+                cafile = _certifi_file()
+                if cafile:
+                    continue
+            return None
+        except Exception:
+            return None
+    return None
 
 
 def _certifi_file():
@@ -684,6 +735,147 @@ def is_heic(head):
     return head[4:8] == b"ftyp" and head[8:12] in (b"heic", b"heix", b"hevc", b"mif1", b"msf1", b"heim", b"heis")
 
 
+def is_video(head):
+    return head[4:8] in (b"ftyp", b"moov", b"mdat", b"wide", b"free") and not is_heic(head)
+
+
+def looks_like_video(path):
+    try:
+        with open(path, "rb") as stream:
+            head = stream.read(16)
+    except OSError:
+        return False
+    if image_type(head) or is_pdf(head) or is_heic(head):
+        return False
+    return is_video(head) or path.lower().endswith(VIDEO_ENDINGS)
+
+
+def heic_size(data):
+    """The largest width and height a HEIC file names for its pictures, or (0, 0)."""
+    best, at = (0, 0), 0
+    while True:
+        at = data.find(b"ispe", at)
+        if at < 0 or at + 16 > len(data):
+            return best
+        wide, high = struct.unpack(">II", data[at + 8:at + 16])
+        if 0 < wide <= 65535 and 0 < high <= 65535 and wide * high > best[0] * best[1]:
+            best = (wide, high)
+        at += 4
+
+
+def jpeg_size(data):
+    """Width and height of a JPEG, or (0, 0) when they cannot be read."""
+    at = 2
+    while at + 9 <= len(data):
+        if data[at] != 0xFF:
+            return 0, 0
+        marker = data[at + 1]
+        if marker == 0xFF:
+            at += 1
+            continue
+        if marker == 0x01 or 0xD0 <= marker <= 0xD9:
+            at += 2
+            continue
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            high, wide = struct.unpack(">HH", data[at + 5:at + 9])
+            return wide, high
+        at += 2 + struct.unpack(">H", data[at + 2:at + 4])[0]
+    return 0, 0
+
+
+def _scratch(ending):
+    """A scratch file name in the a-Shell folder. The caller removes it."""
+    handle, temp = tempfile.mkstemp(prefix=".tmp-claudekey-", suffix=ending, dir=docs_dir())
+    os.close(handle)
+    return temp
+
+
+HEIC_HELP = "save it as JPEG or PNG first (screenshots are already PNG)"
+
+
+def convert_heic(path, data):
+    """Turn a HEIC photo into a JPEG with ffmpeg. Returns (jpeg bytes, problem).
+
+    Some ffmpeg builds decode only one tile of an iPhone photo, so the result is
+    checked against the size the photo itself names and refused when it is smaller.
+    """
+    try:
+        out = _scratch(".jpg")
+    except OSError:
+        return b"", "it is a HEIC photo; %s" % HEIC_HELP
+    try:
+        done = _run_tool(["ffmpeg", "-y", "-loglevel", "error", "-i", path, "-frames:v", "1", "-q:v", "3", out], patience=60)
+        try:
+            with open(out, "rb") as stream:
+                jpeg = stream.read(MAX_IMAGE_BYTES + 1)
+        except OSError:
+            jpeg = b""
+    finally:
+        try:
+            os.remove(out)
+        except OSError:
+            pass
+    if done is None or image_type(jpeg[:16]) != "image/jpeg":
+        return b"", "it is a HEIC photo and it could not be converted on this device; %s" % HEIC_HELP
+    want, got = heic_size(data), jpeg_size(jpeg)
+    if want[0] and got[0] * got[1] < 0.9 * want[0] * want[1]:
+        return b"", "it is a HEIC photo and only part of it converted on this device (%dx%d of %dx%d); %s" % (
+            got[0], got[1], want[0], want[1], HEIC_HELP)
+    if len(jpeg) > MAX_IMAGE_BYTES:
+        return b"", "it is a HEIC photo over 5 MB once converted; crop it first"
+    return jpeg, ""
+
+
+def video_seconds(path):
+    """Length of a video in seconds from ffmpeg's own description, or 0 when unknown."""
+    done = _run_raw(["ffmpeg", "-hide_banner", "-i", path], patience=30)
+    found = re.search(r"Duration:\s*(\d+):(\d\d):(\d\d(?:\.\d+)?)", (done[1] + done[2]) if done else "")
+    if not found:
+        return 0.0
+    return int(found.group(1)) * 3600 + int(found.group(2)) * 60 + float(found.group(3))
+
+
+def video_frames(path):
+    """Still pictures from a screen recording, spread over its length.
+
+    Returns (folder, [frame paths], note, problem). The caller removes the folder.
+    """
+    try:
+        folder = tempfile.mkdtemp(prefix=".tmp-claudekey-frames-", dir=docs_dir())
+    except OSError:
+        return "", [], "", "no room to work in the a-Shell folder"
+    seconds = video_seconds(path)
+    if seconds:
+        # One picture per moment, spread from the first frame to just before the end,
+        # so the last screen of a recording is never the part that is missed.
+        count = min(MAX_JOIN_PICTURES, max(1, int(seconds) + 1))
+        last = max(0.0, seconds - 0.3)
+        for number in range(count):
+            moment = last * number / (count - 1) if count > 1 else 0.0
+            _run_tool(["ffmpeg", "-y", "-loglevel", "error", "-ss", "%.2f" % moment, "-i", path, "-frames:v", "1",
+                       "-vf", "scale=1080:-2", "-q:v", "4", os.path.join(folder, "frame-%02d.jpg" % (number + 1))], patience=60)
+    else:
+        _run_tool(["ffmpeg", "-y", "-loglevel", "error", "-i", path, "-vf", "fps=1/2,scale=1080:-2",
+                   "-frames:v", str(MAX_JOIN_PICTURES), "-q:v", "4", os.path.join(folder, "frame-%02d.jpg")], patience=180)
+    frames = []
+    for name in sorted(os.listdir(folder)):
+        full = os.path.join(folder, name)
+        try:
+            with open(full, "rb") as stream:
+                usable = image_type(stream.read(16)) == "image/jpeg" and os.path.getsize(full) <= MAX_IMAGE_BYTES
+        except OSError:
+            usable = False
+        if usable:
+            frames.append(full)
+    if not frames:
+        return folder, [], "", "no pictures could be taken from this video on this device (it needs a-Shell's ffmpeg)"
+    if seconds:
+        note = "%d picture%s from a %d second recording" % (len(frames), "" if len(frames) == 1 else "s", max(1, round(seconds)))
+    else:
+        note = "%d pictures, one every 2 seconds (its length could not be read, so a long recording is cut short)" % len(frames)
+    return folder, frames, note, ""
+
+
 def load_image(path):
     """Return (media_type, bytes, problem) for a picture or PDF. problem is '' when usable."""
     try:
@@ -701,7 +893,10 @@ def load_image(path):
     kind = image_type(data[:16])
     if not kind:
         if is_heic(data[:16]):
-            return "", b"", "it is a HEIC photo; save it as JPEG or PNG first (screenshots are already PNG)"
+            jpeg, problem = convert_heic(path, data)
+            return ("image/jpeg", jpeg, "") if not problem else ("", b"", problem)
+        if is_video(data[:16]):
+            return "", b"", "it is a video; read it on its own, without --join"
         return "", b"", "it is not a PNG, JPEG, GIF or WebP picture or a PDF"
     if size > MAX_IMAGE_BYTES:
         return "", b"", "it is %.1f MB; the limit is 5 MB, so crop it or take a smaller screenshot" % (size / 1048576.0)
@@ -729,23 +924,67 @@ def find_picture(path):
     return inside if os.path.exists(inside) else path
 
 
-def newest_picture():
-    best, when = "", -1.0
+def picture_folders():
+    """The a-Shell folder, and the folder the command runs in when that is another one
+    (a Shortcut puts its files in a folder of its own)."""
+    folders = [docs_dir()]
     try:
-        names = os.listdir(docs_dir())
+        here = os.getcwd()
+        if os.path.realpath(here) != os.path.realpath(folders[0]):
+            folders.append(here)
     except OSError:
-        return ""
-    for name in names:
-        full = os.path.join(docs_dir(), name)
-        if name.startswith(".") or not name.lower().endswith(PICTURE_ENDINGS) or not os.path.isfile(full):
-            continue
+        pass
+    return folders
+
+
+def all_pictures():
+    """Every picture in those folders as (changed, name, full path), oldest first."""
+    found = []
+    for folder in picture_folders():
         try:
-            changed = os.path.getmtime(full)
+            names = os.listdir(folder)
         except OSError:
             continue
-        if changed > when:
-            best, when = full, changed
-    return best
+        for name in names:
+            full = os.path.join(folder, name)
+            if name.startswith(".") or not name.lower().endswith(PICTURE_ENDINGS) or not os.path.isfile(full):
+                continue
+            try:
+                found.append((os.path.getmtime(full), name, full))
+            except OSError:
+                continue
+    return sorted(found)
+
+
+def newest_picture():
+    found = all_pictures()
+    return found[-1][2] if found else ""
+
+
+def load_seen():
+    """The last picture a --new run finished, as (changed, name), or None before the first run."""
+    try:
+        with open(seen_path(), encoding="utf-8") as stream:
+            when, name = stream.read().split("\n")[:2]
+        return float(when), name
+    except (OSError, ValueError):
+        return None
+
+
+def mark_seen(when, name):
+    try:
+        write_private(seen_path(), "%r\n%s\n" % (when, name))
+    except OSError:
+        pass
+
+
+def new_pictures():
+    """Pictures saved since the last --new run. Returns ([(changed, name, path)], left over, first run)."""
+    found, mark = all_pictures(), load_seen()
+    if mark is None:
+        return found[-1:], 0, True
+    fresh = [item for item in found if (item[0], item[1]) > mark]
+    return fresh[:MAX_JOIN_PICTURES], max(0, len(fresh) - MAX_JOIN_PICTURES), False
 
 
 def read_pictures(key, model, paths, chat=False, root=None):
@@ -852,7 +1091,45 @@ def save_contact(full_name, numbers):
 DRAFT_PROMPT = ("Below is a chat. ME is the person asking for help and THEM is the other person. Write three "
                 "different short replies ME could send next. Make each one specific to what THEM last said, "
                 "natural and honest, one or two sentences, with no emojis unless THEM used them. Number them "
-                "1 to 3 and output only the three replies.\n\n")
+                "1 to 3 and output only the three replies.")
+INVITE_NOTE = (" ME has not given THEM a phone number yet. Each reply should also invite THEM, with no "
+               "pressure, to move to text at %s, worded differently each time.")
+TONE_NOTE = " Follow these notes from ME about how ME writes: %s"
+
+
+def tidy_number(text):
+    """A US phone number as 225-555-0100, or '' when it is not ten digits."""
+    digits = re.sub(r"\D", "", str(text or ""))
+    if len(digits) == 11 and digits.startswith("1"):
+        digits = digits[1:]
+    return "%s-%s-%s" % (digits[:3], digits[3:6], digits[6:]) if len(digits) == 10 else ""
+
+
+def load_my_number():
+    try:
+        with open(me_path(), encoding="utf-8") as stream:
+            return tidy_number(stream.read())
+    except OSError:
+        return ""
+
+
+def load_tone():
+    try:
+        with open(tone_path(), encoding="utf-8") as stream:
+            return " ".join(stream.read().split())[:MAX_TONE_CHARS]
+    except OSError:
+        return ""
+
+
+def draft_prompt(transcript, my_number="", tone=""):
+    """The request for three drafts. The invitation to text is added only while your
+    number is saved on this device and is not in the chat yet."""
+    prompt = DRAFT_PROMPT
+    if my_number and my_number not in phone_numbers(transcript):
+        prompt += INVITE_NOTE % my_number
+    if tone:
+        prompt += TONE_NOTE % tone
+    return prompt + "\n\n" + transcript
 
 
 def has_sides(text):
@@ -861,8 +1138,8 @@ def has_sides(text):
 
 def draft_replies(key, model, transcript, root=None):
     """Ask Claude for three replies to pick from. Nothing is ever sent for you."""
-    body = {"model": model, "max_tokens": 400,
-            "messages": [{"role": "user", "content": DRAFT_PROMPT + transcript}]}
+    body = {"model": model, "max_tokens": 500,
+            "messages": [{"role": "user", "content": draft_prompt(transcript, load_my_number(), load_tone())}]}
     reply = paid_call(key, body, timeout=90, root=root)
     if reply["status"] != 200 or not reply["data"]:
         verdict = verdict_of(reply)
@@ -944,6 +1221,122 @@ def run_plus(text, app="", my_number=""):
     if not report:
         return "", "it returned nothing%s" % (" (%s)" % err.getvalue().strip()[:120] if err.getvalue().strip() else "")
     return report, ""
+
+
+def _run_python_file(script, argv):
+    """Run another Python tool inside this one. Returns (exit code, problem)."""
+    old_argv, old_dir = sys.argv, None
+    try:
+        old_dir = os.getcwd()
+    except OSError:
+        pass
+    code = 0
+    try:
+        sys.argv = [script] + list(argv)
+        runpy.run_path(script, run_name="__main__")
+    except SystemExit as stop:
+        code = stop.code if isinstance(stop.code, int) else (0 if stop.code is None else 1)
+    except Exception as error:  # the other tool failed; say so and carry on
+        return 1, "it stopped with %s" % type(error).__name__
+    finally:
+        sys.argv = old_argv
+        if old_dir:
+            try:
+                os.chdir(old_dir)
+            except OSError:
+                pass
+    return code, ""
+
+
+def cmd_get_plus(args):
+    """Download OCR Plus from its page, check it, and let it install itself."""
+    base = plus_base()
+    say("Downloading OCR Plus ...")
+    data = fetch_public(base + "ocr_plus.py")
+    info = fetch_public(base + "version.json", limit=4096)
+    if not data:
+        say("Could not download OCR Plus. Check the connection and try again. Nothing was changed.")
+        return 1
+    try:
+        want = str(json.loads(info.decode("utf-8")).get("sha256", "")).strip().lower() if info else ""
+    except (ValueError, AttributeError):
+        want = ""
+    if not want or hashlib.sha256(data).hexdigest() != want:
+        say("The OCR Plus download does not match its fingerprint (the site may still be updating).")
+        say("Nothing was changed. Try again in a few minutes, or use its own page: %s" % PLUS_PAGE)
+        return 1
+    folder = os.path.join(docs_dir(), "ocrplus")
+    new = os.path.join(folder, "ocr_plus.new")
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(new, "wb") as stream:
+            stream.write(data)
+    except OSError:
+        say("Could not write in the a-Shell folder. Nothing was changed.")
+        return 1
+    code, problem = _run_python_file(new, ["--finish-install"])
+    try:
+        os.remove(new)
+    except OSError:
+        pass
+    if problem or code or not plus_path():
+        say("OCR Plus did not finish installing%s. Its own page: %s" % (" (%s)" % problem if problem else "", PLUS_PAGE))
+        return 1
+    say("")
+    say("OCR Plus is installed. Use it from here with: python3 claudekey.py read --latest --chat --plus")
+    return 0
+
+
+def cmd_me(args):
+    """Your own number, kept on this device only."""
+    if not args:
+        mine = load_my_number()
+        if mine:
+            say("Your number on this device: %s. Remove it with: python3 claudekey.py me off" % mine)
+        else:
+            say("No number saved. Save yours with: python3 claudekey.py me 2255550100")
+        return 0
+    if args == ["off"]:
+        try:
+            os.remove(me_path())
+            say("Your number was removed from this device.")
+        except OSError:
+            say("No number was saved.")
+        return 0
+    mine = tidy_number(" ".join(args))
+    if not mine:
+        say("Give a ten digit number. Example: python3 claudekey.py me 2255550100")
+        return 2
+    write_private(me_path(), mine + "\n")
+    say("Saved on this device only: %s." % mine)
+    say("It is left out of contact cards. With --drafts, each draft invites her to text you at it until it is in the chat.")
+    return 0
+
+
+def cmd_tone(args):
+    """Notes on how you write, kept on this device, which the drafts follow."""
+    if not args:
+        tone = load_tone()
+        if tone:
+            say("Your tone notes: %s" % tone)
+            say("Remove them with: python3 claudekey.py tone off")
+        else:
+            say('No tone notes. Save some with: python3 claudekey.py tone "short, warm, a little playful"')
+        return 0
+    if args == ["off"]:
+        try:
+            os.remove(tone_path())
+            say("Tone notes removed.")
+        except OSError:
+            say("No tone notes were saved.")
+        return 0
+    tone = " ".join(" ".join(args).split())
+    if len(tone) > MAX_TONE_CHARS:
+        say("Keep the notes under %d characters. Nothing was saved." % MAX_TONE_CHARS)
+        return 2
+    write_private(tone_path(), tone + "\n")
+    say("Saved on this device only. Drafts will follow: %s" % tone)
+    return 0
 
 
 # ---------------------------------------------------------------- commands
@@ -1087,6 +1480,10 @@ def cmd_check(args):
     if _saved_names():
         lines.append("named keys saved: %s" % ", ".join(_saved_names()))
     lines.append("OCR Plus: %s" % ("found" if plus_path() else "not installed"))
+    lines.append("your number: %s" % ("saved (ends %s)" % load_my_number()[-4:] if load_my_number() else "not saved"))
+    lines.append("tone notes: %s" % ("saved" if load_tone() else "none"))
+    lines.append("ffmpeg (HEIC photos, screen recordings): %s" % (
+        "found" if _run_tool(["ffmpeg", "-version"], patience=20) is not None else "not available here"))
     lines.append("clipboard tools: %s" % ("ok" if clip_read() is not None else "not available here"))
     if key and "--offline" not in args:
         result = verify_key(key)
@@ -1164,7 +1561,7 @@ def cmd_test(args):
     return 1
 
 
-READ_FLAGS = ("--chat", "--no-save", "--join", "--latest", "--plus", "--clean", "--drafts")
+READ_FLAGS = ("--chat", "--no-save", "--join", "--latest", "--new", "--plus", "--clean", "--drafts")
 READ_VALUES = ("--name", "--app", "--skip")
 
 
@@ -1192,7 +1589,7 @@ def split_args(args, flags, valued):
 def _show_reading(text, note, out_path, options, values, key="", model=""):
     """Print one transcript, then its numbers, contact card, drafts and saved copies."""
     say(text)
-    skip = values.get("--skip", [])
+    skip = values.get("--skip", []) + ([load_my_number()] if load_my_number() else [])
     theirs, yours = numbers_by_side(text, skip=skip)
     app = (values.get("--app") or [""])[-1]
     if theirs:
@@ -1248,6 +1645,22 @@ def cmd_read(args):
     if problem:
         say("%s. See: python3 claudekey.py --help" % problem)
         return 2
+    marks = {}
+    if "--new" in options:
+        if "--join" in options or "--latest" in options or paths:
+            say("--new picks the pictures itself, so use it without --join, --latest or file names.")
+            return 2
+        fresh, left, first = new_pictures()
+        if not fresh:
+            say("No new pictures since the last run." if not first else
+                "There is no picture in the a-Shell folder yet. In Photos, tap Share, Save to Files, a-Shell.")
+            return 0 if not first else 1
+        if first:
+            say("First run: reading only the newest picture. Later runs read everything saved after it.")
+        if left:
+            say("%d more new pictures are waiting. Run this again after this batch." % left)
+        paths = [item[2] for item in fresh]
+        marks = dict((item[2], (item[0], item[1])) for item in fresh)
     if "--latest" in options:
         newest = newest_picture()
         if not newest:
@@ -1280,12 +1693,32 @@ def cmd_read(args):
     else:
         for path in paths:
             say("== %s" % os.path.basename(path))
-            text, note, problem = read_image(key, model, path, chat=chat)
+            if path in marks and load_image(path)[2]:
+                say("Skipped: %s" % load_image(path)[2])  # a file that can never be read must not block the rest
+                mark_seen(*marks[path])
+                failures += 1
+                continue
+            if looks_like_video(path):
+                folder, frames, about, problem = video_frames(path)
+                try:
+                    if not problem:
+                        say("(%s)" % about)
+                        text, note, problem = read_pictures(key, model, frames, chat=chat)
+                finally:
+                    if folder:
+                        _remove_tree(folder)
+            else:
+                text, note, problem = read_image(key, model, path, chat=chat)
             if problem:
                 say("Could not read it: %s" % problem)
                 failures += 1
+                if path in marks:
+                    say("Stopped here. Run it again to carry on from this picture.")
+                    break
                 continue
             _show_reading(text, note, path + ".txt", options, values, key, model)
+            if path in marks:
+                mark_seen(*marks[path])
     if cap_warning():
         say("")
         say(cap_warning())
@@ -1480,7 +1913,14 @@ def cmd_finish_install(args):
         os.replace(me, target)
     say("Installed claudekey %s. Running a practice run ..." % VERSION)
     say("")
-    return cmd_selftest([])
+    result = cmd_selftest([])
+    if "all" in args[1:]:
+        say("")
+        extra = cmd_get_plus([])
+        say("")
+        say("INSTALL ALL: claudekey %s, OCR Plus %s" % ("ok" if result == 0 else "PROBLEM", "ok" if extra == 0 else "PROBLEM"))
+        return result or extra
+    return result
 
 
 def forget_everything():
@@ -1500,7 +1940,7 @@ def forget_everything():
             pass
     if names:
         removed.append("%d named key(s)" % len(names))
-    for extra in (usage_path(), cap_path(), dollar_cap_path(), rates_path()):
+    for extra in (usage_path(), cap_path(), dollar_cap_path(), rates_path(), me_path(), tone_path(), seen_path()):
         try:
             os.remove(extra)
         except OSError:
@@ -1606,6 +2046,11 @@ class PracticeHandler(BaseHTTPRequestHandler):
         text, stop = "OK", "end_turn"
         if isinstance(content, str) and "three different short replies" in content:
             text = "1. Saturday works for me.\n2. Sounds fun, where?\n3. I am in. What time?"
+            invited = re.search(r"move to text at (\d{3}-\d{3}-\d{4})", content)
+            if invited:
+                text += "\n(each one invites her to text %s)" % invited.group(1)
+            if "how ME writes: " in content:
+                text += "\n(written to your notes: %s)" % content.split("how ME writes: ")[1].split("\n")[0]
         if isinstance(content, list):
             image = [b for b in content if isinstance(b, dict) and b.get("type") == "image"]
             words = " ".join(str(b.get("text", "")) for b in content if isinstance(b, dict))
@@ -1743,6 +2188,31 @@ def cmd_selftest(args):
         with open(picture, "wb") as stream:
             stream.write(b"\x00\x00\x00\x18ftypheic" + b"\x00" * 32)
         check("explains a HEIC photo", "HEIC" in read_image(good, "m", picture)[2])
+        os.remove(picture)
+
+        write_private(me_path(), "2255550199\n")
+        write_private(tone_path(), "short and warm\n")
+        check("keeps your own number out of contact cards", numbers_by_side(PRACTICE_JOINED, skip=[load_my_number()]) == (["225-555-0142"], []))
+        drafts = draft_replies(good, "m", "ME: Hi\nTHEM: Hello there")[0]
+        check("drafts invite her to text your saved number", "text 225-555-0199" in drafts)
+        check("drafts follow your tone notes", "short and warm" in drafts)
+        check("no invitation once your number is in the chat", "move to text" not in draft_prompt("ME: I am at 225-555-0199\nTHEM: ok", load_my_number()))
+        first = os.path.join(workdir, "IMG_1.png")
+        with open(first, "wb") as stream:
+            stream.write(tiny_png())
+        later = time.time() + 1000
+        os.utime(first, (later, later))
+        check("first --new run takes only the newest picture", [item[1] for item in new_pictures()[0]] == ["IMG_1.png"] and new_pictures()[2])
+        mark_seen(later, "IMG_1.png")
+        second = os.path.join(workdir, "IMG_2.png")
+        with open(second, "wb") as stream:
+            stream.write(tiny_png())
+        os.utime(second, (later + 1000, later + 1000))
+        check("later --new runs take only newer pictures", [item[1] for item in new_pictures()[0]] == ["IMG_2.png"])
+        check("checks a converted photo is whole", jpeg_size(b"\xff\xd8\xff\xc0\x00\x11\x08\x02\x00\x01\x00\x03") == (256, 512)
+              and heic_size(b"\x00\x00\x00\x14ispe\x00\x00\x00\x00\x00\x00\x0f\xc0\x00\x00\x0b\xd0") == (4032, 3024))
+        os.remove(first)
+        os.remove(second)
 
         os.environ[ENV_NAME] = good
         forget_everything()
@@ -1794,12 +2264,17 @@ HELP = """claudekey %s: Claude API key for iPhone (a-Shell)
   python3 claudekey.py test         send one tiny message (costs a fraction of a cent)
   python3 claudekey.py read A.png   read the text in a picture; add --chat for chat screenshots
       --latest                      read the newest picture in the a-Shell folder
+      --new                         read every picture saved since the last --new run
       --join A.png B.png            read several pictures as one text, overlaps written once
       --name Anna --app Hinge       save a contact card when her number is in the picture
       --skip 2255550100             a number to ignore (your own)
       --drafts                      three reply drafts to pick from (nothing is sent for you)
       --plus                        also pass the chat to OCR Plus for its full report
   python3 claudekey.py read letter.pdf      read a PDF the same way
+  python3 claudekey.py read clip.mov --chat    read a screen recording as up to 8 pictures (needs ffmpeg)
+  python3 claudekey.py me 2255550100        your own number, kept on this device for --drafts
+  python3 claudekey.py tone "short, warm"   notes the drafts follow; tone off removes them
+  python3 claudekey.py get-plus     download and install OCR Plus for --plus
   python3 claudekey.py usage        paid requests this month
   python3 claudekey.py cap 100      stop after 100 paid requests a month (cap off removes it)
   python3 claudekey.py rates 1 5    your prices per million tokens, for a dollar estimate
@@ -1814,7 +2289,8 @@ The key is never shown in full and never put in a report.""" % (VERSION, KEY_PAG
 COMMANDS = {"setup": cmd_setup, "check": cmd_check, "doctor": cmd_check, "test": cmd_test,
             "read": cmd_read, "ocr": cmd_read, "forget": cmd_forget, "selftest": cmd_selftest,
             "usage": cmd_usage, "cap": cmd_cap, "rates": cmd_rates, "keys": cmd_keys,
-            "save-as": cmd_save_as, "use": cmd_use, "finish-install": cmd_finish_install}
+            "save-as": cmd_save_as, "use": cmd_use, "finish-install": cmd_finish_install,
+            "me": cmd_me, "tone": cmd_tone, "get-plus": cmd_get_plus}
 
 
 def main(argv=None):
