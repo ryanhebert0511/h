@@ -33,7 +33,7 @@ import unicodedata
 import zlib
 from difflib import SequenceMatcher
 
-VERSION = "3.0.0"
+VERSION = "3.0.1"
 BASE = os.path.dirname(os.path.abspath(globals().get("__file__", "ocr_plus.py")))
 APP_DEFAULT = "Facebook Dating"
 ME, HER, UNK, SYS = "ME", "HER", "?", "SYSTEM"
@@ -8542,6 +8542,21 @@ def find_people(res, text, who=False):
     return out
 
 
+_NAMED_RE = None
+
+
+def plain_emoji(x):
+    """Every emoji in a result -> [emoji], everything else as it was."""
+    global _NAMED_RE
+    if _NAMED_RE is None:
+        _NAMED_RE = re.compile("|".join(re.escape(c) for c in sorted({p[0] for p in prints()}, key=len, reverse=True)) or r"(?!)")
+    if isinstance(x, str):
+        return _NAMED_RE.sub("[emoji]", x)
+    if isinstance(x, dict):
+        return {k: plain_emoji(v) for k, v in x.items()}
+    return [plain_emoji(v) for v in x] if isinstance(x, list) else x
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["doc"]:                 # papers, PDFs, zips and links
@@ -8588,6 +8603,7 @@ def main(argv=None):
     ap.add_argument("--engine", default="auto", choices=["auto", "ashell", "tesseract"])
     ap.add_argument("--force", choices=["chat", "inbox"], help="skip screen-type detection")
     ap.add_argument("--copy", action="store_true", help="copy the report to the clipboard (a-Shell)")
+    ap.add_argument("--plain-emoji", action="store_true", help="write [emoji] in place of each emoji, for other scripts that look for that mark")
     ap.add_argument("--redact", action="store_true", help="mask phone numbers in the report")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--full", action="store_true", help="with --selftest: also check every emoji one by one")
@@ -8689,6 +8705,8 @@ def main(argv=None):
     def tick(n, total, name):
         print("reading %d of %d: %s" % (n, total, name), file=sys.stderr)
     result, errors, good = run(a.paths, opts, text, tokens, tick if sys.stderr.isatty() and not a.json else None)
+    if a.plain_emoji:
+        result = plain_emoji(result)
     if a.learn and not a.dry_run:
         new = learn_names(result, a.config)
         if new and not a.json:
@@ -9882,6 +9900,7 @@ def new_pixels(T, td):
     T(264, clean_text("Hello \U0001F601 \U0001F601 \U0001F601")[0] == "Hello \U0001F601\U0001F601\U0001F601" and join_emoji("hi \U0001F601 you") == "hi \U0001F601 you", clean_text("Hello \U0001F601 \U0001F601 \U0001F601"))
     line = Piece("bubble", 400, 40, b"".join(b"\xff" * 10 + b"\0" * 100 + b"\xff" * 80 + b"\0" * 100 + b"\xff" * 110 for _ in range(30)) + b"\xff" * 4000, [{"text": "\U0001F525", "x": 130, "y": 0, "w": 40, "h": 30, "conf": 96}])
     T(265, place_emoji(["so good yes"], line)[0].count("\U0001F525") == 1 and place_emoji([], line) == ["\U0001F525"])
+    T(265, plain_emoji({"a": ["Love it \U0001F60D", "Like! \U0001F44D\U0001F3FD. 2 at 7:30 #1"], "n": 3}) == {"a": ["Love it [emoji]", "Like! [emoji]. 2 at 7:30 #1"], "n": 3}, plain_emoji(["Like! \U0001F44D\U0001F3FD."]))
 
     # ---- a lone letter, a soft edge
     lone = Piece("bubble", 300, 80, b"".join((b"\xff" * 40 + b"\0" * 14 + b"\xff" * 246) if 25 < y < 60 else b"\xff" * 300 for y in range(80)), side=ME)
