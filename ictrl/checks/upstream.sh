@@ -32,11 +32,12 @@ get "$UP/ashell_src/ios_system" holzschu/ios_system 311c82db5f8b3b5b40595e76af71
   /ios_system.m /text_cmds_grp/say.m
 
 # The runner package, kept only if it is the one the setup pins.
+sum256() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 IPA="$UP/ictrl/iCTRLUITests-Runner.ipa"
 WANT=67450de1524837b137b1ba0175ed16c8850b951ef0127c7c765aa8f3c4702652
-if [ ! -f "$IPA" ] || [ "$(sha256sum "$IPA" | cut -d' ' -f1)" != "$WANT" ]; then
+if [ ! -f "$IPA" ] || [ "$(sum256 "$IPA")" != "$WANT" ]; then
   curl -fsSL -o "$IPA" "https://github.com/OpenMinis/iCTRL/releases/download/v1.98.16/iCTRLUITests-Runner.ipa"
-  if [ "$(sha256sum "$IPA" | cut -d' ' -f1)" != "$WANT" ]; then
+  if [ "$(sum256 "$IPA")" != "$WANT" ]; then
     echo "the runner package's checksum is not the pinned one" >&2
     exit 1
   fi
