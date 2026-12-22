@@ -48,7 +48,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.9"
+VERSION = "2.10"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -773,14 +773,16 @@ def last_stop(entries):
 
 def stop_facts(attempt):
     """What the log's lines of one install say happened."""
-    f = {"refused": [], "held": [], "searched": False, "found": "", "quiet": "", "nothing": 0,
+    f = {"refused": [], "held": [], "searched": False, "swept": "", "found": "", "quiet": "", "nothing": 0,
          "taken": False, "paired": "", "verified": False, "secs": None}
     began = attempt[0][0]
     for clock, text, _ in attempt:
         if text.startswith("device: port ") and text.endswith(" refused"):
             f["refused"].append(text.split()[2])
-        elif "knocking on the other dynamic ports" in text:
-            f["searched"] = True
+        elif "knocking on the other dynamic ports" in text or "searching the other dynamic ports" in text:
+            f["searched"] = True          # 2.3.0's words, then 2.4.0's
+        elif text.startswith("device: searched ") and " ports in " in text:
+            f["swept"] = text.split()[2]  # 2.4.0: it looked on every port
         elif text.startswith("device: the pairing service answers on "):
             f["found"] = text.split()[-1]
         elif text.startswith("device: ") and "(is the loopback on?)" in text:
@@ -833,7 +835,10 @@ def explain(attempt, message):
                 "WireGuard came back just before this."]
         if f["refused"]:
             out += ["The iPhone refused port %s, where its pairing service" % f["refused"][0], "normally is."]
-            if f["searched"]:
+            if f["swept"]:
+                out += ["siboot then tried all %s other ports, and none" % f["swept"],
+                        "answered at all: the iPhone isn't being reached."]
+            elif f["searched"]:
                 out += ["siboot searched the other ports and ran out of", "time%s." % took]
         elif f["quiet"]:
             out += ["The pairing port took the first knock, then went quiet:", "  " + f["quiet"]]
@@ -845,8 +850,18 @@ def explain(attempt, message):
             out += ["iOS also paused %s for %d s during it: stay in" % (app_name(), max(f["held"])),
                     "%s until the step is done." % app_name()]
         out += ["", "So the fault is the iPhone's own pairing service, not",
-                "WireGuard. Tap Install / Continue: the setup now looks for",
-                "that service on every dynamic port itself. If it finds", "none:"] + restart
+                "WireGuard. Tap Install / Continue: every port is now",
+                "searched for it (siboot 2.4.0 does it itself). If none",
+                "answers:"] + restart
+    elif message.startswith("The device's pairing service doesn't answer"):
+        out += ["siboot looked on every port: the iPhone's pairing",
+                "service isn't running. Fix, in this order:"] + restart
+    elif message.startswith("The device stopped answering"):
+        out += ["The link to the iPhone went quiet. WireGuard: turn",
+                "Loopback off and on. Then Install again and stay in",
+                "%s while it runs." % app_name()]
+    elif message.startswith("The device's pairing service moved"):
+        out += ["Its port changed while siboot connected. Install again."]
     elif message.startswith("The device does not answer through the loopback"):
         out += ["The iPhone's pairing service is on none of its ports.", "Fix, in this order:"] + restart
     elif message.startswith("WireGuard is on, but another app answers") or f["taken"]:
@@ -937,7 +952,10 @@ def go():
         if sb is not None:
             sb = update_siboot(sb)
         attempt, message = last_stop(read_log())
-        if attempt is not None and sb is not None and message.startswith(LINK_STOPS):
+        # siboot 2.4.0 and later look on every port themselves, with no time
+        # limit; this search is for an older siboot (2.3.0 gave up after 45 s).
+        alone = sb is not None and searches_alone(sb["session"])
+        if attempt is not None and sb is not None and not alone and message.startswith(LINK_STOPS):
             say()
             say("Last time siboot could not reach the iPhone's pairing service.")
             say("Checking it now (Loopback must be on in WireGuard):")
