@@ -1676,20 +1676,27 @@ def _():
 
 @check("setup: a package with the wrong checksum is refused and deleted")
 def _():
+    server = HTTPServer(("127.0.0.1", 0), Download)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
     box = Sandbox()
+    kept = os.path.join(box.work, "iCTRLUITests-Runner.ipa")
     try:
+        base = '"https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"'
         src = read(PY).replace(setup_module()["RUNNER_SHA256"], "0" * 64)
+        assert src.count("BASE = " + base) == 1
         bad = os.path.join(box.home, "bad_setup.py")
-        with open(bad, "w") as f:
-            f.write(src)
-        with open(os.path.join(box.work, "iCTRLUITests-Runner.ipa"), "ab") as f:
+        with open(bad, "w") as f:               # the real package, served from here, against a pinned checksum it does not have
+            f.write(src.replace("BASE = " + base, 'BASE = "http://127.0.0.1:%d/good/"' % server.server_address[1]))
+        with open(kept, "ab") as f:
             f.write(b"tampered")
-        if OFFLINE:
-            return
         r = run([sys.executable, bad, "go"], env=box.env())
-        assert "CHECKSUM MISMATCH" in r.stdout and r.returncode == 1, r.stdout
-        assert not os.path.exists(os.path.join(box.work, "iCTRLUITests-Runner.ipa.part"))
+        assert "CHECKSUM MISMATCH" in r.stdout and r.returncode == 1, r.stdout + r.stderr
+        assert "expected " + "0" * 64 in r.stdout and "got      " + setup_module()["RUNNER_SHA256"] in r.stdout, r.stdout
+        assert not os.path.exists(kept + ".part")
+        assert open(kept, "rb").read().endswith(b"tampered"), "the refused download replaced the file"
     finally:
+        server.shutdown()
+        server.server_close()
         box.close()
 
 
