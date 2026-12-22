@@ -2,7 +2,7 @@
 import json, os, random, re, sys
 from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import lines as Q
+import importlib; Q = importlib.import_module(sys.argv[2] if len(sys.argv) > 2 else 'lines')
 SF = "/System/Library/Fonts/SFNS.ttf"; EM = "/System/Library/Fonts/Apple Color Emoji.ttc"
 def font(size, wt):
     f = ImageFont.truetype(SF, size)
@@ -58,12 +58,12 @@ def inbox(rows, path):
         y += 228
     im.save(path)
 if __name__ == "__main__":
-    out = sys.argv[1]; os.makedirs(out, exist_ok=True); r = random.Random(9); allx = Q.L + Q.N + Q.H + Q.E1; r.shuffle(allx); key = {}; sk = list(SK)
+    out = sys.argv[1]; os.makedirs(out, exist_ok=True); r = random.Random(9); allx = Q.L + Q.N + Q.H + Q.E1 if hasattr(Q, 'E1') else list(Q.L); r.shuffle(allx); key = {}; sk = list(SK)
     for i in range(0, len(allx), 9):
         m = [("H" if r.random() < .72 else "R", t) for t in allx[i:i + 9]]
         if r.random() < .5: m.insert(r.randrange(len(m)), ("D", r.choice(Q.D)))
         n = Q.NAMES[(i // 9) % len(Q.NAMES)]; s = sk[(i // 9) % len(sk)] if i // 9 % 2 else "dating"; p = "c%02d.png" % (i // 9); chat(n, m, out + "/" + p, s); key[p] = {"name": n, "skin": s, "items": m}
-    for j in range(12):
+    for j in range(12 if hasattr(Q, 'E1') else 36):
         rows = [(r.choice(Q.NAMES), r.choice(Q.P), r.choice(Q.W), r.choice(["", "", "u", "t"])) for _ in range(9)]; rows = [(a, b, c, "" if b.startswith("You") else t) for a, b, c, t in rows]
         inbox(rows, out + "/l%02d.png" % j); key["l%02d.png" % j] = {"rows": rows}
     json.dump(key, open(out + "/key.json", "w"), ensure_ascii=False, indent=1); print("drew", len(key))
