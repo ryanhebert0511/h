@@ -1,0 +1,13 @@
+"""A third set: ordinary made-up messages, written after the rules were settled."""
+import random
+r = random.Random(2027)
+NAMES = "Marie|Tina|Brooke|Lacey|Jenna|Paula|Renata|Carla|Gail|Misty|Robin|Trina|Dawn|Heidi|Joy|Erin|Leah|Ginger|Ruby|Hope|April|Summer|Candice|Vanessa|Whitney|Tonya|Regina|Denise|Alicia|Colleen|Felicia|Gina|Bonnie|Connie|Marla|Penny|Kay|Sue Ann|Mary Beth|Lynn".split("|")
+A = ["I just got back from", "My sister and I went to", "Have you ever been to", "I grew up near", "We usually go to", "I am headed to", "My daughter loves", "I have never tried", "I work close to", "Do you like"]
+B = ["the farmers market", "Grand Isle", "the zoo", "a crawfish boil", "New Iberia", "Avery Island", "the lake", "my mom's house", "that new taco place", "the jazz fest", "the river walk", "Mandeville", "a high school game", "the casino", "Houma", "the beach in Biloxi"]
+C = ["and it was fun", "with my dog", "last weekend", "in the summer", "", "", "but it rained", "every Sunday", "at 7", "for my birthday", "with 3 friends", "since 2019"]
+L = [" ".join(x for x in (r.choice(A), r.choice(B), r.choice(C)) if x) + r.choice(["", "", ".", "!", "?"]) for _ in range(170)]
+O = ["Sorry I fell asleep", "How was work?", "That is hilarious", "I will tell you later", "Good luck today!", "Are you a morning person?", "I do hair", "I am a nurse", "I teach second grade", "I drive a truck", "Coffee first", "What are you up to tonight?", "Just watching a movie", "I am so full", "It is cold out here", "My phone died", "You seem nice", "I like your smile", "Do you dance?", "I am not much of a cook", "Tell me something funny", "I needed that", "Long week", "Happy Friday", "Merry Christmas!", "Happy New Year", "Did you eat yet?", "Leftover gumbo", "I have to be up at 5", "My son plays baseball", "I have two boys", "Are you off tomorrow?", "Yes sir", "No ma'am", "Maybe", "Sounds good", "I would like that", "Same here", "Who is your team?", "I miss the old days", "What is your sign?", "Gemini", "Do you go to church?", "Every now and then", "I am allergic to cats", "He is a good boy", "Guess what", "What?", "Never mind", "I got the job!!"]
+L += O + ["my number is " + "%s-555-01%02d" % (r.choice(["225", "504", "337", "985"]), r.randrange(100)) for _ in range(12)] + ["(%s) 555-01%02d" % (r.choice(["225", "504", "337", "985"]), r.randrange(100)) for _ in range(8)]
+D = ["Dec 20, 2026 at 8:44 PM", "Sun 3:27 PM", "Today 6:02 AM", "Yesterday 9:39 PM", "Dec 5, 2026 at 5:56 PM", "Thu 2:18 PM"]
+P = O + ["You: " + x for x in O[:20]] + ["Sent a photo.", "You sent a sticker."]
+W = ["6:42 PM", "4:08 PM", "2:55 PM", "12:36 PM", "9:27 AM", "8:03 AM", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Dec 4", "Dec 9", "Nov 27", "Oct 3", "Sep 16, 2025", "Apr 24, 2025"]

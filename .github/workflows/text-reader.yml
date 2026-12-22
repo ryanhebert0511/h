@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sw_vers; python3 -m venv v && v/bin/pip -q install pillow
-          mkdir -p out; [ -d vt/in ] || v/bin/python vt/draw.py out/pics lines2
+          mkdir -p out; [ -d vt/in ] || v/bin/python vt/draw.py out/pics lines3
           swiftc -O vt/ocr.swift -o ocr
           for d in out/pics vt/in; do [ -d $d ] && ./ocr $d out/$(basename $d).json; done
           sw_vers > out/system.txt
