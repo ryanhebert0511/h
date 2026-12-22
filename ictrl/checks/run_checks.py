@@ -1872,7 +1872,7 @@ def _():
     box = Sandbox(siboot=False)
     try:
         out = box.setup("status").stdout
-        for line in ("ictrl-setup 2.15, runner package v1.98.16", "siboot      not installed", "SideStore   not installed yet",
+        for line in ("ictrl-setup 2.16, runner package v1.98.16", "siboot      not installed", "SideStore   not installed yet",
                      "Runner      not answering on 127.0.0.1:8200", "Minis       not handed to SideStore yet",
                      "Next        tap Install / Continue"):
             assert line in out, (line, out)
@@ -2323,7 +2323,7 @@ def _():
         for text in (r.stdout, clip):
             assert "example.co.uk" not in text and "555-0142" not in text and "123456789012" not in text, text
             assert "owner <email> at <number> id <number>" in text, text
-            assert "ictrl-setup 2.15, runner package v1.98.16" in text and "siboot's last stop: No connection to the device" in text, text
+            assert "ictrl-setup 2.16, runner package v1.98.16" in text and "siboot's last stop: No connection to the device" in text, text
             assert "device: port 49152 refused" in text and "siboot      9.9.9 installed" in text, text
         assert re.match(r"ictrl-setup report, \d{4}-\d\d-\d\d \d\d:\d\d\n", clip), clip[:60]
         m = setup_module()
@@ -2754,6 +2754,9 @@ def _():
     assert used - {"certifi"} <= set(sys.stdlib_module_names), used
     calls = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
     assert not calls & {"input", "eval", "exec", "compile", "__import__"}, calls
+    # The addresses it can open or fetch: its own, and what the person asks to hand over.
+    hosts = set(re.findall(r"https?://([\w.-]+)", "\n".join(n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str))))
+    assert hosts <= {"raw.githubusercontent.com", "translate.google.com", "maps.apple.com", "schemas.openxmlformats.org"}, hosts
     if shutil.which("ruff"):
         r = run(["ruff", "check", "--isolated", "--select", "F,E9,B,RET,PLE,ARG,A,PIE,ISC,ASYNC", "--ignore", "B905,RET505,RET504,ARG005",
                  "--output-format", "concise", OCR_PY, os.path.join(HERE, "ocr_checks.py")])
@@ -2776,10 +2779,20 @@ def _():
     system = os.path.dirname(IOS_SYSTEM)
     assert 'getopt(argc, argv, "v:f:r:")' in read(system + "/text_cmds_grp/say.m")
     tool = read(OCR_PY)
-    assert "ENGINE_SIDE = 4096" in tool and '["say", "-f", path]' in tool and '["magick", path, "-auto-orient"]' in tool
+    assert "ENGINE_SIDE = 4096" in tool and '["say"] + how + ["-f", path]' in tool and '["magick", path, "-auto-orient"]' in tool
 
 
-@check("ocr.sh: clean for a-Shell's dash, installs the tool alone, and with no connection keeps the copy already there")
+def stand_in_ocr(home):
+    """A folder with an `ocr` command that reads the tool's own test picture right."""
+    folder = os.path.join(home, "stand-in")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "ocr"), "w") as f:
+        f.write("#!/bin/sh\necho 'Reading works on this iPhone'\n")
+    os.chmod(os.path.join(folder, "ocr"), 0o755)
+    return folder
+
+
+@check("ocr.sh: clean for a-Shell's dash, installs the tool alone and shows it reading, and with no connection keeps the copy already there")
 def _():
     assert run(["dash", "-n", OCR_SH]).returncode == 0
     if shutil.which("shellcheck"):
@@ -2790,44 +2803,74 @@ def _():
     line = re.search(r"#   (curl .*)", read(OCR_SH)).group(1)
     assert line == "curl -fsSL %socr.sh | sh" % RAW, line
     page_ = read(os.path.join(SITE, "ocr.html"))
-    assert 'encodeURIComponent("%s")' % line in page_
+    assert 'const line = "%s";' % line in page_ and 'getElementById("install").href = "ashell:" + encodeURIComponent(line)' in page_
     home = tempfile.mkdtemp(prefix="ictrl-ocrsh-")
     tool = os.path.join(home, "Documents", "bin", "ictrl-ocr")
     try:
         env = {"HOME": home, "ICTRL_BASE": "file://" + SITE, "TERM_PROGRAM": "xterm"}
         r = run(["dash", OCR_SH], env=env)
         assert "This runs in a-Shell" in r.stdout and not os.path.exists(tool), r.stdout + r.stderr
+        assert code.rstrip().endswith('python3 "$OCR_BIN/ictrl-ocr" test\nfi'), code[-90:]            # on the last line, once dash has read it all
         env["TERM_PROGRAM"] = "a-Shell"
-        r = run(["dash", OCR_SH], env=env)
+        r = run(["dash", OCR_SH], env=dict(env, PATH=stand_in_ocr(home) + ":" + os.environ["PATH"]))
         assert r.returncode == 0 and "Installed." in r.stdout and open(tool, "rb").read() == open(OCR_PY, "rb").read(), r.stdout + r.stderr
+        assert "Text recognition: works" in r.stdout and "is ready. Try: ictrl-ocr last" in r.stdout, r.stdout
+        r = run(["dash", OCR_SH], env=env)                                  # an a-Shell from before there was an ocr command
+        assert "Installed." in r.stdout and "update it in the App Store" in r.stderr, r.stdout + r.stderr
         assert os.access(tool, os.X_OK) and os.listdir(os.path.dirname(tool)) == ["ictrl-ocr"]
-        assert run([sys.executable, tool, "features"], env=env).stdout.count("\n") > 100
+        assert run([sys.executable, tool, "features"], env=env).stdout.count("\n") > 200
         r = run(["dash", OCR_SH], env=dict(env, ICTRL_BASE="file:///nowhere"))
-        assert "Couldn't download it" in r.stdout and os.path.isfile(tool), r.stdout
+        assert "Couldn't download it" in r.stdout and os.path.isfile(tool) and "ready" not in r.stdout, r.stdout
     finally:
         shutil.rmtree(home, ignore_errors=True)
 
 
-@check("ocr.html: made from the tool's own list, 100 entries, four buttons that run what they say, and no claim of an iPhone run")
+@check("ocr.html: written by its generator from the tool's own list, 200 entries, every button runs what it says, and no claim of an iPhone run")
 def _():
     path = os.path.join(SITE, "ocr.html")
     p, text = page(path), read(path)
+    make = runpy.run_path(os.path.join(HERE, "make_ocr_page.py"), run_name="x")
+    assert text == make["page"](), "ocr.html is out of date: python3 checks/make_ocr_page.py"
     js = "".join(p.script)
-    assert set(re.findall(r'getElementById\("([^"]+)"\)', js)) == {"install", "last", "everything", "copy-text"} <= set(p.ids)
-    assert re.findall(r'encodeURIComponent\("(ictrl-ocr[^"]*)"\)', js) == ["ictrl-ocr last", "ictrl-ocr last --everything", "ictrl-ocr last --copy"]
+    buttons = dict(re.findall(r'"([\w-]+)": "(ictrl-ocr [^"]+)"', js))
+    assert len(buttons) == 9 and set(buttons) | {"install", "line", "copy"} == set(p.ids), (buttons, p.ids)
     m = runpy.run_path(OCR_PY, run_name="x")
+    for command in buttons.values():
+        words = command.split()[1:]
+        opts = m["parsed"](words)                                            # the tool knows every option and command in it
+        assert opts.words[0] in m["WITH_WORK"] or opts.words[0] in ("last", "pick", "test", "update"), command
     import html as h
-    items = [h.unescape(re.sub(r"<[^>]+>", "", x)) for x in re.findall(r"<li>(.*?)</li>", text[text.index("<h2>"):], re.S)]
+    items = [h.unescape(re.sub(r"<[^>]+>", "", x)) for x in re.findall(r"<li>(.*?)</li>", text[text.index("<h2>All 200"):], re.S)]
     want = [x.split(" ", 1)[1] for x in m["FEATURES"].strip().splitlines() if x[0].isdigit()]
-    assert len(want) == 100 and items[-100:] == want, [a for a, b in zip(items[-100:], want) if a != b][:3]
+    assert len(want) == 200 and items == want, [a for a, b in zip(items, want) if a != b][:3]
     starts = [int(x) for x in re.findall(r'<ol start="(\d+)">', text)]
-    assert starts == [int(re.search(r"\n%s\n(\d+) " % re.escape(t), "\n" + m["FEATURES"]).group(1)) for t in re.findall(r"(?m)^([A-Z][A-Z ,;.()a-z]+)$", m["FEATURES"])], starts
+    heads = [x for x in m["FEATURES"].strip().splitlines() if not x[0].isdigit()]
+    assert starts == [int(re.search(r"\n%s\n(\d+) " % re.escape(t), "\n" + m["FEATURES"]).group(1)) for t in heads], starts
     assert "None has run on an iPhone yet" in text and "Version %s." % m["VERSION"] in text and '<a class="alt" href="ocr.html">' in read(PAGE)
+    steps = m["shortcut_steps"].__code__.co_consts[1] if isinstance(m["shortcut_steps"].__code__.co_consts[1], str) else "".join(c for c in m["shortcut_steps"].__code__.co_consts if isinstance(c, str))
+    for words in ("Get Latest Screenshots", "Put File", "Execute Command", "ictrl-ocr last --copy --once"):
+        assert words in text and words in steps, words
     try:
         import html5lib
     except ImportError:
         return
     html5lib.HTMLParser(strict=True).parse(text)
+
+
+@check("a one-tap Shortcut: the action names and answers its steps give are a-Shell's own")
+def _():
+    intents = ASHELL + "/en.lproj/Intents.intentdefinition"
+    text, page_ = read(intents), read(os.path.join(SITE, "ocr.html"))
+    for words in ("Put File", "Execute Command", "Overwrite existing file?", "Open the app to execute the commands?"):
+        assert "<string>%s</string>" % words in text, words
+    assert "Overwrite existing file: on" in page_ and "Open the app to execute the commands: yes" in page_ and "<string>yes</string>" in text
+    env = read(ASHELL + "/Util/CommandEnvironment.swift")
+    assert 'setenv("SHORTCUTS", groupPath, 1)' in env and 'os.environ.get("SHORTCUTS")' in read(OCR_PY)
+    assert "containerURL(forSecurityApplicationGroupIdentifier: appGroupID)" in read(ASHELL + "/a-Shell-Intents/PutFileIntentHandler.swift")
+    swift = read(ASHELL + "/a-Shell/ExtraCommands.swift")
+    for words in ('args[1] == "--select"', "--select requires limited Photos access", 'appendingPathComponent("Photos", isDirectory: true)',
+                  'return "\\(resource.type.rawValue)-\\(offset)-\\((filename as NSString).lastPathComponent)"'):
+        assert words in swift, words
 
 
 class Raw(BaseHTTPRequestHandler):
@@ -2866,17 +2909,24 @@ def _():
         assert r.returncode == 1 and "could not be fetched and checked" in r.stdout and not os.path.exists(tool), r.stdout
         assert "ictrl-ocr is not installed: ictrl-setup ocr" in box.setup("status").stdout
         Raw.body = good
+        env["PATH"] = stand_in_ocr(box.home) + ":" + os.environ["PATH"]
         r = box.setup("go", **env)
-        assert "STEP 3 of 4" in r.stdout and "later tap" not in r.stdout and open(tool, "rb").read() == good and os.access(tool, os.X_OK), r.stdout
+        assert "later tap" not in r.stdout and open(tool, "rb").read() == good and os.access(tool, os.X_OK), r.stdout
+        said = [r.stdout.index(x) for x in ("PICTURE READING", "Text recognition: works", "is ready. Try: ictrl-ocr last", "PHONE CONTROL", "STEP 3 of 4")]
+        assert said == sorted(said), r.stdout                                # one tap: the reader first, seen working, then the rest
+        assert "Text recognition: works" in read(os.path.join(box.work, "setup.log"))
         assert "Pictures    ictrl-ocr is installed" in box.setup("status").stdout
         Raw.asked = 0
-        box.setup("go", **env)
-        assert Raw.asked == 0                                            # in place and right: not fetched again
+        r = box.setup("go", **env)
+        assert Raw.asked == 0 and "PICTURE READING" not in r.stdout       # in place and right: not fetched or tried again
         with open(tool, "ab") as f:
             f.write(b"# changed\n")
         assert "another ictrl-ocr is installed" in box.setup("status").stdout
         r = box.setup("ocr", **env)
         assert r.returncode == 0 and "ictrl-ocr is installed: it reads" in r.stdout and open(tool, "rb").read() == good, r.stdout
+        os.remove(tool)
+        r = box.setup("go", **dict(env, PATH=os.environ["PATH"]))          # an a-Shell without the ocr command: said, and the rest goes on
+        assert "update it in the App Store" in r.stdout and "STEP 3 of 4" in r.stdout and os.path.isfile(tool), r.stdout
         os.makedirs(os.path.join(box.docs, "ictrl-ocr"))
         r = box.setup("reset")
         assert "ictrl-ocr" in r.stdout and "Documents/ictrl-ocr (the text" in r.stdout, r.stdout
@@ -3006,7 +3056,7 @@ def _():
         assert r.returncode == 1 and "has no log yet" in r.stdout and not os.path.exists(log), r.stdout
         r = box.setup("go")
         text = read(log)
-        assert re.match(r"== \d{4}-\d\d-\d\d \d\d:\d\d:\d\d  ictrl-setup 2\.15, go\n", text), text[:80]
+        assert re.match(r"== \d{4}-\d\d-\d\d \d\d:\d\d:\d\d  ictrl-setup 2\.16, go\n", text), text[:80]
         assert text.split("\n", 1)[1] == r.stdout, (text, r.stdout)      # word for word
         for quiet in (["status"], ["why"], ["report"], ["help"], ["log"], ["preview"], ["reset"], ["nonsense"]):
             box.setup(*quiet)
@@ -3099,10 +3149,11 @@ def fetch(url, method="GET"):
 
 
 if not OFFLINE:
-    @check("live: the twelve published files are the ones checked here")
+    @check("live: the published files are the ones checked here")
     def _():
         for name in ("install.sh", "ictrl_setup.py", "index.html", "start.html", "apple-touch-icon.png", "ictrl_ocr.py", "ocr.sh", "ocr.html",
-                     "checks/run_checks.py", "checks/ocr_checks.py", "checks/load_real.py", "checks/upstream.sh"):
+                     "checks/run_checks.py", "checks/ocr_checks.py", "checks/load_real.py", "checks/upstream.sh", "checks/make_ocr_page.py",
+                     "checks/apple_ocr.sh"):
             status, body = fetch(RAW + name + "?check=" + hashlib.sha256(open(os.path.join(SITE, name), "rb").read()).hexdigest()[:8])
             assert status == 200, (name, status)
             assert body == open(os.path.join(SITE, name), "rb").read(), name + " differs from the published copy"

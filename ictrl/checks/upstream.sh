@@ -27,7 +27,8 @@ get "$UP/sidestore_src" SideStore/SideStore 613382511840fe3a8bcbb604eeb16edee492
 get "$UP/ashell_src/repo" holzschu/a-shell e6704ec7a3d616c5cf89fb6994c55f8fb374025b \
   /a-Shell/Info.plist /a-Shell/SceneDelegate.swift /a-Shell-mini-Info.plist \
   /a-Shell/ExtraCommands.swift /a-Shell/AppDelegate.swift /Util/CommandEnvironment.swift \
-  /a-Shell.xcodeproj/project.pbxproj
+  /a-Shell.xcodeproj/project.pbxproj /en.lproj/Intents.intentdefinition \
+  /a-Shell-Intents/PutFileIntentHandler.swift
 get "$UP/ashell_src/ios_system" holzschu/ios_system 311c82db5f8b3b5b40595e76af71206fdc979cc9 \
   /ios_system.m /text_cmds_grp/say.m
 

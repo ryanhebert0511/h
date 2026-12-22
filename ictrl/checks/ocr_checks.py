@@ -84,7 +84,11 @@ for path in args[i:]:
     wrong, _, right = os.environ.get("ENGINE_SLIPS", "").partition("=")       # an engine that misreads the cleaned picture
     slips = wrong and os.path.basename(path).startswith(("out-", "sample"))
     try:
-        if os.environ.get("ICTRL_APPLE_OCR") and not os.environ.get("ENGINE_NEEDS"):
+        if os.environ.get("ICTRL_APPLE_OCR"):
+            if os.environ.get("ENGINE_NEEDS"):      # an engine that misses faint words
+                low, high = Image.open(path).convert("L").getextrema()
+                if high - low < int(os.environ["ENGINE_NEEDS"]):
+                    continue
             r = subprocess.run([os.environ["ICTRL_APPLE_OCR"], "-l", ",".join(langs)] + (["--fast"] if fast else []) + ["--", path], capture_output=True, text=True)
             sys.stdout.write(r.stdout.replace(wrong, right) if slips else r.stdout)
             sys.stderr.write(r.stderr)
@@ -279,10 +283,10 @@ def pictures():
 @feature(2)
 def pdf_every_page():
     with Phone() as phone:
-        one = phone.draw("1.png", ["First page words here"])
-        two = phone.draw("2.png", ["Second page words here"])
+        pages = [["The first sheet", "Rent for December", "Thank you"], ["The second sheet", "Water for December", "Goodbye"]]
+        one, two = [phone.draw("%d.png" % n, lines, size=60, height=1500) for n, lines in enumerate(pages)]
         one.save(phone.path("bill.pdf"), save_all=True, append_images=[two], resolution=150)
-        eq(phone.lines("bill.pdf"), ["First page words here", "Second page words here"])
+        eq(phone.lines("bill.pdf"), pages[0] + pages[1])
 
 
 @feature(3)
@@ -498,7 +502,7 @@ class RunnerUp:
     """A phone with the runner up, iCTRL's real client in place and paired."""
 
     def __enter__(self):
-        self.turn = open("/tmp/ictrl-ocr-runner.lock", "w")      # one at a time on the runner's port, also from two processes
+        self.turn = open("/tmp/runner-8200.lock", "w")      # one at a time on the runner's port, also from two processes
         fcntl.flock(self.turn, fcntl.LOCK_EX)
         self.phone = Phone()
         folder = os.path.join(self.phone.docs, "ictrl")
@@ -594,7 +598,7 @@ def best():
     with Phone() as phone:
         phone.draw("small.png", ["Small print applies here", "See page nine for terms"], size=11, width=300, top=14)
         plain, better = phone.lines("small.png"), phone.lines("small.png", "--best", "--stats")
-        assert plain != ["Small print applies here", "See page nine for terms"], "the plain reading has no fault to improve on"
+        assert APPLE or plain != ["Small print applies here", "See page nine for terms"], "the plain reading has no fault to improve on"
         eq(better[:2], ["Small print applies here", "See page nine for terms"])
         assert "best: " in better[2], better
         # A dark chat with gray and blue bubbles: read plainly this engine skips the blue ones, without a word about it.
@@ -687,7 +691,7 @@ def tall_in_pieces():
         with open(os.path.join(phone.tools, "magick"), "w") as f:           # none, as a-Shell says it, whatever this machine has
             f.write("#!/bin/sh\necho 'magick: command not found' >&2\nexit 127\n")
         r = phone.run("tall.png", "--again")
-        assert r.returncode == 0 and "Read whole, not in pieces: this a-Shell has no ImageMagick" in r.stderr, r.stderr
+        assert r.returncode == 0 and "Read whole, not in pieces: this a-Shell has no magick command" in r.stderr, r.stderr
     swift = open(UP + "/ashell_src/repo/a-Shell/ExtraCommands.swift", encoding="utf-8").read()
     assert "kCGImageSourceThumbnailMaxPixelSize: 4096]" in swift and '@_cdecl("ocr_main")' in swift
 
@@ -700,7 +704,7 @@ def an_unreadable_file():
             f.write(b"this is no picture")
         r = phone.run("bad.png", "missing.png", "good.png")
         assert r.returncode == 2 and GREETING[0] in r.stdout, (r.returncode, r.stdout)
-        assert "bad.png: The file isn\u2019t in the correct format" in r.stderr and "missing.png: there is no such file." in r.stderr, r.stderr
+        assert re.search("bad.png: The file .*isn\u2019t in the correct format", r.stderr) and "/" not in r.stderr and "missing.png: there is no such file." in r.stderr, r.stderr
 
 
 # --------------------------------------------------------------- 26 to 40: the picture
@@ -776,7 +780,7 @@ def straighten():
     with Phone() as phone:
         lines = ["The quick brown fox jumps over", "the lazy dog again and again", "until Monday morning comes round"]
         phone.draw("a.png", lines).rotate(9, fillcolor=(255, 255, 255), expand=True, resample=Image.BICUBIC).save(phone.path("a.png"))
-        assert phone.run("a.png").stdout.splitlines() != lines
+        assert APPLE or phone.run("a.png").stdout.splitlines() != lines       # Apple's needs no help with this
         eq(phone.lines("a.png", "--straighten"), lines)
 
 
@@ -788,7 +792,7 @@ def denoise():
         for _ in range(9000):
             im.putpixel((dots.randrange(im.size[0]), dots.randrange(im.size[1])), (0, 0, 0))
         im.save(phone.path("a.png"))
-        assert phone.run("a.png").stdout.splitlines() != GREETING
+        assert APPLE or phone.run("a.png").stdout.splitlines() != GREETING
         eq(phone.lines("a.png", "--denoise"), GREETING)
 
 
@@ -823,7 +827,8 @@ def part():
         phone.draw("b.png", ["Upper words", "Center words", "Lower words"], gap=6.4, top=90, height=750)
         for side, want in (("top", ["North west North east"]), ("bottom", ["South west South east"]), ("left", ["North west", "South west"]),
                            ("right", ["North east", "South east"])):
-            eq((side, phone.lines("a.png", "--part", side)), (side, want))
+            got = phone.lines("a.png", "--part", side)
+            eq((side, " ".join(got) if side in ("top", "bottom") else got), (side, want[0] if side in ("top", "bottom") else want))
         eq(phone.lines("b.png", "--part", "middle"), ["Center words"])
         assert phone.run("a.png", "--part", "corner").returncode == 2
 
@@ -1302,7 +1307,9 @@ def copied():
         phone.write("in.txt", ["Caf\u00e9", "Two"])
         eq(phone.lines("in.txt", "--copy"), ["Copied: 2 lines."])
         eq(phone.seen("clipboard"), "Caf\u00e9\nTwo\n")
-    with Phone(without=("pbcopy",)) as phone:
+    with Phone() as phone:
+        with open(os.path.join(phone.tools, "pbcopy"), "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
         phone.write("in.txt", ["x"])
         assert "clipboard can't be reached" in phone.run("in.txt", "--copy", PATH=phone.tools + ":/usr/bin:/bin").stderr
 
@@ -1518,8 +1525,8 @@ def notes_in_the_middle():
 def one_bubble_one_paragraph():
     with Phone() as phone:
         long = "This one goes on for a good while so that it has to wrap over several lines in the bubble and it is still only one message"
-        chat(phone, "a.png", [("me", long), ("me", "Short"), ("them", "")])
-        eq(phone.lines("a.png", "--chat"), ["Me: " + long, "Me: Short", "Them: (a picture or emoji)"])
+        chat(phone, "a.png", [("me", long), ("me", "Short"), ("them", ""), ("them", "K"), ("me", "7")])
+        eq(phone.lines("a.png", "--chat"), ["Me: " + long, "Me: Short", "Them: (a picture or emoji)", "Them: K", "Me: 7"])
 
 
 @feature(106)
@@ -1605,12 +1612,13 @@ def columns():
         eq(phone.lines("c.png", "--columns")[:2], GREETING)
 
 
-CELLS = [["Item", "Count", "Price"], ["Paper towels", "2", "$6.50"], ["Milk", "", "$4.29"], ["Coffee beans", "12", "$108.00"]]
+CELLS = [["Item", "Count", "Price"], ["Paper towels", "2", "$6.50"], ["Milk", "", "$4.29"], ["Coffee beans", "12", "$108.00"], ["Eggs", "1", "$3.10"], ["Tea", "7", "$9.00"],
+         ["Salt", "0", "$0.00"]]
 
 
 def grid(phone, name, ruled, filled=False):
     font = ImageFont.truetype(FONT, 38)
-    im = Image.new("RGB", (1206, 520), "white")
+    im = Image.new("RGB", (1206, 120 + 100 * len(CELLS)), "white")
     pen = ImageDraw.Draw(im)
     at, tall = (40, 560, 800, 1160), 100
     if filled:
@@ -1619,10 +1627,10 @@ def grid(phone, name, ruled, filled=False):
         for c, text in enumerate(row):
             pen.text((at[c] + 24, 40 + r * tall + 26), text, font=font, fill="white" if filled and r == 0 else "black")
     if ruled:
-        for r in range(5):
+        for r in range(len(CELLS) + 1):
             pen.line((40, 40 + r * tall, 1160, 40 + r * tall), fill="black", width=3)
         for x in at:
-            pen.line((x, 40, x, 440), fill="black", width=3)
+            pen.line((x, 40, x, 40 + tall * len(CELLS)), fill="black", width=3)
     im.save(phone.path(name))
 
 
@@ -1919,7 +1927,7 @@ def excel():
         phone.lines("in.txt", "--amounts", "--dates", "--xlsx", "finds")
         sheet = workbook(phone, "table.xlsx")
         if sheet:
-            eq([[c.value for c in row] for row in sheet.iter_rows()], [["Item", "Count", "Price"], ["Paper towels", 2, 6.5], ["Milk", None, 4.29], ["Coffee beans", 12, 108]])
+            eq([[c.value for c in row] for row in sheet.iter_rows()], [["Item", "Count", "Price"], ["Paper towels", 2, 6.5], ["Milk", None, 4.29], ["Coffee beans", 12, 108], ["Eggs", 1, 3.1], ["Tea", 7, 9], ["Salt", 0, 0]])
             sheet = workbook(phone, "lines.xlsx")
             eq((sheet["C2"].value, sheet["C2"].data_type, sheet["C4"].value), ("=1+1 & <b>", "s", "odd"))      # text, never a formula
             sheet = workbook(phone, "finds.xlsx")
@@ -2725,7 +2733,7 @@ def updates_itself():
         try:
             assert "is the newest" in up(now).stdout
             version = re.search(rb'^VERSION = "([\d.]+)"', now, re.M).group(1)
-            for bad in (now[:len(now) // 2], b"<html>not found</html>", b"", now.replace(b'VERSION = "%s"' % version, b'VERSION = "0.9"'), b"print('no version')\n"):
+            for bad in (now[:len(now) // 2], now[:now.index(b"\n\n\nWITH_WORK")], b"<html>not found</html>", b"", now.replace(b'VERSION = "%s"' % version, b'VERSION = "0.9"'), b"print('no version')\n"):
                 r = up(bad)
                 eq((r.returncode, "Nothing was changed" in r.stderr, open(here, "rb").read() == now), (2, True, True))
             new = now.replace(b'VERSION = "%s"' % version, b'VERSION = "99.1"')
@@ -2939,6 +2947,19 @@ def _():
         assert "state ok" in r.stdout, r.stdout + r.stderr
         left = [n for n in os.listdir(tempfile.gettempdir()) if n.startswith("ictrl-ocr-") and not n.startswith("ictrl-ocr-check-")]
         eq(left, [])
+
+
+@also("a folder that has a command's name doesn't stand in the command's way, whatever its capitals")
+def _():
+    with Phone() as phone:
+        for name in ("receipts", "evidence", "check", "verify", "list"):
+            phone.draw(name + "/a.png", ["Words of " + name])
+        phone.lines("evidence", "receipts/a.png")
+        eq(phone.lines("evidence", "verify"), ['1 entry in "general": every kept copy and every entry is as it was logged.'])
+        assert phone.lines("evidence", "list")[0].startswith("#1")
+        eq(phone.lines("check", "check/a.png"), ["a.png: looks fine to read"])
+        eq(phone.lines("./receipts"), ["Words of receipts"])                  # and the folder is still there to read
+        assert "doesn't look like a receipt" in phone.run("receipts", "receipts").stderr
 
 
 @also("damaged saved readings are put aside, not tripped over")

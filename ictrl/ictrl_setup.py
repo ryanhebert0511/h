@@ -45,7 +45,9 @@ It never waits for typed input: started from a link or a pipe it has none.
 Standard library only.
 """
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
@@ -507,7 +509,7 @@ def install_commands():
 
 RAW = os.environ.get("ICTRL_RAW") or "https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/"
 OCR = os.path.join(BIN, "ictrl-ocr")
-OCR_SHA256 = "2535bfbf40e99c1040b24dd2f164d4fcac71dfc9938ddd22295b138426c283bd"
+OCR_SHA256 = "fe8a689534dd9abc7c19ceb3775053bc62e5f926429bc1817a2e91eb7629670c"
 
 
 def ocr_installed():
@@ -538,11 +540,15 @@ def install_ocr():
 
 def try_ocr():
     """ictrl-ocr reading the picture it carries: whether it works on this iPhone, in its own words."""
+    said, works = io.StringIO(), False
     try:
-        return runpy.run_path(OCR, run_name="ictrl_ocr")["main"](["test"]) == 0
+        with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            works = runpy.run_path(OCR, run_name="ictrl_ocr")["main"](["test"]) == 0
     except Exception as e:
-        say("ictrl-ocr is installed, but its test stopped: %s" % type(e).__name__)
-        return False
+        said.write("ictrl-ocr is installed, but its test stopped: %s\n" % type(e).__name__)
+    for line in said.getvalue().splitlines():
+        say(line)
+    return works
 
 
 def ocr():

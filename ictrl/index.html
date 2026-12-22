@@ -33,10 +33,11 @@
 </head>
 <body>
 <main>
-  <h1>iCTRL on this iPhone, no computer</h1>
-  <p class="soft">One button installs everything: siboot, SideStore, the iCTRL runner, and Minis, the AI that drives the phone. Tap it, answer what the iPhone asks, and tap it again whenever it stops: each tap carries on from where the setup stands.</p>
+  <h1>Everything on this iPhone, no computer</h1>
+  <p class="soft">One button installs it all. The first tap puts in <b>ictrl-ocr</b>, which reads the text in pictures, and shows it working. The same tap then goes on to <b>phone control</b>: siboot, SideStore, the iCTRL runner, and Minis, the AI that drives the phone. That part needs answers from you: tap again whenever it stops, and it carries on from where it stands.</p>
 
   <a class="go" id="go" href="#">Install / Continue</a>
+  <a class="alt" href="ocr.html">Only the picture reader: one tap and done</a>
   <p class="soft">Needs iOS 27 or later, Wi-Fi, an Apple Account (a free one works), <a href="https://apps.apple.com/app/id1473805438">a-Shell</a> (or <a href="https://apps.apple.com/app/id1543537943">a-Shell mini</a>) opened once, and <a href="https://apps.apple.com/app/id1441195209">WireGuard</a>.</p>
 
   <div class="card">
@@ -53,8 +54,9 @@
 
   <details class="card">
     <summary>Read the text in pictures (works without the rest)</summary>
-    <p class="soft"><code>ictrl-ocr</code> reads photos, screenshots and PDFs with Apple's own text recognition, on the iPhone. It needs only a-Shell 2.4.1 or a-Shell mini 2.5.0, or later. The button above installs it too.</p>
-    <a class="alt" href="ocr.html">Install it alone, and see its 100 features</a>
+    <p class="soft"><code>ictrl-ocr</code> reads photos, screenshots and PDFs with Apple's own text recognition, on the iPhone: who wrote what in a chat, receipts as a sheet, a dated evidence log, and more. It needs only a-Shell 2.4.1 or a-Shell mini 2.5.0, or later. The button above installs it too.</p>
+    <a class="alt" id="ocr-last" href="#">Read the newest picture</a>
+    <a class="alt" href="ocr.html">Its own page, with all 200 features</a>
   </details>
 
   <details class="card">
@@ -172,11 +174,12 @@
   </details>
 
   <p class="soft" style="margin-top:1.5rem">The setup downloads iCTRL from <a href="https://github.com/OpenMinis/iCTRL">OpenMinis/iCTRL</a> and siboot from <a href="https://github.com/FrizzleM/siboot">FrizzleM/siboot</a>. Your Apple Account password is typed into siboot, never into this page or its script.</p>
-  <p class="soft">Setup 2.15 for iCTRL v1.98.16. First run on an iPhone 18 Pro (13 Dec 2026): the bootstrap, siboot, Loopback and pairing worked, and siboot stopped at its device link. The port search, the self-starting install, the steps after it and everything added since have run only against stand-ins, not on an iPhone: each prints what to do by hand if it fails.</p>
+  <p class="soft">Setup 2.16 for iCTRL v1.98.16. First run on an iPhone 18 Pro (13 Dec 2026): the bootstrap, siboot, Loopback and pairing worked, and siboot stopped at its device link. The port search, the self-starting install, the steps after it and everything added since have run only against stand-ins, not on an iPhone: each prints what to do by hand if it fails.</p>
 </main>
 <script>
   const line = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/install.sh | sh";
   document.getElementById("go").href = "ashell:" + encodeURIComponent(line);
+  document.getElementById("ocr-last").href = "ashell:" + encodeURIComponent("ictrl-ocr last");
   for (const name of ["finish", "check", "status", "preview", "doctor", "runner", "report", "help", "minis", "minis-basic", "minis-verified", "minis-latest"]) {
     document.getElementById(name).href = "ashell:" + encodeURIComponent("ictrl-setup " + name);
   }

@@ -345,7 +345,8 @@ def engine(path, opts):
         if "unsupported language" in why:
             raise Stop("Text recognition here doesn't know the language \"%s\"%s." % (
                 why.rsplit(":", 1)[-1].strip(), " in --fast" if opts.fast else ""))
-        raise OSError(re.sub(r"^ocr: (?:%s: )?" % re.escape(path), "", why) or "it can't be read")
+        why = why.rsplit("%s: " % path, 1)[-1]          # what came before it is the system's own chatter
+        raise OSError(re.sub(r"^ocr: ", "", why) or "it can't be read")
     return [line for line in text.splitlines() if line.strip()]
 
 
@@ -449,7 +450,7 @@ def magick(path, args, work, end=".png"):
         path = by_apple(path, work)
     status, _, err = command(["magick", path, "-auto-orient"] + args + [out])
     if status == 127:
-        raise OSError("this %s has no ImageMagick (its magick command)" % app_name())
+        raise OSError("this %s has no magick command" % app_name())
     if status or not os.path.isfile(out):
         if picture_kind(path) is None or re.search(rb"improper|insufficient|[Ee]xpected|corrupt|premature|zero.length|no decode delegate|unable to open", err, re.I):
             raise OSError("the picture can't be prepared: the file is damaged or isn't a picture")
@@ -732,6 +733,7 @@ class Sheet:
     def read(self, box, opts):
         """The lines in (left, top, right, bottom), given in this sheet's dots."""
         left, top, right, end = box
+        narrow = right - left <= 1.3 * (end - top)
         left, top, right, end = max(0, left - 4), max(0, top - 3), min(self.w, right + 4), min(self.h, end + 3)
         x, y, w, h = [int(v / self.part) for v in (left, top, right - left, end - top)]
         args = ["-crop", "%dx%d+%d+%d" % (max(1, w), max(1, h), x, y), "+repage", "-colorspace", "Gray"]
@@ -739,9 +741,31 @@ class Sheet:
             args += ["-channel", "RGB", "-negate", "+channel"]
         piece = magick(self.path, args + ["-bordercolor", "white", "-border", "20"], self.work)
         try:
-            return [t for t in (tidy(line) for line in engine(piece, opts)) if t]
+            return by_itself(piece, opts, self.work) if narrow else [t for t in (tidy(line) for line in engine(piece, opts)) if t]
         finally:
             os.remove(piece)
+
+
+def by_itself(piece, opts, work):
+    """The text of a piece no wider than one character. Apple's recognition
+    passes over most single characters: a 2 in a cell, a K for an answer. It
+    does read three of them side by side in its fast mode, so that is asked when
+    the first answer isn't one letter or figure."""
+    lines = [t for t in (tidy(line) for line in engine(piece, opts)) if t]
+    if len(lines) == 1 and re.fullmatch(r"[^\W_]|[?!]+", lines[0]):
+        return lines
+    quick = argparse.Namespace(**dict(vars(opts), fast=True, lang="en"))
+    made = magick(piece, ["-duplicate", "2", "+append"], work)
+    try:
+        words = "".join(engine(made, quick)).replace(" ", "")
+    except (OSError, Stop):
+        return lines
+    finally:
+        os.remove(made)
+    if len(words) == 3 and len(set(words)) == 1 and re.match(r"[A-Za-z0-9$?!|]", words):
+        # Alone, a tall stroke is a 1 and a ring a 0 far more often than a letter.
+        return [{"I": "1", "l": "1", "|": "1", "o": "0", "O": "0"}.get(words[0], words[0])]
+    return lines
 
 
 def shifted(bands, by):
@@ -788,8 +812,8 @@ def parted(sheet, least, rows, steady=False):
     none. `steady`: a gap between two words of a heading isn't taken for the
     gutter when the lines under it have a much wider one."""
     lines, found = sheet.bands(), []
-    for left_out in range(0, 9):
-        for below in range(0, min(3, left_out + 1)):
+    for left_out in range(9):
+        for below in range(min(3, left_out + 1)):
             above = left_out - below
             body = lines[above:len(lines) - below]
             if len(body) < rows or len(body) < 0.4 * len(lines):
@@ -968,7 +992,8 @@ def read_chat(path, size, opts, work):
             args += ["-bordercolor", "black", "-border", "1", "-fill", "white", "-fuzz", "35%", "-floodfill", "+0+0", "black"]
         args += (["-resize", "200%"] if size[0] < 800 else []) + ["-bordercolor", "white", "-border", "20"]
         piece = magick(path, args, work)
-        text = one_paragraph([t for t in (tidy(line) for line in engine(piece, opts)) if t])
+        text = one_paragraph(by_itself(piece, opts, work) if bubble and x1 - x0 <= 1.05 * (y1 - y0) else
+                             [t for t in (tidy(line) for line in engine(piece, opts)) if t])
         os.remove(piece)
         if bubble == "round" and not text:
             continue            # a button of the app's own
@@ -3238,7 +3263,7 @@ def evidence_export(opts, work):
 
 
 def evidence(words, opts, work):
-    what = words[0] if words and not os.path.exists(words[0]) else ""
+    what = words[0] if words else ""
     if what == "verify":
         return evidence_verify(words[1:], opts)
     if what == "seal":
@@ -3691,6 +3716,8 @@ def update():
     try:
         text = body.decode("utf-8")
         ast.parse(text)
+        if not text.rstrip().endswith("sys.exit(main(sys.argv[1:]))"):      # a download cut short can still be valid Python
+            raise ValueError
         new = re.search(r'^VERSION = "(\d+(?:\.\d+)+)"$', text, re.M).group(1)
     except (UnicodeDecodeError, SyntaxError, ValueError, AttributeError):
         raise Stop("What came back isn't a whole copy of ictrl-ocr. Nothing was changed.") from None
@@ -4023,7 +4050,8 @@ def main(argv):
         if opts.version:
             say("ictrl-ocr " + VERSION)
             return 0
-        first = words[0] if words and not os.path.exists(words[0]) else ""
+        # A command's name is the command, also beside a folder of that name: ./receipts is the folder.
+        first = words[0] if words else ""
         if opts.help or first == "help":
             return show_help()
         if first == "features":
