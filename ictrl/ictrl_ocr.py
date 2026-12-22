@@ -142,7 +142,7 @@ FINDING THINGS
 69 --refs: invoice, case, account and order numbers
 70 --fields: every "Label: value"
 71 --vins: car VINs whose check digit is right
-72 --rows: screen text side by side on one line, as a table
+72 --rows: what stands side by side goes on one line (screen or picture)
 73 --todo: bullets and numbered lines as a checklist
 74 --everything: all of these, and 132, 133 and 167 to 180, in one report
 SEARCHING
@@ -806,6 +806,22 @@ def one_paragraph(lines):
     return text
 
 
+def row_by_row(path, size, opts, work):
+    """The page read a row at a time, so that what stands side by side comes out
+    side by side: Apple's recognition gives a receipt's things and its prices,
+    far apart on one line, as separate lines."""
+    sheet = Sheet(path, size, work)
+    lines = sheet.bands()
+    if not 2 <= len(lines) <= 200:
+        return engine(path, opts)
+    usual = sorted(b - a for a, b in lines)[len(lines) // 2]
+    out = []
+    for a, b in lines:
+        here = sheet.read((0, a, sheet.w, b), opts)
+        out += [" ".join(here)] if here and b - a <= 1.8 * usual else here      # taller: rows that touch, left as they are read
+    return out
+
+
 def parted(sheet, least, rows, steady=False):
     """(first row, after last row, columns) of the part of the page that is set in
     columns: a heading above it and a footer below are left out. None: there is
@@ -1005,12 +1021,14 @@ def read_chat(path, size, opts, work):
 
 
 def laid_out(path, opts, work):
-    """(lines, how it was read, what else is known) for --chat, --blocks, --columns and --table."""
+    """(lines, how it was read, what else is known) for --chat, --blocks, --columns, --table and --rows."""
     path = plain_path(path, work)
     if path.lower().endswith(".pdf"):
-        raise OSError("--chat, --blocks, --columns and --table work on pictures, not on a PDF")
+        raise OSError("--chat, --blocks, --columns, --table and --rows work on pictures, not on a PDF")
     size = picture_size(path)
     opts, auto = automatic(path, size, opts, work)
+    if opts.rows or opts.table:     # on a page that leans, a price would meet the row above or below its own
+        opts = argparse.Namespace(**dict(vars(opts), straighten=True))
     asked = preparation(opts, size)
     if asked or size is None:
         path = magick(path, asked, work)
@@ -1024,6 +1042,8 @@ def laid_out(path, opts, work):
     if opts.columns:
         lines, how = in_columns(path, size, opts, work)
         return lines, how + auto, {}
+    if opts.rows:
+        return row_by_row(path, size, opts, work), "row by row" + auto, {}
     return in_blocks(path, size, opts, work), "blocks" + auto, {}
 
 
@@ -2178,7 +2198,7 @@ def reading_id(path, opts):
 
 PREPARED = ("gray", "invert", "contrast", "sharpen", "bigger", "bw", "straighten", "denoise", "rotate", "crop", "part",
             "no_bars", "border", "flatten")
-LAID_OUT = ("trim", "auto", "doubt", "sure", "chat", "blocks", "columns", "table")
+LAID_OUT = ("trim", "auto", "doubt", "sure", "chat", "blocks", "columns", "table", "rows", "pairs")
 
 
 # ------------------------------------------------------------- the screen, through iCTRL
@@ -2495,10 +2515,12 @@ def read_all(words, opts, work, failed):
                     continue
                 if old:
                     lines, how, more = [str(x) for x in old["lines"]], "read before", {k: old[k] for k in ("chat", "table") if isinstance(old.get(k), list)}
-                elif opts.chat or opts.table or opts.blocks or opts.columns:
+                elif opts.chat or opts.table or opts.blocks or opts.columns or opts.rows:
                     lines, how, more = laid_out(what, opts, work)
                 else:
                     lines, how = read_picture(what, opts, work)
+                    if opts.pairs:
+                        lines, how = with_prices(what, lines, how, opts, work)
                 tags = [str(t) for t in (old or {}).get("tags") or []]
                 if keep and (not old or (opts.tag and opts.tag not in tags)):
                     tags += [opts.tag] if opts.tag and opts.tag not in tags else []
@@ -2984,7 +3006,25 @@ def dollars(value):
     return "" if value is None else "%s$%s" % ("-" if value < 0 else "", "{:,.2f}".format(abs(value)))
 
 
+def with_prices(path, lines, how, opts, work):
+    """A receipt's lines with each price beside its thing. When prices came out
+    as lines of their own the picture is read again row by row; that reading
+    counts if it leaves fewer of them alone and has as much text in it."""
+    def alone(some):
+        return sum(1 for x in some if re.fullmatch(r"-?\s?\$?\s?\d{1,3}(?:,?\d{3})*\.\d\d-?(?:\s?[A-Z]{1,2})?", x.strip()))
+    if alone(lines) < 2 or path.lower().endswith(".pdf"):
+        return lines, how
+    try:
+        rows, _, _ = laid_out(path, argparse.Namespace(**dict(vars(opts), rows=True)), work)
+    except OSError:
+        return lines, how
+    if alone(rows) < alone(lines) and len(key("".join(rows))) >= 0.85 * len(key("".join(lines))):
+        return rows, "row by row"
+    return lines, how
+
+
 def receipts(words, opts, work):
+    opts.pairs = True
     failed, found, twice = [], [], []
     for r in read_all(words or ["last"], opts, work, failed):
         one = dict(receipt(cleaned(r["lines"], opts), opts), file=r["file"])
@@ -3831,8 +3871,9 @@ def parsed(argv):
         raise Stop("--lang takes codes such as en or en,es.")
     if sum(map(bool, (opts.json, opts.csv, opts.md, opts.html))) > 1:
         raise Stop("One of --json, --csv, --md and --html at a time.")
-    if sum(map(bool, (opts.chat, opts.blocks, opts.columns, opts.table))) > 1:
-        raise Stop("One of --chat, --blocks, --columns and --table at a time.")
+    opts.pairs = False          # receipts sets it: prices belong with what they are the price of
+    if sum(map(bool, (opts.chat, opts.blocks, opts.columns, opts.table, opts.rows))) > 1:
+        raise Stop("One of --chat, --blocks, --columns, --table and --rows at a time.")
     for name in ("me", "them", "only", "unanswered"):
         if getattr(opts, name) and not opts.chat:
             raise Stop("--%s goes with --chat." % name)

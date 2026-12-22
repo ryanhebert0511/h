@@ -509,7 +509,7 @@ def install_commands():
 
 RAW = os.environ.get("ICTRL_RAW") or "https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/"
 OCR = os.path.join(BIN, "ictrl-ocr")
-OCR_SHA256 = "fe8a689534dd9abc7c19ceb3775053bc62e5f926429bc1817a2e91eb7629670c"
+OCR_SHA256 = "d8d26ebc2f47dac1a1b7e916627d0fdf7f8326a5a9410e62797a766a173adf91"
 
 
 def ocr_installed():

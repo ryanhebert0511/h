@@ -123,6 +123,9 @@ for path in args[i:]:
                                  env=dict(os.environ, OMP_THREAD_LIMIT="1")).stdout
             if slips:
                 out = out.replace(wrong, right)
+            if os.environ.get("ENGINE_SPLITS") and im.height > 300:      # as Apple's does: what stands far apart on a line is two lines
+                import re
+                out = re.sub(r" (-?\$?\d+\.\d\d.*)$", r"\n\1", out, flags=re.M)
             for line in out.splitlines():
                 if line.strip():
                     print(line)
@@ -1459,6 +1462,7 @@ def chat(phone, name, items, look="light", whole=True, wide=1206, tall=2622, ava
         x = (52 if avatar else 16) * k if who == "them" else wide - 16 * k - w
         if avatar and who == "them":
             pen.ellipse((16 * k, y + h - 28 * k, 44 * k, y + h), fill=(180, 120, 90))
+            pen.text((25 * k, y + h - 23 * k), "A", font=font, fill=(255, 255, 255))
         pen.rounded_rectangle((x, y, x + w, y + h), radius * k, fill=theirs if who == "them" else mine)
         for i, line in enumerate(lines):
             pen.text((x + 12 * k, y + (6 + 21 * i) * k), line, font=font, fill=ink1 if who == "them" else ink2)
@@ -1640,9 +1644,19 @@ def table():
         for name, ruled, filled in (("plain.png", False, False), ("ruled.png", True, False), ("filled.png", False, True)):
             grid(phone, name, ruled, filled)
             eq((name, [x.split("\t") for x in phone.lines(name, "--table")]), (name, CELLS))
+        im = Image.open(phone.path("ruled.png"))                              # a cell of two lines is one cell when lines are ruled
+        for x0, x1 in ((44, 556), (564, 796), (804, 1156)):
+            ImageDraw.Draw(im).rectangle((x0, 144, x1, 236), fill="white")
+        for y, words in ((146, "Paper towels,"), (188, "two rolls")):
+            ImageDraw.Draw(im).text((64, y), words, font=ImageFont.truetype(FONT, 34), fill="black")
+        im.save(phone.path("wrapped.png"))
+        eq(phone.lines("wrapped.png", "--table")[1], "Paper towels, two rolls\t\t")
         eq(list(csv.reader(io.StringIO("\n".join(phone.lines("ruled.png", "--table", "--csv"))))), CELLS)
         eq(phone.lines("ruled.png", "--table", "--md")[:3], ["| Item | Count | Price |", "| --- | --- | --- |", "| Paper towels | 2 | $6.50 |"])
         eq(json.loads("\n".join(phone.lines("ruled.png", "--table", "--json")))[0], {"Item": "Paper towels", "Count": "2", "Price": "$6.50"})
+        for angle in (2, -3):                                                 # a photo of it that leans
+            Image.open(phone.path("plain.png")).rotate(angle, fillcolor="white", expand=True, resample=Image.BICUBIC).save(phone.path("leans.png"))
+            eq((angle, [x.split("\t") for x in phone.lines("leans.png", "--table", "--again")]), (angle, CELLS))
         phone.draw("page.png", GREETING)
         r = phone.run("page.png", "--table")
         assert r.returncode == 2 and "no table was found" in r.stderr, (r.stdout, r.stderr)
@@ -1846,6 +1860,34 @@ def receipt_items():
         phone.draw("market.png", MARKET)
         eq(phone.lines("receipts", "market.png", "--items"), ["    $4.29  Milk", "    $3.50  Bread", "   $12.00  Coffee beans", "   -$1.00  Coupon",
                                                              "   $20.67  total of 1 receipt"])
+
+
+def till_roll(phone, name, lines, tilt=0):
+    """A receipt as a till prints it: the prices in a column of their own at the right."""
+    font = ImageFont.truetype(FONT, 40)
+    im = Image.new("RGB", (1000, 120 + 64 * len(lines)), "white")
+    pen = ImageDraw.Draw(im)
+    for i, line in enumerate(lines):
+        m = re.fullmatch(r"(.*\D) (-?\$?\d+\.\d\d(?: T)?)", line)
+        pen.text((60, 60 + 64 * i), m.group(1) if m else line, font=font, fill="black")
+        if m:
+            pen.text((940 - pen.textlength(m.group(2), font=font), 60 + 64 * i), m.group(2), font=font, fill="black")
+    if tilt:
+        im = im.rotate(tilt, fillcolor="white", expand=True, resample=Image.BICUBIC)
+    im.save(phone.path(name))
+
+
+@also("a receipt with its prices far off at the right, straight and tilted: each price stays with its thing")
+def _():
+    with Phone() as phone:
+        for name, tilt in (("roll.png", 0), ("tilted.png", 3), ("other.png", -4)):
+            till_roll(phone, name, MARKET, tilt)
+            env = {} if APPLE else {"ENGINE_SPLITS": "1"}
+            assert not any(re.fullmatch(r"Milk \S*4.29", x) for x in phone.lines(name, **env)), "this engine keeps them together: nothing to check"
+            got = json.loads("\n".join(phone.lines("receipts", name, "--json", **env)))[0]
+            eq((name, got["store"], got["total"], got["tax"], got["paid"], got["check"]), (name, "Corner Market", "20.67", "1.88", "Visa 4417", "adds up"))
+            eq(phone.lines("receipts", name, "--items", **env)[:4], ["    $4.29  Milk", "    $3.50  Bread", "   $12.00  Coffee beans", "   -$1.00  Coupon"])
+        assert "Milk 4.29" in phone.lines("roll.png", "--rows", **env), phone.lines("roll.png", "--rows", **env)
 
 
 @feature(125)
@@ -2195,7 +2237,7 @@ def translate():
         eq(phone.lines("in.txt", "--translate", "es"), ["Opening Google Translate. The text goes to Google."])
         url = urllib.parse.urlsplit(opened(phone)[0])
         eq((url.netloc, dict(urllib.parse.parse_qsl(url.query))), ("translate.google.com", {"sl": "auto", "tl": "es", "op": "translate", "text": "Where is the caf\u00e9?\n50% off & more"}))
-        assert not re.search(r"[\s\"'`$;<>|]", opened(phone)[0])
+        assert not re.search(r"[\s\"'`$;<>|+]", opened(phone)[0])
         phone.write("long.txt", ["word " * 2000])
         assert "first 4500 characters" in phone.run("long.txt", "--translate", "fr").stderr
         eq((phone.run("in.txt", "--translate", "es&x=1").returncode, len(opened(phone))), (2, 2))
