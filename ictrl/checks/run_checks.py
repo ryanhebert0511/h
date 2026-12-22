@@ -2481,8 +2481,10 @@ if not OFFLINE:
         newest = max(tags, key=numbers)
         if newest != m["TESTED_RELEASE"]:
             moved.append("iCTRL %s is out (checked: %s)" % (newest, m["TESTED_RELEASE"]))
-        tags = [r[10:] for r in remote_refs("SideStore/SideStore") if re.fullmatch(r"refs/tags/\d+\.\d+\.\d+", r)]
-        newest = max(tags, key=numbers)
+        # SideStore's repository carries AltStore's old tags too (1.0 to 1.4.3): its own releases are the rest.
+        altstore = {"1.0", "1.0.1", "1.1.1", "1.1.2", "1.1.3", "1.2", "1.3", "1.3.1", "1.3.2", "1.3.5", "1.4.3"}
+        tags = [r[10:] for r in remote_refs("SideStore/SideStore") if re.fullmatch(r"refs/tags/\d+(\.\d+){1,2}", r)]
+        newest = max((t for t in tags if t not in altstore), key=numbers)
         if newest != "0.6.4":
             moved.append("SideStore %s is out (checked: 0.6.4)" % newest)
         tags = [r[10:] for r in remote_refs("OpenMinis/OpenMinis") if re.fullmatch(r"refs/tags/ios-v[\w.-]+", r)]
