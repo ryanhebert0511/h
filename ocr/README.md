@@ -4,7 +4,7 @@ Reads screenshots and scrolling screen recordings of chats on an iPhone, and lis
 
 **Use it now, nothing to install:** https://ryanhebert0511.github.io/h/ocr/
 
-Everything is read on the phone. Pictures are never uploaded, and it never sends a message for you.
+Everything is read on the phone. Pictures and sound are never uploaded, and it never sends a message for you.
 
 ## One-tap install in a-Shell
 
@@ -19,19 +19,30 @@ Then type `ocrplus`.
 | `ocrplus` | Reads the new pictures in `Documents/ocrplus/shots` and writes reports to `ocr_out` |
 | `ocrplus --photos` | Reads the screenshots you let a-Shell see |
 | `ocrplus --waiting` | Prints only who is waiting on you |
+| `ocrplus --remind 3` | Lists who has waited 3 days or more and makes a calendar reminder |
+| `ocrplus --timeline` | One timeline per person across every app |
+| `ocrplus --same "A=B"` | A in one app is B in another; joins their timelines |
+| `ocrplus --texts FILE` | Adds saved text messages (JSON) to the same list |
 | `ocrplus --done NAME` | You answered her; takes her off the list |
 | `ocrplus --who NAME`, `--find WORDS` | One person, or a search |
+| `ocrplus doc FILE` | Reads a photographed document instead of a chat |
 | `ocrplus --update` | Gets the newest version, checked before it is swapped in |
 | `ocrplus --doctor` | What this phone can do |
-| `ocrplus --list` | Every feature, numbered |
+| `ocrplus --list`, `--entries` | Every feature; every emoji, phrase and town it knows |
 
 Reading pictures inside a-Shell needs its `ocr` command. `ocrplus --doctor` says whether your version has it. If not, use the web page.
 
+## Only on the web page
+
+- **Paste a screenshot.** Take one, tap Done, then Copy and Delete, open the page and paste.
+- **Voice messages to text.** Pick a sound file or a screen recording. English only. The first use downloads about 55 MB.
+- **From a Shortcut.** Copy to Clipboard, then Open URLs with the page's address. A Shortcut can also hand over words it already read: URL-encode them and open `https://ryanhebert0511.github.io/h/ocr/#text=` followed by the encoded words. The part after `#` stays on the phone. Plain words carry no colours, so who said what is then a guess.
+
 ## What it knows
 
-Facebook Dating was tuned on real screenshots. Messenger, Messages and WhatsApp, and dark mode everywhere, were tested on generated screens only.
+Tuned on real Facebook Dating screenshots and on public screenshots of Messages, WhatsApp, Tinder, Hinge, Messenger and Snapchat, light and dark. On public screenshots it had never seen, it got about seven answers in ten right the first time: names, messages, sides, times and emoji counted one by one. Who said what was right every time a message was found.
 
-A bubble that the edge of the screen cuts in half may be misread; it is marked so you can check it.
+It struggles with small pictures, chat over a photo background, writing under a scribble, and accents such as ã. Lines it doubts are marked so you can check them.
 
 ## Files
 

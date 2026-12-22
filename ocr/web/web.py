@@ -73,6 +73,23 @@ def feed(tsv):
     return _pump(lambda: job["gen"].send(o.read_tsv(tsv)))
 
 
+def text(t, modified):
+    """Writing another reader already took off a screenshot, handed over by a Shortcut or the clipboard."""
+    d = datetime.datetime.fromisoformat(modified)
+    name = "pasted text"
+    try:
+        _done_as(name, o.read_screen(name, text=t[:200000], opts=o.default_opts(shot=d, shot_iso=d.isoformat())))
+    except o.NotAChat as e:
+        job["odd"].append({"file": name, "why": str(e)})
+    except Exception as e:
+        job["errors"].append((name, str(e) or e.__class__.__name__))
+
+
+def _done_as(name, s):
+    job.update(name=name, note="read from plain text, so who said what is a guess")
+    _done(s)
+
+
 def fail(name, why):
     job["errors"].append((name, why))
 
@@ -107,8 +124,10 @@ def finish(settings):
     now = datetime.datetime.fromisoformat(c["now"])
     opts = o.default_opts(my_number=c.get("my_number", ""), ignore=c.get("ignore", []))
     res, hist = o.wrap_up(job["screens"], job["errors"], job["skipped"], job["odd"], opts, now, c.get("history") or {})
+    late = o.due([dict(i, nudged=0) for i in res["waiting"]], int(c.get("remind") or 3))
     return json.dumps({"result": o.slim(res), "history": hist, "report": o.report(res, job["errors"]),
-                       "waiting": "\n".join(o.waiting_lines(res["waiting"])), "vcf": o.vcard(res), "ics": o.calendar(res), "csv": o.to_csv(res)})
+                       "waiting": "\n".join(o.waiting_lines(res["waiting"])), "vcf": o.vcard(res), "ics": o.calendar(res), "csv": o.to_csv(res),
+                       "timeline": "\n".join(o.timeline_lines(res)).strip(), "people": o.timelines(res), "late": len(late), "reminder": o.reminder_ics(late, now)})
 
 
 def answered(history, name):

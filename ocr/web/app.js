@@ -108,8 +108,8 @@ async function readRecording(file, say) {
 
 // ---------------------------------------------------------------- one batch
 let last, busy = false;
-async function read(files) {
-  if (busy || !files.length) return;
+async function read(files, words = "") {
+  if (busy || !(files.length || words)) return;
   busy = true; $("pick").classList.add("busy"); $("trouble").hidden = true; $("work").hidden = false;
   const bar = $("bar"), line = $("line"), say = (t) => { line.textContent = t; };
   bar.removeAttribute("value");
@@ -117,7 +117,8 @@ async function read(files) {
     say("Getting the reader ready. The first time downloads about 20 MB; after that it works offline.");
     await getReady();
     await python("begin");
-    bar.max = files.length;
+    bar.max = Math.max(1, files.length);
+    if (words) await python("text", [words, local(Date.now())]);
     for (const [i, f] of files.entries()) {
       bar.value = i;
       say(`Reading ${i + 1} of ${files.length}`);
@@ -129,9 +130,9 @@ async function read(files) {
         }
       } catch (e) { await python("fail", [f.name || `file ${i + 1}`, e.message || "could not be opened"]); }
     }
-    bar.value = files.length;
+    bar.value = bar.max;
     const mine = store.get("settings", {});
-    last = JSON.parse(await python("finish", [JSON.stringify({ now: local(Date.now()), my_number: mine.number || "", ignore: (mine.ignore || "").split(",").map((x) => x.trim()).filter(Boolean), history: store.get("history", {}) })]));
+    last = JSON.parse(await python("finish", [JSON.stringify({ now: local(Date.now()), my_number: mine.number || "", ignore: (mine.ignore || "").split(",").map((x) => x.trim()).filter(Boolean), history: store.get("history", {}), remind: Math.min(60, parseInt(mine.days, 10) || 3) })]));
     store.set("history", last.history);
     show(last);
   } catch (e) {
@@ -175,7 +176,8 @@ function show({ result: r }) {
   const nums = r.chats.flatMap((c) => c.numbers.map((p) => ({ c, p })));
   $("numbers").hidden = !nums.length;
   $("numlist").replaceChildren(...nums.map(({ c, p }) => { const li = el("li"); const a = el("a", "", p.pretty); a.href = "tel:" + p.e164; li.append(el("b", "", c.label + " "), a, el("span", "soft", " " + [p.area, p.check ? "check the digits" : "", p.toll_free ? "toll-free, not a personal phone" : ""].filter(Boolean).join(", "))); return li; }));
-  $("card").hidden = !last.vcf;
+  $("card").hidden = !last.vcf; $("plans").hidden = !/BEGIN:VEVENT/.test(last.ics || ""); $("remind").hidden = !last.reminder; $("copytime").hidden = !last.timeline;
+  if (last.reminder) $("remind").textContent = `Remind me to answer ${last.late === 1 ? "her" : "these " + last.late}`;
   section("Chats", r.chats.map((c) => {
     const d = el("details", "chat"); d.append(el("summary", "", c.label + (c.town ? ", " + c.town : "")));
     if (c.scam_level !== "none") d.append(el("p", "warn", `${c.scam_level}: ${c.scam_why.join(", ")}`));
@@ -184,10 +186,20 @@ function show({ result: r }) {
     let day = "";
     for (const m of c.messages) {
       if (m.ts && m.ts !== day) { day = m.ts; d.append(el("p", "when", m.ts.replace("T", " "))); }
-      d.append(el("p", "msg " + (m.side === "ME" ? "me" : m.side === "HER" ? "her" : "un"), m.text.replaceAll("[emoji]", "(emoji)") + (m.clipped ? " (cut off by the screen edge)" : m.needs_review ? " (check)" : "")));
+      const p = el("p", "msg " + (m.side === "ME" ? "me" : m.side === "HER" ? "her" : "un"));
+      if (m.from) p.append(el("b", "quote", m.from));
+      if (m.reply_to) p.append(el("span", "quote", m.reply_to));
+      p.append(m.text.replaceAll("[emoji]", "(emoji)") + (m.clipped ? " (cut off by the screen edge)" : m.needs_review ? " (check)" : ""));
+      d.append(p);
+      if (m.reactions?.length) d.append(el("p", "react" + (m.side === "ME" ? " mine" : ""), "Reacted " + m.reactions.join(" ").replaceAll("[emoji]", "(emoji)")));
     }
     return d;
   }), !r.waiting.length);
+  section("One timeline per person", (last.people || []).filter((t) => t.apps.length > 1).map((t) => {
+    const d = el("details", "chat"); d.append(el("summary", "", `${t.name}, ${t.apps.join(" + ")}`));
+    for (const e of t.events) d.append(el("p", "row", `${e.when ? e.when.replace("T", " ") + "  " : ""}${e.side === "ME" ? "You" : e.side === "HER" ? "Her" : "?"}: ${e.text} (${e.app})`));
+    return d;
+  }));
   section("Inbox rows", r.inbox.map((x) => { const p = el("p", "row"); p.append(el("b", "", (x.person || x.label) + " "), document.createTextNode((x.from_me ? "You: " : "") + (x.preview || "not read").replaceAll("[emoji]", "(emoji)")), el("span", "soft", " " + x.when)); return p; }));
   const list = (a) => { const u = el("ol", "people"); u.append(...a.map((i) => person(i))); return a.length ? Object.assign([u], { n: a.length }) : []; };
   for (const [t, a] of [["Went quiet after you wrote", r.quiet], ["Leave alone, asked you to stop", r.alone]]) if (a.length) { section(t, list(a)); $("more").lastChild.firstChild.textContent = `${t} (${a.length})`; }
@@ -205,7 +217,85 @@ async function hand(name, type, text) {
   const a = el("a"); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
+// ---------------------------------------------------------------- the clipboard, and words handed over by a Shortcut
+const oops = (t) => { $("trouble").textContent = t; $("trouble").hidden = false; };
+async function paste() {
+  if (busy) return;
+  $("trouble").hidden = true;
+  let files = [], words = "";
+  try {
+    for (const [i, it] of (await navigator.clipboard.read()).entries()) {
+      const kind = it.types.find((t) => t.startsWith("image/"));
+      if (kind) files.push(new File([await it.getType(kind)], `Pasted screenshot ${i + 1}.${kind.slice(6)}`, { type: kind, lastModified: Date.now() }));
+      else if (it.types.includes("text/plain")) words += (words ? "\n" : "") + await (await it.getType("text/plain")).text();
+    }
+  } catch { return oops("Nothing came through. Copy a screenshot first, tap Paste a screenshot, then tap the small Paste bubble that iPhone shows."); }
+  if (!files.length && !words.trim()) return oops("There's no screenshot on the clipboard. Take one, tap Done, then Copy and Delete, and come back here.");
+  read(files, files.length ? "" : words);
+}
+function handed() {
+  const t = new URLSearchParams(location.hash.slice(1)).get("text");
+  if (!t) return;
+  history.replaceState(null, "", location.pathname);          // her words don't stay in the address bar or the history
+  read([], t);
+}
+
+// ---------------------------------------------------------------- voice messages
+let ear, hearing = false;
+async function soundOf(file) {
+  const C = window.AudioContext || window.webkitAudioContext, c = new C(), raw = await file.arrayBuffer();
+  let b;
+  try { b = await new Promise((yes, no) => { const p = c.decodeAudioData(raw, yes, no); p?.catch?.(no); }); }
+  catch { throw new Error("There's no sound this phone can open in that file."); }
+  finally { c.close?.(); }
+  if (b.duration > 600) throw new Error("That's over ten minutes. Trim it to the voice message first.");
+  const o = new OfflineAudioContext(1, Math.max(1, Math.ceil(b.duration * 16000)), 16000), s = o.createBufferSource();
+  s.buffer = b; s.connect(o.destination); s.start();
+  const w = (await o.startRendering()).getChannelData(0);
+  let top = 0; for (const x of w) top = Math.max(top, Math.abs(x));
+  if (top < 0.004) throw new Error("That recording is silent. Screen recordings only keep sound that played out loud, not a call.");
+  if (top < 0.5) for (let i = 0; i < w.length; i++) w[i] *= 0.7 / top;
+  return w;
+}
+async function listen(file) {
+  if (hearing || !file) return;
+  hearing = true; $("pickvoice").classList.add("busy"); $("vwork").hidden = false; $("vtrouble").hidden = $("vout").hidden = true;
+  const bar = $("vbar"), line = $("vline"), got = {};
+  bar.removeAttribute("value"); line.textContent = "Getting the sound out of the recording";
+  try {
+    const sound = await soundOf(file);
+    line.textContent = "Getting the speech reader ready";
+    ear ??= new Worker("voice/voice.js", { type: "module" });
+    const r = await new Promise((yes, no) => {
+      ear.onerror = (e) => { ear = undefined; no(new Error(e.message || "The speech reader could not start.")); };
+      ear.onmessage = ({ data: d }) => {
+        if (d.ok) return yes(d.ok);
+        if (d.bad) return no(new Error(navigator.onLine === false ? "You're offline and the speech reader isn't saved yet. Connect once first." : "The speech reader stopped: " + d.bad));
+        if (d.p.reading) { bar.removeAttribute("value"); line.textContent = "Listening"; return; }
+        got[d.p.file] = d.p;
+        const a = Object.values(got).reduce((n, x) => n + x.got, 0), z = Object.values(got).reduce((n, x) => n + x.all, 0);
+        bar.max = z; bar.value = a; line.textContent = `Downloading the speech reader, ${Math.round(a / 1e6)} of ${Math.round(z / 1e6)} MB`;
+      };
+      ear.postMessage({ id: 1, sound }, [sound.buffer]);
+    });
+    const parts = r.parts.filter((p) => p.text && !/^[[(*].*[\])*]$/.test(p.text));
+    if (!parts.length) throw new Error("No words were heard in that recording.");
+    const clock = (t) => `${Math.floor((t || 0) / 60)}:${String(Math.floor((t || 0) % 60)).padStart(2, "0")}`;
+    $("vtext").replaceChildren(...parts.map((p) => { const q = el("p", "row"); q.append(el("span", "soft", clock(p.from) + "  "), p.text); return q; }));
+    $("vcopy").onclick = (e) => copy(e.target, parts.map((p) => p.text).join(" "));
+    $("vout").hidden = false;
+  } catch (e) { $("vtrouble").textContent = e.message; $("vtrouble").hidden = false; }
+  finally { hearing = false; $("pickvoice").classList.remove("busy"); $("vwork").hidden = true; $("sound").value = ""; }
+}
+
 // ---------------------------------------------------------------- wiring
+$("paste").onclick = paste;
+document.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files || [])].filter((x) => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); read(f); } });
+$("sound").addEventListener("change", (e) => listen(e.target.files[0]));
+$("copyurl").onclick = (e) => copy(e.target, location.origin + location.pathname);
+$("copytime").onclick = (e) => copy(e.target, last.timeline);
+$("plans").onclick = () => hand("plans.ics", "text/calendar", last.ics);
+$("remind").onclick = () => hand("answer reminder.ics", "text/calendar", last.reminder);
 $("files").addEventListener("change", (e) => read([...e.target.files]));
 $("pick").addEventListener("click", () => { getReady().catch(() => {}); });
 $("copylist").onclick = (e) => copy(e.target, last.waiting || "Nobody is waiting on you.");
@@ -213,11 +303,12 @@ $("copyall").onclick = (e) => copy(e.target, last.report);
 $("save").onclick = () => hand("chat report.csv", "text/csv", last.csv);
 $("card").onclick = () => hand("new contacts.vcf", "text/vcard", last.vcf);
 const s = store.get("settings", {});
-$("number").value = s.number || ""; $("ignore").value = s.ignore || "";
-for (const k of ["number", "ignore"]) $(k).addEventListener("change", () => store.set("settings", { number: $("number").value, ignore: $("ignore").value }));
-$("forget").onclick = (e) => { store.drop(); $("number").value = $("ignore").value = ""; e.target.textContent = "Forgotten"; };
+$("number").value = s.number || ""; $("ignore").value = s.ignore || ""; $("days").value = s.days || "";
+for (const k of ["number", "ignore", "days"]) $(k).addEventListener("change", () => store.set("settings", { number: $("number").value, ignore: $("ignore").value, days: $("days").value }));
+$("forget").onclick = (e) => { store.drop(); $("number").value = $("ignore").value = $("days").value = ""; e.target.textContent = "Forgotten"; };
 const LINE = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ocr/install.sh | sh";
 $("ashell").href = "ashell:" + encodeURIComponent(LINE);
 $("copyline").onclick = (e) => copy(e.target, LINE);
 $("features").addEventListener("toggle", async () => { const b = $("featurelist"); if (!b.childElementCount) b.append(...(await (await fetch("features.txt")).text()).trim().split("\n").map((t) => el("li", "", t))); }, { once: true });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+addEventListener("hashchange", handed); handed();

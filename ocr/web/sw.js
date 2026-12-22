@@ -14,7 +14,7 @@ self.addEventListener("activate", (e) => e.waitUntil((async () => {
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin || !u.pathname.startsWith(new URL("./", location.href).pathname)) return;
-  const lib = u.pathname.includes("/lib/");
+  const lib = /\/(lib|voice)\//.test(u.pathname);
   e.respondWith((async () => {
     const c = await caches.open(lib ? LIB : APP), key = u.pathname.endsWith("/index.html") ? new URL("./", location.href).href : u.origin + u.pathname;
     if (lib) { const hit = await c.match(key); if (hit) return hit; }

@@ -22,6 +22,7 @@ import hashlib
 import html
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -32,7 +33,7 @@ import unicodedata
 import zlib
 from difflib import SequenceMatcher
 
-VERSION = "2.0.0"
+VERSION = "3.0.0"
 BASE = os.path.dirname(os.path.abspath(globals().get("__file__", "ocr_plus.py")))
 APP_DEFAULT = "Facebook Dating"
 ME, HER, UNK, SYS = "ME", "HER", "?", "SYSTEM"
@@ -997,7 +998,107 @@ Writes each file whole or not at all
 Checks the settings file and names what is wrong
 Searches messages or shows one person (--find, --who)
 Reads the screenshots you allow a-Shell to see (--photos)
-Updates itself and checks the download before swapping it in (--update)""".split("\n")
+Updates itself and checks the download before swapping it in (--update)
+Reads any chat app by its flat bubbles instead of known colours
+Reads iMessage in dark mode
+Reads Hinge's plum and purple bubbles
+Reads Tinder in light and dark
+Reads yellow bubbles with black letters
+Reads bubbles whose colour changes down the screen
+Reads Android's own messages app, times beside the bubbles included
+Follows a slow change of colour inside one bubble
+Picks white or black writing by what is really in the bubble
+Keeps very pale bubbles apart from a white page
+Cuts two touching bubbles apart at the waist
+Finds her side and your side by where the bubbles line up
+Leaves round profile photos beside the bubbles out
+Leaves the typing box out of the messages
+Cuts the keyboard off
+Cuts the row of app buttons above the keyboard off
+Leaves pieces of photos out of the messages
+Reads centred notices apart from the messages
+Notices a bubble the header cut, in any app
+Ignores slivers too thin to be a bubble
+Takes the faint clock out of every WhatsApp bubble
+Gives each message its own time when the app prints one
+Reads a quoted message apart and keeps it as what was answered
+Takes end-of-line clocks out in other apps that print them
+Uses the time printed beside a bubble
+Uses the time printed under a bubble
+Understands 24-hour clocks
+Reads day lines without a time: Today, Monday, December 7
+Drops Read and Delivered lines but remembers them
+Finds the name whether it is centred or beside the photo
+Skips the status bar, back counts, online notes and tab words when finding the name
+Takes the name from the You matched with line when the header hides it
+Reads group chat titles
+Puts each sender's name on group messages
+Carries a sender's name on to her next bubble
+Drops group lines such as named the conversation
+Keeps group chats off the waiting list unless you are named
+Marks group rows in a chat list
+Names over 1,700 emoji by a small colour print
+Tells skin tones apart
+Names several emoji side by side, one by one
+Knows how Android draws the common emoji
+Undoes iPhone wide colours before naming an emoji
+Cuts a letter or full stop that touches an emoji away first
+Leaves [emoji] when it is not sure which one it is
+Reads big emoji sent without a bubble
+Tells by its side who sent a big emoji
+Reads reactions that hang on a bubble
+Finds black and white emoji by their solid shape
+Keeps coloured writing and links as text
+Keeps emoji that were typed side by side together
+Puts the named emoji back in its place in the line
+Reads a lone letter such as r or k by itself
+Keeps the soft edge of a bubble from being read as writing
+Names more apps: Hinge, Tinder, Bumble, Instagram
+Leaves Facebook Dating to its own longer tuned reader
+Reads the Messages chat list
+Reads the WhatsApp chat list
+Reads the Messenger chat list
+Joins previews that run over two or three lines
+Reads dates that stand at the right of the name
+Knows from the ticks that you wrote last on WhatsApp
+Sees unread dots and badges in any chat list
+Says so when Messages does not show who wrote last, and does not guess
+Keeps list rows whose long name leaves no room for a date
+Keeps list rows whose name is blank or painted over
+Reads photo, video and voice rows as what they are
+Joins a link that was split over two preview lines
+Looks inside a frame someone drew on the screenshot
+Names the app a chat list comes from
+Counts You sent a GIF as your turn done
+Knows the app's own prompts from her messages
+Knows a hidden-name row when the screen cut its name off
+Takes her name from Hey its Nora when the app hides it
+Checks 180 scam and pressure phrases
+Finds questions written without a question mark
+Notices when she is ending it
+Notices when she says her number is there but none was read
+No longer takes send me your number for a money request
+Knows 400 towns and their distance from Baton Rouge
+Takes where she lives from her own words
+Marks people about 90 miles away or more
+Knows 170 pieces of app wording that are not messages
+Reads dates such as Dec 27, 12/27 and the 27th
+Reads holidays, Mardi Gras included
+Reads this weekend, next Friday and in 3 days
+Reads half past 7, quarter to 8, noon and 6ish
+Reads in 2 hours and in 45 minutes
+Leaves last Friday and every Sunday out of the plans
+Reads dinner at 9 as evening and breakfast at 9 as morning
+Joins your saved text messages with the screenshots (--texts)
+Turns every kind of time stamp into local time
+Prints one timeline per person across all apps (--timeline)
+Joins one person across apps by phone, photo or your own link (--same)
+Lists who has waited 3 days or more (--remind)
+Makes a calendar reminder with an alert for them
+Reminds at 3, 7, 14 and 30 days, once each
+Reads papers, PDFs, zips and links too (doc)
+Lists everything it recognises (--entries)
+Remembers linked names, your own names and the reminder day in the settings file""".split("\n")
 
 
 # ---------------------------------------------------------------- dictionary
@@ -1218,9 +1319,21 @@ def clean_text(s, split=True, lead_emoji=False, guess=True):
         out.append(t)
     s = re.sub(r"\s+", " ", " ".join(out)).strip()
     s = re.sub(r"\[emoji\]\s+([.,!?])\s*(?=\w)", r"[emoji]\1 ", s)
-    if "[emoji]" in s and not re.search(r"\w", s.replace("[emoji]", "")):
+    if "[emoji]" in s and not re.search(r"\w", s.replace("[emoji]", "")) and not EMOJI_RE.search(s):
         s = " ".join(re.findall(r"\[emoji\]", s))
-    return s, flags
+    return join_emoji(s), flags
+
+
+def join_emoji(s):
+    """'\U0001F601 \U0001F601' -> no gap: phones type emoji side by side."""
+    toks, out = s.split(" "), []
+    for t in toks:
+        if out and t and t != "[emoji]" and out[-1] != "[emoji]" and not re.search(r"\w", EMOJI_RE.sub("", t + out[-1])) and EMOJI_RE.search(t) and EMOJI_RE.search(out[-1]) \
+                and not re.search(r"[.,!?:;]", t + out[-1]):
+            out[-1] += t
+        else:
+            out.append(t)
+    return " ".join(out)
 
 
 def despace(s):
@@ -1263,7 +1376,7 @@ TS_RE = re.compile(
     r"|(?P<num>\d{1,2}/\d{1,2}/\d{2,4})(?:,?\s+(?:at\s+)?(?P<t4>%s))?"
     r"|(?P<rel>Today|Yesterday|%s)\.?,?\s+(?:at\s+)?(?P<t2>%s)"
     r"|(?P<t3>%s))$" % (DAY, MON, CLOCK, CLOCK, DAY, CLOCK, CLOCK), re.I)
-TAIL_RE = re.compile(r"\s*(?:[-\u00b7\u2022.:,*]\s*)?(?P<when>%s|%s \d{1,2}(?:, \d{4})?|\d{1,2}/\d{1,2}/\d{2,4}|%s|Yesterday|Now|Just now|\d{1,2}\s?[mhdw])\s*$" % (CLOCK, MON, DAY), re.I)
+TAIL_RE = re.compile(r"\s*(?:[-\u00b7\u2022.:,*]\s*)?(?P<when>%s|%s \d{1,2}(?:, \d{4})?|\d{1,2}/\d{1,2}/\d{2,4}|%s|Yesterday|Now|Just now|\d{1,2}\s?[smhdw])\s*$" % (CLOCK, MON, DAY), re.I)
 YOU_RE = re.compile(r"^(?:You|Vou|Yau|Y0u|Yoo)\s?[:;]\s*", re.I)
 YOURTURN_RE = re.compile(r"\bYour\s+Turn\b", re.I)
 
@@ -1846,11 +1959,24 @@ def cut(im, role, box, colour=None, **info):
             line = bytearray([255 if v > 92 else v for v in line])
         out.append(bytes(line))
     found = _emoji_boxes(marks, im.u) if len(marks) > 200 * im.u * im.u else []
+    if found:
+        found = name_emoji(im, found, x0, y0, colour or (im.bg if role != "bubble" else _ground_near(im, x0, y0, w, h)), (w, h))
     for e in found:                         # wipe what is left of the emoji so it is not read as letters
         a, b = max(0, e["x"] - 3), min(w, e["x"] + e["w"] + 3)
         for y in range(max(0, e["y"] - 3), min(h, e["y"] + e["h"] + 3)):
             out[y] = out[y][:a] + b"\xff" * (b - a) + out[y][b:]
     return Piece(role, w, h, b"".join(out), found, x0=x0, y0=y0, **info)
+
+
+def _ground_near(im, x0, y0, w, h):
+    """The commonest colour of a box."""
+    n = {}
+    for y in range(y0, y0 + h, max(1, h // 24)):
+        for x in range(x0, x0 + w, max(1, w // 60)):
+            p = im.getpixel((x, y))
+            n.setdefault((p[0] >> 2, p[1] >> 2, p[2] >> 2), []).append(p)
+    v = max(n.values(), key=len)
+    return v[len(v) // 2]
 
 
 def ink_strips(im, x0, x1, y0, y1, max_h=130, colour_counts=False):
@@ -1972,13 +2098,13 @@ def place_emoji(texts, p):
     if not p.emoji:
         return texts
     if not texts:
-        return [" ".join("[emoji]" for _ in p.emoji)]
+        return [" ".join(e["text"] for e in p.emoji)]
     for e in sorted(p.emoji, key=lambda e: -e["x"]):
         yc = e["y"] + e["h"] / 2
         k = min(range(len(ink)), key=lambda n: abs((ink[n][0] + ink[n][1]) / 2 - yc)) if ink else len(texts) - 1
         if len(ink) != len(texts):
             k = len(texts) - 1
-            texts[k] += " [emoji]"
+            texts[k] += " " + e["text"]
             continue
         _, _, a, b = ink[k]
         ws = texts[k].split()
@@ -1990,7 +2116,7 @@ def place_emoji(texts, p):
                 break
             seen += len(w) + 1
             pos = n + 1
-        ws.insert(pos, "[emoji]")
+        ws.insert(pos, e["text"])
         texts[k] = " ".join(ws)
     return texts
 
@@ -2018,11 +2144,16 @@ def _emoji_only(p):
     return not any(b - a >= 0.3 * p.emoji[0]["h"] and x1 - x0 >= 0.3 * p.emoji[0]["h"] for a, b, x0, x1 in piece_ink(p))
 
 
+def _narrow(p):
+    ink = piece_ink(p)
+    return len(ink) == 1 and 6 <= ink[0][3] - ink[0][2] <= 3.2 * (ink[0][1] - ink[0][0] + 12)
+
+
 def read_pieces(pieces, mode):
     """Generator. Yields what needs reading and is sent the words; fills piece.lines = [(text, conf)]."""
     for p in pieces:
         if _emoji_only(p):
-            p.lines = [(" ".join("[emoji]" for _ in p.emoji), 96)]
+            p.lines = [(" ".join(e["text"] for e in p.emoji), 96)]
     pieces = [p for p in pieces if not p.lines]
     if not pieces:
         return
@@ -2047,6 +2178,13 @@ def read_pieces(pieces, mode):
         for p in weak:
             if _tok_score(two[id(p)]) > _tok_score(got[id(p)]) * 1.02:
                 got[id(p)] = two[id(p)]
+    # one or two letters alone ("r", "k", "ok") get lost on a full sheet: ask for them on their own, as one line
+    lone = [p for p in pieces if p.role == "bubble" and _narrow(p) and not any(re.search(r"\w", t["text"]) and t["conf"] >= 40 for t in got[id(p)])]
+    for p in lone[:6]:
+        back = yield {"sheet": sheet([p], 2), "psm": "7"}
+        ts = [t for t in _spread(back, [p], 2)[id(p)] if re.search(r"\w", t["text"]) and t["conf"] >= 30]
+        if ts:
+            got[id(p)] = [dict(t, conf=max(t["conf"], 60)) for t in ts]
     for p in pieces:
         floor = 35 if p.role == "gap" else 0        # bubbles are already clean, so a word is kept even when the reader is unsure
         toks = [t for t in got[id(p)] if t["conf"] < 0 or t["conf"] >= floor and (t["conf"] >= 30 or re.search(r"\w\w|^[\d.,!?]+$|\.\.", t["text"]))]
@@ -2152,6 +2290,9 @@ def read_steps(im, src, opts, mode="boxes"):
     """Generator: reads one screen from its pixels. Returns the screen, or None when it is neither a chat nor an inbox."""
     W, H = im.size
     u = im.u
+    lst = list_rows(im) if W >= 200 and opts.get("force") != "chat" else []
+    if sum(1 for r in lst if r["when"]) >= 3:       # the date stands at the right of the name: not Facebook Dating
+        return (yield from list_steps(im, src, opts, mode, lst))
     rows = [] if opts.get("force") == "chat" else inbox_rows(im)
     if rows:
         pieces = []
@@ -2165,7 +2306,24 @@ def read_steps(im, src, opts, mode="boxes"):
                 pieces.append(p)
         yield from read_pieces(pieces, mode)
         return inbox_from_pieces(im, src, rows, pieces, opts)
-    bs = [] if opts.get("force") == "inbox" else bands(im)
+    L = None
+    if W >= 200 and opts.get("force") != "inbox":
+        ss = shapes(im)
+        L = lay_out(im, ss)
+        inside = screen_inside(im, ss) if not opts.get("inside") else None
+        if inside and (L is None or not fb_dating(L)):
+            small = crop(im, inside)
+            if small.size[0] >= 200:
+                s = yield from read_steps(small, src, dict(opts, inside=True), mode)
+                if s is not None and not looks_empty(s):
+                    return s
+    if lst:
+        return (yield from list_steps(im, src, opts, mode, lst))
+    if opts.get("force") == "inbox":
+        return None
+    if L is not None and not fb_dating(L):
+        return (yield from general_screen(im, src, opts, mode, L))
+    bs = bands(im)
     if not bs:
         return None
     pieces = [cut(im, "head", (W * 0.255, a - 8 * u, W * 0.82, b + 8 * u)) for a, b in ink_strips(im, W * 0.255, W * 0.82, W * 0.15, W * 0.275, 80)
@@ -2281,6 +2439,10 @@ def inbox_from_pieces(im, src, rows, pieces, opts):
             fill_preview(row, clean_text(text, guess=False)[0])
             yc = pp.info["yc"]
             row["your_turn"] = bool(pp.info["badge"])
+            if re.match(r"You (?:sent|reacted|replied|unsent|started|called|missed|liked|loved)\b", row["preview"]):
+                row["from_me"] = True
+            if row["name_missing"] and row["preview"] and re.search(r"\bchat\b", raw, re.I):
+                row.update(name="Chat", hidden_name=True, name_missing=False)
             row["unread"] = not row["your_turn"] and _purple(im, yc, 0.915, 0.965) > 6
         else:
             row["partial"] = n == len(rows) - 1
@@ -2290,6 +2452,8 @@ def inbox_from_pieces(im, src, rows, pieces, opts):
         if mid + W * 0.076 < im.size[1] and mid - W * 0.076 > W * 0.2:
             row["photo"] = photo_print(im, W * 0.1142, mid, W * 0.0746)
         out.append(row)
+    if len(out) > 3 and out[0]["name_missing"] and rows[0][0] is None and sum(r["hidden_name"] for r in out[1:]) >= 0.8 * (len(out) - 1):
+        out[0].update(name="Chat", hidden_name=True, name_missing=False)       # the top row's name is above the screen, and nobody else has one
     label_rows(out)
     return {"type": "inbox", "file": src, "rows": out, "notes": [], "shot": opts.get("shot_iso")}
 
@@ -2594,6 +2758,3670 @@ def small_print(im):
     return out
 
 
+# ---------------------------------------------------------------- any chat app: flat shapes instead of known colours
+
+class Shape:
+    """One flat-coloured area of the screen: a bubble, a pill, a key, a photo. Edges are picture pixels."""
+    __slots__ = ("x0", "y0", "x1", "y1", "colour", "rows", "step", "fill", "straight", "n", "inner", "raw")
+
+    def width(self):
+        return self.x1 - self.x0
+
+    def height(self):
+        return self.y1 - self.y0
+
+
+_FAR = {}
+
+
+def off_ground(seg, f, thr, step=1):
+    """One byte a pixel: 1 where it differs from the ground colour by more than thr. Whole rows at C speed, with no library."""
+    bits = 0
+    n = 0
+    for i in range(3):
+        k = (f[i], thr)
+        t = _FAR.get(k)
+        if t is None:
+            t = _FAR[k] = bytes(1 if abs(v - f[i]) > thr else 0 for v in range(256))
+        part = seg[i::3 * step].translate(t)
+        n = max(n, len(part))
+        bits |= int.from_bytes(part, "little")
+    return bits.to_bytes(n, "little")
+
+
+def shapes(im, tol=7):
+    """Every flat area bigger than a letter, found by joining neighbouring cells of nearly the same colour.
+    A slow change of colour down a bubble is followed; text, photos and wallpaper drawings fall apart into crumbs."""
+    W, H = im.size
+    step = max(2, W // 240)
+    gw, gh = W // step, H // step
+    half, d = step // 2, im.data
+    up, prev_l, prev, prev_page = [], None, None, None
+    br, bg_, bb = im.bg                     # a cell of the page itself never joins a bubble, however pale the bubble is
+    grid, cols = [], []
+    for gy in range(gh):
+        o = ((gy * step + half) * W + half) * 3
+        line = d[o:o + (gw * step - half) * 3]
+        r, g, b = line[0::3 * step], line[1::3 * step], line[2::3 * step]
+        page = [-4 < p - br < 4 and -4 < q - bg_ < 4 and -4 < z - bb < 4 for p, q, z in zip(r, g, b)]
+        labels = [0] * gw
+        last, was = -1, None
+        pr = pg = pb = -99
+        for x in range(gw):
+            cr, cg, cb = r[x], g[x], b[x]
+            here = page[x]
+            if here is was and -tol <= cr - pr <= tol and -tol <= cg - pg <= tol and -tol <= cb - pb <= tol:
+                lab = last
+            else:
+                lab = -1
+            if prev is not None and prev_page[x] is here:
+                a = prev[0][x] - cr
+                if -tol <= a <= tol:
+                    a = prev[1][x] - cg
+                    if -tol <= a <= tol:
+                        a = prev[2][x] - cb
+                        if -tol <= a <= tol:
+                            q = prev_l[x]
+                            while up[q] != q:
+                                up[q] = up[up[q]]
+                                q = up[q]
+                            if lab < 0:
+                                lab = q
+                            elif lab != q:
+                                z = lab
+                                while up[z] != z:
+                                    up[z] = up[up[z]]
+                                    z = up[z]
+                                if z != q:
+                                    up[max(z, q)] = min(z, q)
+                                lab = min(z, q)
+            if lab < 0:
+                lab = len(up)
+                up.append(lab)
+            labels[x] = last = lab
+            pr, pg, pb, was = cr, cg, cb, here
+        grid.append(labels)
+        cols.append((r, g, b))
+        prev, prev_l, prev_page = (r, g, b), labels, page
+    size = {}
+    for labels in grid:
+        for x, lab in enumerate(labels):
+            q = lab
+            while up[q] != q:
+                q = up[q]
+            labels[x] = q
+            size[q] = size.get(q, 0) + 1
+    big = {k for k, n in size.items() if n >= 110}
+    ext = {k: {} for k in big}
+    for y, labels in enumerate(grid):
+        r, g, b = cols[y]
+        for x, q in enumerate(labels):
+            if q in big:
+                e = ext[q].get(y)
+                if e is None:
+                    ext[q][y] = [x, x, 1, r[x], g[x], b[x]]
+                else:
+                    e[1] = x
+                    e[2] += 1
+                    e[3] += r[x]
+                    e[4] += g[x]
+                    e[5] += b[x]
+    out = []
+    for q in big:
+        s = _shape(ext[q], step, gw)
+        if s:
+            out.append(s)
+    out.sort(key=lambda s: (s.y0, s.x0))
+    for s in out:
+        s.inner = [t for t in out if t is not s and t.x0 >= s.x0 and t.x1 <= s.x1 and t.y0 >= s.y0 - 2 and t.y1 <= s.y1 + 2 and t.n < s.n]
+    return out
+
+
+def _mode(v, near=1):
+    n = {}
+    for x in v:
+        n[x] = n.get(x, 0) + 1
+    return max(n, key=lambda k: (sum(n.get(k + i, 0) for i in range(-near, near + 1)), n[k]))
+
+
+def _shape(rows, step, gw):
+    ys = sorted(rows)
+    a, b = _mode([rows[y][0] for y in ys]), _mode([rows[y][1] for y in ys])
+    if b - a < 6:
+        return None
+    # a tail, a reaction badge or a neighbour hanging on a corner makes short rows at the ends: they are not the bubble
+    lo, hi = 0, len(ys)
+    while hi - lo > 6 and min(rows[ys[lo]][1], b) - max(rows[ys[lo]][0], a) < 0.5 * (b - a):
+        lo += 1
+    while hi - lo > 6 and min(rows[ys[hi - 1]][1], b) - max(rows[ys[hi - 1]][0], a) < 0.5 * (b - a):
+        hi -= 1
+    ys = ys[lo:hi]
+    s = Shape()
+    s.step = step
+    s.x0, s.x1, s.y0, s.y1 = a * step, (b + 1) * step, ys[0] * step, (ys[-1] + 1) * step
+    s.rows = {y: (max(a, rows[y][0]), min(b, rows[y][1])) for y in ys}
+    s.raw = {y: (rows[y][0], rows[y][1]) for y in ys}
+    s.n = sum(rows[y][2] for y in ys)
+    s.fill = s.n / float((b - a + 1) * len(ys))
+    s.straight = sum(1 for y in ys if rows[y][0] <= a + 2 and rows[y][1] >= b - 2) / float(len(ys))
+    s.colour = {y: tuple(rows[y][i] // rows[y][2] for i in (3, 4, 5)) for y in ys}
+    return s
+
+
+def shape_colour(s):
+    v = sorted(s.colour.values(), key=sum)
+    return v[len(v) // 2]
+
+
+def far(p, q):
+    return max(abs(p[0] - q[0]), abs(p[1] - q[1]), abs(p[2] - q[2]))
+
+
+# ---------------------------------------------------------------- naming emoji by a small colour print
+
+PRINTS_B85 = (
+    "c-oY_30RZYx<3loVYfY}nlP%>l!O^VAOnL8*_8l_LQWM>TP1f_2DR1PQw1EVX;mN~B+MiM$=NLg6V!CKbwthc-)*e}%Kz+6iUa4eJ2>-yp1bef"
+    "yH?x#{=NZ8?LI?3v)224S?m4Q`n|(i>s<>a6GzSCyWV>?hRYMUJdw-gT(019C6}wXJc-Mbxjco-Q@Q+)P9mQD<3XhV$Nu(iN_K&&d7ph!^9L?J"
+    "#pND0uQefQLDGt(4M{ta4kVpOx{z3qSdrK$sT-j05fJ<6>i}_(zAg|S(Dx(}#&?kHWZz>%Eu$OB2S`3d@)43lNDd=8!WBJ=<QS6Ul+-sPK?@t-"
+    "Mgp#lJCW={f}S?kAgM)Chs21a9!Ud|JxCgnG$BEc8}Xt>aBgHcqwkIAdn5YZh`u+X?~UktBl_NmzBi&5jonCkknBa$i^PuP-;n&C?L}iBm-lnI"
+    "gUbiFd>@xPx!lF&gIvC!%MTzqhy>_0zK`S&NPuG_aBKvQjli+-FjonpX#|dqz_AfHHVz><fdtZNJcYzVNfTgg0<2AdwF$5`?H+%->Hpa6gA9!X"
+    "5H|thCP3T-h?@X$6CiHd!xnckG!nqw1h|_3cM}@b1h|_3cN5@l0^Ci2y9sbN0q!Qi-2}Ls0CyAMZUWp*fV&BBHv#S@z}*D6n|_bvT_o=z=|j?w"
+    "1WMU7fMg#MrfJa6CZ<pOkpS8zK-&apn*ePSplt%QO@Ouu&^7_uCa7o=aBTvvO~ADYxHbXTCg9q1l10A>&^7^D6QDH#S`(l(0a_E_GyzT%;4}eF"
+    "6W}xfP7~lX0YVcXGyy^rAT)uq2@sk9p$QP00HLXqeXFU9%dK2)<MM7U@8xnkmjgZ%;4=X}6W}ueJ`><G0X`GpGXXvm;4=X}6W}ueJ`><G0X`Gp"
+    "GXXvm;4=X}6W}ueJ`><G0X`GpGXXvm;4=X}6W}ueJ`>c^1nf+}&J66#z|IWp%)3a%#;tF&jh}J{qWAY+k9R(H_jsX4cSv@7G2iXQ1@baOUS`P4"
+    "40)L$FEiw2Zt$wv;8hc{H1FYFKUrq-!OkfUkT?FaWaBSOHgb6rmz%hpNuV2M=!O}(VTNv)+qnWAT+Zo=nbQ@sh08geF>^X&=5)r~!{vLqoYNsQ"
+    "r$c7wkQq8;h7OsbLuTlZ89HQ!4w<1tX6TR^I%I|pnV~~w=#UvYWQGozp+jcqkoiNl+ngh3ZjpZkC@lZR-5ug`ZqP78tIW_UGqkE1%F_(xX@>GN"
+    "L&(h#WHSWW3_&(Skj+Lg-QUfSNFdW@$gLSR*bEzNh7C5u2AlDwX5icmoST7jGjMK(8*A=h8tq`-50};qm(~oI)(n@{442jnm)6X@4=$}4F0C0Z"
+    "tr;$@8F)4W&t~A+3_P2GXEX3@b}%n!pQO2l1LkJH+zgnT0dq58ZU)TFfVmkkHv{Hoz}yU&n_;TWFx6(5YBNl=8K&9{Q*DN+HUrdVfZEJ-Y6$P#"
+    "yPHM48HU>o!)=D)Hp6h6xmiUE;BR?{mtz+<)-g|zLnbYdNeg7s0-3bbG6~6Vh$l|)#7Ukw#S?H4Ep<%7*Qn!b)bTay_!@P54I`8AHH>@>BVWVF"
+    "*D&%m>Y0SEQP0<?=WEpSHR|~q4NSt<Xy9u!@HHCv8V!7nJxs#a*u&S@!`Ilu*Vx0?Xk-$;Mk8ONk+0Fn*J$KxG%*QZqlvH4#MfxzYc%mSOiaSp"
+    "F!41^d<_#{!^GEML~G`2nE4uJzJ{5vVdiVVlv-d)Eik1Pm{JQ&sRicK0`qBs`Lw`%T3|jcFrOA^eGAN|1?JNN^J#(kw7`5?U_LD{pB9);3(Thl"
+    "Ces2tX@Q-z>|@=_sYf(3+Vk{@M>I3U@^s%6dfy|Oac4Yz;1S(AG=-kRvwcb%+V?-AZEsJZTOZL5_tXJv^5GQv{VDVxrqCZup{I1vapKn)PHCaz"
+    "<gXPt$<yPujw!#4+d8M-^%$q#?d{{8K+C>gdDyyV>TgJ#Q$*vOA{yru(Kx4w#yLea&MBgCP7#fBifEiuMB|(y8s`+zIH!olIYl(iDWY-ynrNI;"
+    "MB|(y8s`+zIH!olIYl(iUlWaUifEj_CK~4y(Kx+C<Ma}Z(@QkYUlYwQA3A^Kp_jb=!EbCmBn<criVXAzr%rCTyPf<U61P_Yw^soM)Azj!yzf<j"
+    "0s0SK1^(bwfI**u{X?%(A9|HyWP!1;1!G|g#=@2(UgeK?mB%>Qf^o71<75lQ$reVr7@0A0VRRY(t`%C;`p#5t+}%$84#`fh0z175VB~DY$k~dK"
+    "v$cjvIG4*1CwSr{Pn_ZjrU|uP%xk@vV+d}o^D0p1RRAMyD+bY4jEk)p>RK^+wPHYO#Te6yVWX8P4Cmeo=iUl~X@#}6!nwD?xwpc(x5Bx%!nwD?"
+    "xwpc(x5Bx%!nwD?xwpc(x5Bx%!nwD?xwpc(x5Bx%!t7h&+*{$?TVcJe(9KrpU#p8rcywGmIxZd^7mtpMM+X|)3XN@r#<oH$TcLTa(5_Z!P%AX3"
+    "6<X2?Eop_8v_eZ-p$V<fgjQ%mD>Q*|GmL*}WnRd<3@>VfCbU7?ZIEaiB-#dvwn3t85JVfmZUfkD0J{xfw*l-nfZYbL+W>YOz-|NBZ2-FsV7CG6"
+    "Hh|p*u-gE38^CS@*lhs24Pdtc>^6Yi2C&-zb{oKM1K4c<yA5Es0qiz_-3GAR0CpR|ZUfkD0J{xfw*kL4;MWHH+JIjh@M{BpZNRS$__YDQHsIF="
+    "{MvwD8}Mrber>?74fwSIzc%34#;vW}fL=S$YX^GmK(8I>wFA9&pw|xc+JRm>&}#>J?Le;`=(PjAcA(b|^xDC+9q6?Ky>_724)ofAUOUih2YT&5"
+    "uN~;M1HE>j*ADdBfnGb%YX^GmK(8I>wFA9&pw|xc+JPQ3b#DiH%s|r)^xA=5JJ4$fdd#TP4)ofAUOUih2YT&5uN~;M1HE>j*ADdBfnGb%YX^Gm"
+    "K(8I>wFA9&pw|xV>!@cT>}cR}z|jFXIsiup;OKC3zj0y14sP+)@e!9F`o$Xc(Sw~+9w6sJQ61a@t>Y+{ALDYgu(OW6>ExQ!$t{IDxrJ^gx6tiu"
+    "=JF0E;VhaVPVmG@o;bx5P?b&yuM^mJa)G!`ZZXoyMMOJ4;PMk}-o<sKYZsSu>z%F^E^p=XHZJGZ$X(nTxr<vPcX2~>*Lz&fy|;^lxQm0f>o}LA"
+    "OI_$r7rN4gZgimw7HGQ#+HQfiTcGV0XuAd4Zh^L2pzRiDy9L^Afwo&9UJJx)fp{$tuLUo%K-(?Qb_=xK0&TZI+buxX0>CWLb_=xK0&TZI+bz&`"
+    "3$)z=ZMQ(%EzougwA})2w?Nx1&~^(Dw?Nx1&~^*7-2!d5K-(?Qb_=xK0&TZI+bsv#Nd!{}ns0&TTcG(CXubuSZ-M4pp!t?VY;lGOtiW=Zoj7vg"
+    "Qwxm30;90NC@e4v3slYmm@R<W0+=m;*#elYfY}O|t;~>H%f(K(yAJ*i2}EFp2&^?zje)z{$=@OI8gH#$<E<5<vwDrUR<H5a3b9%tRx8A6g;=e7"
+    "yvj4n#>bwVc<jl^$DW*e?1{(wiC0VZOulUL9h0mlIZiSH(a0ox4StPk<=3cIevNA7*QnMeulF~3y&o!UHF*^<c@=<qTN#R9fm-<$sFh!VTKN^I"
+    "m0y7}^LiVEZi8TL5UdS?wLy3`2*?H@*dPQOgkXaZY=Fat9@@|_8(wb1%WbeN8*GbNCD>qFHrSR8wq=8D*<f2X*p>~pWrJ<mU|TlWmJPOLgKgPh"
+    "TQ=C14Yp;2ZQ0(NiU4=FlfOd(yR*UWY_K~U?9K+0vcc|busa(}#s<5y!R~CZH5+Wr23xbi)@-mf8*I(?k=F}9@_Hfc(00hHz#*>!uuI!vuL6gE"
+    "HEzp2-uc+w<AomGA%TJ0VBj_wxD5twgY0dPyA3k8LEbjVx*M|YhOE0G>u$)p8?x?(th>3PryEl3=Ej|FF2LGt=5mO)8{+MTc)KCgZV0s-LhXhC"
+    "yCJ}C2(TLh?B?Q?-CVP~-{o>{ROsfmiMqMbshisl>V}lMA*F6^DDLLQi*CT)4QRUoK{p`i1_a%Jpc@c$1A=ZqV2A$Lp+9!$j~zN<hmP2xBX;PB"
+    "9Xeu%jxgIdcIXJR?_-BP^Z|}OD0v^0ybmqt0}6dWp${nZLCO1|<bA-S4|wzek3I{NaOTJmCwSr{Pn_Zjh^WuXBzz4kU&G4Ru<|vmd<~dSAIzr@"
+    "==TBrzFsEbx%Bc}dU-CrJeOXci=9dM8g{;hov&f%YuNc30Jaan_5s*F0NV#(`v7d8W2(~kIezJ+nI|V6dvfxzC#N2J;_-em)o!M|XXj(@+4<Oe"
+    "c0Tr=osYd|^2sFoNv@O3CV5O&1p%$<gI4uHtNNf-ebA~t=yV@EPaix_A3RSVqiOIweegVe@H~A`^FA-{(&yz}`d|WmFo8a=^?Bcs$Iw3V7}`f3"
+    "L;J{MXdihDZLgL8l=tj>>^(ald(Y0t-m~+u_e?&SWIxGulG!AW$*LfZdbRVY7dQBZzGGemj(HV;-{^zi=<^22yDLl+yfO3c8Phax2)#SXG#Sn9"
+    "hbQibC+>$Q?uRGthbQibC+^39+m8Xa9|LYb2HbuOxc%@&{qRNo@J0P#+7DmU4`0*|U(^p@)DK_O4`0*|U(^p@)DK_O5BJg!kI@g0(GQQ&50B9g"
+    "kI@e&&=0%rhh6u>uKQuv{jlqP*mXbbpdYH;57q96YWG96`=Q$XQ0;!Gc0W|RAFACC)$WIC_d~V&q1ydW?S80lKh(D$;_io(`XPyaNTMH-?+4`l"
+    "fVCgc^#eKwpmP8^2cUBRItQS006GUIEDqr30DcbO=Ky{V;O78-4&dhieh%R00DcbO=Ky{V;O78-4&dhieh%R00DcbO=Ky{V;O78-4&dhieh%R0"
+    "0DcbO=Ky{V;O78-4&dhieh%R00DcbO=Ky{V;O78-4&dhieoPqE0jwOr$^on#z{=sJ?G7((cK}C+m$o~+wA}%WnLRoOFlIulO!(9Rj2*yu02mJd"
+    ";{jki0E`EK@c=L$0LBBrcmNm=0OJ8*JOGRbfboFWOm@I)COZK92fSvoQ|_kDa0a|4xKr*PFZAdRiPr*sz-x6rz$B3QK+B^*J4Z8tcAh@*h-OYK"
+    "@O0Z0x^D`-?-9)e-Ff=JBbteZ@$?k_Oe}<__dlYU$vIEAKBD{fGTA`OqetFx_{oP;==Z14f0#mlFomAdfA2W_<ijcS$zLmQlBXx*@Z4SJ)H^;7"
+    "&-Q@n83Sv(m*CpH1P7ZOfK3i`dX?(*Dg}ET=<+Ji<y8Q-JYexEVDTydJ0Gxm6|j00fDah3c@?mE6@Y&j==Lhm?NtE2W1z>YK#x}e_?3aZUIq4g"
+    "6@bqf==Cbl>s0{$Xu$4O!0uH5zG?uzY5=}!0KRGfzG{HcY51xE_^JU$H5uK8uNr`_8er6$(Njjb;j0E1RbzCFQ7%TS7<GdG8i4;Afd3kR{~Cag"
+    "8h{@ffFBxQ%z{xZMtvBIgdcK(pA-C?;O7KCC-^zR&k24`@N<Hn6a1Xu=LA0|__<&}E;uq59GMG_%mrh1!I8P($Xsw_E;uq59GMH?xZodL&`lR~"
+    "(*@mhLH}IPKNob&1wC>>S6t8s7i8{&TwRcz3-WP61}@<20?sbr>;ld%;Oqj<F5v6}&Mx5W0?sbr>;ld%;Oqj<F5v6}&Mx5W0xmA#;sP!%;Nk)<"
+    "F5uz<E-v8W0xmA#;sP!%;NoI%0nRSq>;le%fN2mg4FaY?z%&S$1_9F`U>byD9RxUo0A~>33<8`%fHMei1_90>z!?NMg8*j`;0ywsL4Y#|a0UU%"
+    "ARrk8B!hrt5ReQ4l0iT+2uKD2$siyZ1SEs+GYK~-WQY?yagrxa@dVQ?AT$Vs27%BZ5E=wRgNK=fXLXoob(m*$m}hmEX9YM1k3Kv8HWMTre}@Sr"
+    "kMDk$&6tob7ck=@W#hG-Y}UnQ7B;i8nUl?!Bah>BsB)anRF1PJBFD{UHgnR~Mc+aC?x*ho_VGbBbF<m|^!)=%e!ylQ()TD!vduCx@zwD*#`4EI"
+    "*>`phvKbSk9`Aaa&4$>F?IT5D$0-OqZef44yu)TJ8_O;>+s$SsHfv$CcKUYEm+iA<FPr@vo3W5t-eWTdo3V|uuzj<zeY3E=u&}+bu)UyQ;5fws"
+    "$0-yzPBFQ0in5JUY;2suU*lH%-b~*X`nJ-yjlOoa8vAl9`&Mf|o3Ssqvanm(&Rb8hndjMY8x!arrx@0_jTJ3BijCV?nc7%k+Pc}Sht1eGQOIiC"
+    "Ho%f3M2b0$+umnyS#eQpW}HGZ;}n1yr})cwH!~!TcT+#uV9R(ni)MG*<o<F$cSjjP%tlJayNNv;A{p;yS$BUxUs8kakJ#Ho^gY6oETrAXyf!hW"
+    "-0ysJPuX$$QZswlr#;k4cHkcGVb#B<0bj<9*!%>SpXBmWTuxy2kg$3h*=mhkl}4^gBUh!7tJ26-X=01BaP+X!=wT(%!%Cuu)vcc2v)MlSe#nw+"
+    "-`TTT<9qAajFe?B0lb$ax|a~#OG>)8i@vN{Jle^pZK^4EG_tUF&yM#}jowcBQZ07sGu}%k*h{VLW8c`vZ2ye!uVJ%VHe=sUr`5*y_dGj(fRyw="
+    "$FqNan-SZe-)6S<{@l>TX53LkcGu(4UdKC=dmS}=yoK2gc@&VJvh`8Nue_M84<-V^?q+mN?q=-q+R|X-6J3*`i9tT3HD$BJ%<q^mk$-mQqH%KX"
+    "#5K7yafA<RFpE8A--QX0vD+(lewSg&CdcH~2DA2KcTo;ZZhZ7kZqhjUZ4+ie$?mcIesTxKIC;Xr$;YPXBmyToZlc5PuG=Pe+<W-lF($;vZqIj4"
+    "?$Nh-@6qq!cf+9{P__fj{IO;Be3@zTG+QID?OafvIUB}o2{4=T%wa$FX!_9PQN+WOhpCS+4wOGC%^U$X`pCULkz((Ac{Y81@kpAekjoS0a)mri"
+    "iTlJyKZ!(%avA-iPDqp|#mO_}$#QveOuRH)9x0c~qZ4F_@$phsf=ZdBlqafV;+3&62?=otve?9Ec|u~Ua*1l5G+vn~Pglz3%4JFwaabrzPEM5v"
+    "$YVuOqBvDzsyrfD9-kNyCr^x!D<c%*q{LWxlw34dES4wbN#hgHj5u|gY(=7c-aKkbf;f^|p^zuYV-jN(=`yJ_o<0c)39}P2<%u~OjVwVH8XCHI"
+    "MS?;mQ~owdsZ>x?)p2rFf<mcGBz_7-Vx}S?EFmE~JzZWPm%pe^nV*_gpiZEo)acY?l}eR>_i9tqlH^JBrr)Ndq$i}y6O%GC=gHNXQh9QGbeudv"
+    "sY*@yZDL}QD(NMa^0%riQAA#HDD!!d`7ECDna6w-%qN2R$fkS}n9uK0Rc|NA=f=sy;^ryRRq=^=k_35rf=V729v!EYM@u7OqNK4>X>@c<bWBWW"
+    "XhfVuu8fw);#WmXd_-)tG&U}d;F9ClNU20FS1RRFX<S&CB!RNHIB9fjcx-fxR3R6O#nQy+WL09CGMaFiJ9n-uoRvAD3CSzu^YUb=ssw^7Ig#*A"
+    "Or(?)MMMgcsGO@*#xtKpc|w9LLM~anfIcbmh=gSDP^c1PNC9GEV&depp-<ANsHjZ(5*MjF^|$hbc?!8KPmz$UR3=BHB)<?3waZOSPE_X6yCy#h"
+    "Mtv3X=y1GRu2Li?MRGqy$rBZciRuVN9Fa^ZDv_3g4k)Qcc=C?v)a5;K^2iq%hO*hrN1B)-pPL|0{%uTRTpT)@maI%jefdSPoL;43)L;4N{R!;r"
+    "sgDU$9(eyuzboWiokV#Wddn6kbQDR7IOY?}ew557GBTY0u{D%wig_=+6gw|DS@x1jst8L<PEJ>)C;c{cUS@K#O0JfxRK>-`rKK|yBhu!={N!Qs"
+    "JQ6EjICJK#Su<y{e8@PJOh1!ek}F=KCPXC3(W*poSnlF^N%@)cl!;39!iv1)-+J}oUq~W(N_s@*qGXkq{UJ6lZ=s0!u*ylylyar~mmgA!B>FKy"
+    "s+<#*87Gbi3s)pDpJe8f%6zCgKuAtXB6mR=lb8?{mmtrjcjZN?fnWmZR6I35J%%(sRh1-9O`ollXQnALMRI9siV`5p67crmsJ!@^Bw2!7rBuYr"
+    "#i}%F`frmGq^S$#sX3X^suE>Ulp^8PEOmlBLoN?jCcUIdRLFv7Q)OT#4UbEX57xxZ6w4C+C3i`r@`V_IKp>${SXiQrTwPpv0&8nw(Xh3+xR{ve"
+    "SeR3IoFq0OP97b@=&&?irc%+b)U$Xg^<R+?M<yKwc_uEH6CSM)tK<nK)LwBCfiowZI!HLBr$or(<`k+@<%}K46>;&2DXPS|io{T<T&z%~$rEzt"
+    "$dz%CBGf2INRq|HB+D0*r6$VbWlCwBOrDjHmp3OeEGAN-nm1=oSbTD(N-8VNN>?irL*o--l9ehdD=(m~N|=vYUGe%n)&+%z#z<eA6r4o7VN#7_"
+    "5*`f`P@=pP3<8Ps5?@S||JsMzu8K%f{f??K)*?$m{RFs%6tbaY0z#QQKS`xZiHRjYA)QAJm*>T^mcaT(C8M3Zt%ronm?4(ZOV1?AUw(soi&B0j"
+    "10D<?c?y%VH%gK~l9K;PsZ^2UmL(<ex5`8X(gb>-iXrcr#C=GOl9K2hQ7Sk^+1wXt;ERctM5O#Sd8RyCmRP)XaD=^zw{Gz?j0}$LA8Q!d;@RTf"
+    ";<+$!VWNSkHST)Pg|Q1`pepQZ+%}KRv&LRw&t6wyXRqvakMW_4<zpMUHgRpjHiFtVh7Z*SAA7yK-u++kIWcyEYfpoRp}F>euIKpt_uBKQU){uY"
+    "3&Ur#dyD(T*k-n0)UyW9f4@CjJhqVwlY9n8Y#xq}8>K=0clmUW40C)4Ee~k6J>CC}exWZspA%y|9~;rvCbsbXvj5lp8Ya0slKbEY-yY&W@;||O"
+    "s=O|Y@i=e!AIs~)l=f`#3{T?R{Rn3}xcpD##pv*_=no^W|B)VE;PjBRhtYw5+%F#=ag<`7VxBk(lsG~hNmm4(2?E3sf&d?1{3`GlM+yQ#GiAc*"
+    "iePKtS4E1C&#&-_VEOp?C{h)v0wI1SnoChe;7@#i!N=J+eCk~9xr4)}oQ=nO&%2N4kLb^tkN3Jv1Nx(eqlP2;<0h90`4PHznVhEc_G9Mb=JR%!"
+    "$@rGj<lI4DqFmkQPhGo+%e8;#z_pR%?rOu3`~1nF0~T|YzDjQ~pFeQ^<gmwLCdzaE<oT1=Mkx1O^$Z<w^;{dlHRN{ow8ea{XRo%HKg<522K5*9"
+    "pJn5sKg({~@7qEBN%W2Sw&%9z&$2&>{wVrF&0c>Ly))~NBKCS`mN%dOPkYOK)6VkwMtk3V%gyt-X}@LvMh!ln%WfFH*Z)cMpYi!l_h96~$agx_"
+    "{?U!6_ub%gi=l7XSw6Rj|K~DqKH&|ojImdEL&#VvdD4>;3nxOxo*s*uIQjFsi9Hifk3B{7^`E;Zq9&dqI(T9$lRq^!t>MWr_L|n<-JWl?->ARU"
+    "eyc@$?z?Z8e`HYkTt?`)aeblwnC?FRFY)=7;R1aAEc(%N!+hWUjT-&B?YUvNW&ci(-h3|mLQP+-H=keH1$&V%^bC@X3^Jb81`kUm;5k_T^IzL3"
+    "&!>UmLl@EY9{4eo+2a03d^T-8GQwV)w)T5Q$F7XsnYc36=jr!cowzg6M^BE7bP#=YqTO?r=yvxxDuZj6d&#<8ZuVO858K0f3bd)-18ZmcHMYk6"
+    "-|1Ha<DYG4KjY)Use7b>!RG?QmGNNYMK-&E)IY`tT)NRB4rg5OL_EEj+EY(_z-hA=pI_P+d;MAVjrx}ThT(?cwj26$%MJRL9a{4z?)t}aZ(#7T"
+    "vF#aQeIt$PByGqXV>Eh0UYhy_gr>G<Am+C2N4jq724e1uev~nn`o8Fg=?~ox?GN1#%s)*3Vfq961M>s@L(dPQzfb=`M3?No?C;b2pZ)uE_UeCD"
+    "7$%g2B_+QSwJK=Q(*-m2TlL-gXkAFb(*>{StY)KqNE=cRQgB{dO|h9*nCCG%n|_;qCecr(1?LAX3W)Rz^b1N1kV}e+t+vDKTV}ui{PzaN-t~W&"
+    "`~LIa>Hn(#i<YPVqWznJrN1{k9Q$eFE27_iu78!ayJ%TrV8T;q5BMCB*35poAX+~$@$<yjqQi61wx56g&uMB8%jZe?B%ikYH`AWXjL_Yi_-Wz;"
+    "bxZt{nL)a1BUe2<Jv?%4jHiG8nJqIdHZUK2UJOhKnkuh)(jQiXpu>ZtiQUYowVCE-C&ri=hnt;^Z6Q7MmY265i<)?4B9HtP{MfpQ{dBEk{Mggv"
+    "+qO+S&H1kd^z@g04069cDfb7uhn|P#2Rg|8fq^9N{!s_H|EMD!u!H{l^dAjB>gh6g%RO@5N<Di;&YLY;sb6nsGQXjpEqiYIb_07oH~rb^P3G-}"
+    "1Ma={XNlf!SgCu9N<BOM>1T0|>*;5w+69d+<iQ_!Zjl$HQOA7KOtxXhXmit!apxxE=kfe|{Y^7#7az-h&ChR}=%H&HgU>4y@bWA^3n^bWk;0&|"
+    "f}S=^teyDJ{rr9ReK-6(+a9{?XwMBZ?DU2K?ID`E{;{9`hU!w!>}<bo5PfIlwi~10cRKX&mK%J&H{7&;rN8a*=HqRrWQ*<xh6e`7>qqrN_Z|I@"
+    "T1H;lha)6AJ>&)H{iwUI^_JH!>|Onkv22zPs0Vsh?hi=X4;Vh+MtpSt8J`E*hi1|rE#o)L#E0$}zhP!Crahwj>icSVkg0sUaRxTG-8an`PruXu"
+    "=mF9g2gw)G(;H?U=kN754F5SkcS(oYem&6NG2Ah8{nC=2+kw?T(q|vvoio2I__AQ<OdsEOp81RV@1%P_*xz~Pe?R|M@;~rF|NHs>c>ccoZ-)Es"
+    "A3gu^{M*m`Rsa90|7Q4$_U&h8_`WmqKc4@8=7O5xTQl=k!L5RtnM6H9va-`<sCnkb^Y^v%X2X5$jpuJXPc1e)FoW)R2FTEJbqCe%cm}_M^6{Bg"
+    "^rUTCF=m|8il5l*m;Ge@6BRy!C%gSLPt;GV@GE}8_C&W|v0sH>1yMG?&A!Ec_0w#=+0$%3K7O11Y<~5AHXrec>-)#p>%{dFV?8w19rx^~IS}SS"
+    "N6nWEwBDGwK5=j2F8R`*C<o177p~*FM&IG<S?jWv`EVaWm^`U)`wSs_H$%8|dud~6824LvrM<G($CtemFDSK(b0_Qh%NJM=tTAmiZRy?IYdg5P"
+    "H_4Dg*D}MF-iA|a?aR$c?p$}nsVx_i+$ux3A;7Si%7vT5&0z+A{pMcl0lGi9`QVyf+kv4Gr{@@5PS5d+$J~bvpXoo-A2u92c+_61y-gN!Nq4rl"
+    "+N@9?x8HSF>n*+22C-V9F4t+aMw9hm^$xmBbwmwabh_DV=;EmTlAgUr?YGVM8NIr%yJfy(zNLMrdq_5Q$9&FySa(T#Nqbm#&VKx$v-g<kn913D"
+    "{NSD5yM}vIl60>3uKp+W&$=&lx3sqmx6Gs3Bf3v@r*&t{N6m+|?b==HUFt4Fmtmv2UHzJRHPO!AF2g=^m!XcR+r78+w+*)qxAdb#-5332AiWjc"
+    "+HgnzQ1+AlOWjTN=#E?F%j(10kF><oL_F2~#B-y%Ysc|}13QkIx^{H!a2{k4|6S0Bv7f||jC?<gy{{ft?}_*E`5^YTdb=*wqdN63fj`K$YjejE"
+    "Nw40WbwwR*CyG9w%;}bedwc|-ZJrAAX7d_zg_-1K_tzDwE7f7T3X{=ZsOwPIs7rOmUZ=TI+evh#cAsgpJxpIpbeJ9zCX5YEL$%3vP#~!99y}>v"
+    "bf#f{gJ<o@B1X6O(`Xo0!L~LBEB})MdatT@&&Wv{9lK9$Ik?;tZpRvLnSHr?t4C8@y=CZR5vPlq>?^d65R2Kn!_x2PvYMBbd_+B<6GuYl>hwpo"
+    "ReFV15SSHR8CSkRktxX#hZvj6H{hz+Vcc83!AImP5~`K@YE$_Ri7w2LV^<m~Owc`*IZQ89SL~=T`Dy7=`>B~4JJ`#(*T*MpP0rqBs}vzVKK^T#"
+    "kMy`3%vP;9B>ce1k%^J(W~*MAzpQD&$X3swzSt~TuUwuqlIx+T1|h8ig=@l^B-@3|y0R!`O;d4`cmeoaw4bEjhPj0)Nhi0BY#YfP3G+x+g&$Zj"
+    "vS6fJU!jw%_g|AVk~FeeU#w;LESEGXSFwDGQ|i}Oua^*AkuqVQu<tiy+l49hO$R)CJ%pu4vOZ_;f{_)}3YA^5Ub0+8d@2lOYMu|@p4|F97xrAp"
+    "+2Z4~%-DFn=lY(DdoJc|-gBYn`u=O(7xr9iIN5Nb`{Mo!gY=|(IH_XK#h&Yp*SB3)ku+7y)}GjULdD2c7$wP<<O?B-NQq9Vr%NY{5@)cqM2BA`"
+    "T7^!jQ|QDQR9Z{F=p;G;YA|&LQH=Kpk>qRg%kVT<qE%AuI$d3qK+4i(x^wwLDO<N%cO{=nGxR=PbtF?aLy=z=#kNP0e=NUhvOVYYcZd($9?(}Z"
+    "BpKj&g)IIm(;lVnj_xOh59*%FuZv>i0Q>T<WK;#y)5sz%mDc{Gt)n&;>1b9(cUPs7{Bow|Peco&c)B{6uUi)aK2;%CrB|ikQx*JB{ge79?N933"
+    "kaN<9ptKLw=cMPPchtChs6H#L47n|PKzDc4WmKaw<m{ZYbIKS#)gf0h_GJJy@Oh}ct*z4vqpr^RiRe4JD#H1y6we>(>WHoj!J8iF%5;!S9o0QX"
+    "eP!Acbu3?z&+@sW9o1{}3Y{S8O2$LoIej+COPp~v;{o*-G7@LhMLp1-1Fc1kx~OA>9xJah!b+SWK))ipAZwHfA@mqptQAPl=U0);6?iVKi>f1e"
+    "Nwi`$QzJ@|A<Phj_)LDvB4+sVbYXaH6i;gcuH^HyGjBAbEJ72W72wRH9!Cm%yP~g<ysB7vrDSi=Y!Iga{cL>&c{Gil;xPr)=3+y&xk#@mQI?b&"
+    "$_>SIX-dRV8eKN^U87@bXiDfADB-!q#}}6c3w+sD-65%tW{Riz_*fR6*IhN=(H)Hw3-`^tqr0mEO_-#D9?eudQ512f<a~Z@RHz@L&%RZW#}}Vl"
+    "EEbBVjb`2<8I?u&_#BP9qdRZ7qO&YyY2u>YH%}~7JV9lMV_hohhWgb}&+e2IQH{C<SJz+NP)B~FE`{{YK$pI5;gyneL|@TeHC)|rWfh*$Ww=sO"
+    "7D+tycS+A-4P}w%SDjxEoAU9I``1R*M#=p_-HLypeW1OSiD$R9m(`cmx3&27N9~Vly0n#4?s7cnGx2PV+K?Kiu2@(eS(a3&s!A3M<^EME!~4(o"
+    ")TN01Eh~QZ{5(dNr;d8IZ{AOapA43Hc<-4x`)2Q(ee?ykUxh)1LBNNJ;F&S@*bc6-s|@vex^(p>tc!j!-_viw_%bqRxNEpe&)4)ejI8k33{=v*"
+    "xp(kl11=gnY^Pj<71g|cR8-%asD5;}`Ha16Ie%BR=ConJz~A3=f2{4?&i`^`dsa3xssxDrxMxw$SDbm3!RYz1*oWG?dgm*0f4Tp_?7Q}RKi`|E"
+    "qVcIRik(ZHxWMSCN|UY37K;VGihxi*fq?Dp)g4z)-J2*UKUo-bZ;aNVKM!9J2wf+B{`ua|6LdFpVdw(!Ao||K@I_6r>!j=CAYIwT0$;Howa1^)"
+    ">}huj?iwsxvWvj;%7%LrD6i27gxA3YTrbkNP*J^Qb3?sNLw)fT_-n$7gc5cPwYjccFD?g#cisE>+I3C#h3jn1dq1DJP`-KS;?TttbQM+jD}@Sw"
+    "4Xyc$G17*Y`}hVF37PR%p{TcByN*#^p}c-?g5jgo40C)Ys0~Idb|7$7*ZcTLlwyTgqNMTyu~;FLh!qkg(;ki0#qm+xW7<D_T`b|-LztX&onVo@"
+    "K2hH-5Ga(Ewbpf-Y+nJZ#bRcTp-@=|uU&H;C|^hG_*Y$?YZER{wLy_95SG6+G&1BVdV>+9Z_&D;k!nuTVx`MtY+`IvTwPDkw+h5V7l%iNN2tcg"
+    "@b%$~*T$}m5jBQ6F<NkKY?yrxn(nCdMf!CNeI)AQ(5azQlwTjdFm!V81g~qTsmVeAe0<Q8dK<7WDh3yt+Z1cE70MGM<!gXJQL!Rhlg-vsXv7k6"
+    "fMfB}aQ1#6eN=x&D-Qteh`Xg5)ty;|-pd0%lik*x)txC>O8#MK&}Xt++RHiz<0s_-j=0XW`Sd(1{3!YS^2kuK({oy*_NwlRc3*mJOs(2VW5*Tk"
+    "+022=YTbF=sCqyu_pi$+QlHh9GM;p4a9JGtR?;{B&itxZS>IffUafQLt&Px(vivITKK<~BwVQDDuPU*c5h<}!PX$72kIOyeaUEbKP`%aID3*l!"
+    "FA3Qd*B-xw)?Z6PK9U_$w~5{q&5zy{N0jVM(QDHyGj_#q6ul-|GJU?NcG3KqOGNXDs#H@;eCJ13W>lr|Z6e)zVy$$+EP9upuW#<Gb#sK%ltJ5M"
+    "xwDl)_%&&!Di~!RjV{Wk9?@Zwv{2|D&eKWr!ZUps>z9Nr)P<}4XEHO^g`mUYef?F*3$;n=aJq!E1VVvO93+_?7UfIhLUzd3_$~3uU{HJ1TV)OE"
+    "H8M%avbYBITG?7zj!Zd6HEWG*4N=QvVY7YxBs0V2gw2)A7EELC4G=SJ7Ea53VR`&=>GC*9fNIt{+1iY)@$2Gq<CGz)NTI)cc1{fKGB7okN_{3r"
+    "%F4{iwU=L2221(+E{|K0A)vlU0wjSe)a%reKp&qKnK?0_!-!VJEYDm=v?^*1)e#3Smo1m&#w)4EzJ58<oOoftBeZ;c`MVi@mGjEyv2^>Qzv>Sa"
+    "u=??(?sN6;X1^BwTI8pzzR<oadvV%}Pwb3+FY{ktc#$NK=)ZH}=j%UQ*|vh(DELDEh5oPRL)*}{(>uO0{N3(YC-JXHEl=CDsB~UM+A<ocic@pa"
+    "a^_`oGk~0VDvlBeMlXzBm_c5kcJt*^_s4!1xqPy+;@0&a$8OlaH~%nl>*9Rnje}nszBc^bvoxo+{>O<+2XA_Q9P4V3OD<p7w5(?H<%_hH9`t|D"
+    "e*1-goBR9OFA_q{bKe)eFKUg&3hMVn{V&;vX^=^c?0wO{%l;@u|HGp<#qW++a5Dl)ppY9Q-c0#;)oYP&(wyN%;U^`ZsK3#FYxrH{hpWEO_sQN>"
+    "f2?~cpmp9i`d0P3>hH`SugZ>U*M4jGLjRt&H7z@ON%RN#zl+L=k&x_*p0Ygae75jO8Y7+@eZF>j<@77l%bx0b_ULpuU0u`nJy-bDIeK0*{p|CF"
+    "q`QSr@B62&e=2;MwEF4tIf|g{nHB$p`3cR6<{eMV3IO#J%_{C_f6`?I)<xgdUKX7Z-O*Z7Yoo7f4~q_ou4L9lX9Z&BaaVg+$J7YyinYWR2F>u@"
+    "H~aVtn`0$G%5Z^S*YoG5-x1m3m1HGFvj?V+PCqAFlSdc?m;H0s^kdU)T4jX5PZg_*E0$HO%hQDZ&`fc#a<(QGXek29B4M*(fntAp!@R0!fv+k`"
+    "6Cv;|i>!>Qj8=sxgCz8OS6Wt}GFTM?-K`9vk<UMjnHlmkLSOnUk72CDPZgXSL-rknnk%G|Kvl3LFgGqYP7<UFS(hmc5cq}93=2}tRL%6I+CqQf"
+    "6G^eEXjp^L|8=P{FqbqeC*loS7r#}oU8jmr1-&|FUHZE8*E4gYSImB0_If7K>g6#4-&f`)g)Er;%3N3s+Mo&+PGj5i;uDGfoK5()N<WmMol9oE"
+    "HtXH^Pcz?)c`Yh*+96Tj^v`6cMWNH?KjoNvMtV8(Z2Z!vP(E~;z?bdU3}1m?<xIANt3yKl&~qQ3P0yVc&3|hCQ)qF=oYgZoz0fb(J%{SieGSov"
+    "Mf0C#?S1t#9WQK}^~g>Y63(jy<iyaZ5=L_ozpa^D;}y#6-0T#>mubHwe5;x~lT^THv1<0(%w@6g4>No>#W)HM7i@~1;kPN~lJ2(ow)v87V{C`?"
+    "rk<i4h8w!}_|PXdzR)l0kZpV+l(aP~?2h}6yD*s@mCtQI*ObM0)7mwcwqNe8+cLv<SL*lr?{wek{zfstBReh`uop6F|Fqz>;IB#$8T@R+n<VGL"
+    "<m0sSS-60i8zh}Sc)qugi6|`%(ac;rYd-na)xlq?Piw!VJ-3&G55?cm-Ozoj{#exd!bfwzQh%@gRz~!k*FruLeI)u&^q%Nt;`#E^t#exE{O%cA"
+    "+vZiI3OGH|q+1M2S8(1WaJ6p0UAk@tJF7_Bq#tm1_R3X2GHX$(zQ$Z*VoS;+m*&r3Bng-y*!W5!69p6cm!-Fryr+Me=IV#Gzo&22?JW4$j2V6#"
+    "SMAib>e_Uz1uyz9$$c&FP3Hb(#(#wh6T>&IdUFvxrXoBm0+u51uX<(Je$DP$Pa}%&komg%p8J};`c=@^==reOx`F1gi-rs*3`2(MMOaf5rEXqT"
+    "zDOV}%Uzwsi{7#FE5nhu<V@QRmwc)FO8>Q?V}(G_v6yx!wcpacbGst^u<m2+C)%@yV(eRoTh_Y_6=|GL3)-Af%&a>KL%QM}(xqf0wJ8*3)!vYu"
+    "mTii@S@5I&zV3V3r=ou8;q)6aP=`djqXoj<v4`gN&)F1$Ie_a8F&8o1yyCiH*u?7N(Dr-gd-i+wYML<*z5(hd_fKxuwxT3Z_w2)ZBY9tCP(@tD"
+    "^V!cqE5!ljapiGnnIzCgKI|u2)rf`5;_J1v0;iStzD2olMj2Mgchu(!g#MM$=VYVmbFzII?5eaYzAL_vw8q)M&#QcVt{$vj!_LVCg7c<x+p88h"
+    "w+V#jOjiuIWtLQ+X?gwl_G58(Wal$zZ5mcb=Lw1etAgdzAZ;;c?PC8m8Ed3sZah?mERz}23%MCY>FhJ=+qz0-r8R$MjqHf}EIT&)&Y!h<&U|K!"
+    "7fef@1shECZ_jH>>xkbO6Y76x<$e3#^nX_WN!FJBN&a8;-|GG(`=hKaV`uc|>OaapkhREOi=N@vD%~l4Q~G8c>p6HnV*f39Ytq(bE{hTRcds0?"
+    "pVIGD?@=#{>&`!*@6m2kuahm$D30Dr^N<xZ!e^8B&55J&U7ADaW(Acm&~R-xrd`lqHxI4S(5$gMW=MO@a7}+gTNG6oVpY57vZ;;KYom<4G=!}t"
+    "xH`UCs-RwppUj@6iBv=?BgvaB_(6AHkE<*1>yq!(f7kw?`$2bO!|7FDsJ~L*(0;G|Y}Nemk1{`zeX9OcJwFh(uq$>~T&O?B`85T_n1f&h2`Emf"
+    "$Wuo8aJ{9=Kao&h67hA@7bWkhztr!HX-)fF`zP(6)PK^prY8opX12urF8W_%UL;NuiC9t`gGi)6Sd`M4`H}iv*-L??F`uYEQGcj@Pu(VM&-+qK"
+    "wCr73TYRYhNBN-NQ@_c~0$z)3i+eBgr9gpi=fcqqmrFY534Ckj-O}IE-PB%E*Ti<DozY#^U($W1?ue_5yR5yby{Z08T`8?jua?!(RW7QQ$^!?|"
+    "&z77iaiq^@JZoV@ZLA}{LrQb=_`|Z#)E|fr&Dk{bjP_I6CH2>`)A8`7r!y|=K9PMmm(|g(SH9LBmh#&B@>9EJ73I2m<o>L^7A@?jdY3XnsgH?I"
+    "wM{=H`d;gRXPLH9)TchAZ(qsyt>8XwM~Q1MX6V3z<lLmm(Ws2uCfCI4oQ(n@e-|3CTh<X<7{T7XHutb>RA0LgbmGj7vcu{#1?;G`<b{p#OG6M_"
+    "IGcZ#iPx1zjjBhrqZCIdjXWZ)l~vJID;tnH=4xb0nL<`5b5IS1NJ5uJloia(5u{3~IGC|2iEF>B2fjlfpc5`*bYA6vKu}bCb!6B>7p;@5jaD=2"
+    "TFutIu3n>AC=!Z{23K$S+VWMxxx%^C8>+WrC3T!mys+z2T8oTarE@R}<<LpuLzK&H?R5=KVAq3IhsMUDB4(}UvD&dxqn+Tr)!P-!SXRDfXn*w@"
+    "c(0<It0Q;m`bt-nV{IDtTpPLTIjr8dzUz%H?LM7DeOhLDLzCk)ICcBzY)=vK(c~DLtb5tWH%7(MNO_<<2t6yxDN16wpFeoje${@S)`8~_Vw9!b"
+    "0JC*Z?b=cIsQaw_7_~<rFxF#bS-yt#AZ5vAsR|WZClFLE(5To|{rTR@q=~LZfnfOHY4sPf&qZhTX#1%CwEDFAin*v*EOvEY?LFUAy$0*T&P9&Q"
+    "4rxt{Jm7rqUC&+56~n0hXu)~YUH4u0Im4)~E8Y3}Rrgi*F<NKV#MZ4qE6?f9YB9&qBw1E=rDp}fBHxU<RB)+acQma6(jMq=-PZP}x20dARpkS+"
+    "k`FUpi}`|V{f71%?atVjLq1gBqU&Sz%ONjL+bQkK?91FKeUX{39$VyC432g4&gw21E}1vd$h0JCm-dkUlKHfOyn^q>j9uE(hRgQVDex6<X0&TR"
+    "Gxx7&(M=54nAg5?Uqk0sUV}f|e#v0m!uffjbK6yW`2tS2h1Ged%*)gGb>G^8oOx5%I9cJ<+w0!S;zrcEx19E}RCcwgNGeUaZ8%zj5gL33^1D_J"
+    "AAqd!j;jZpZ}GE>!X&cvD1l&L(an-u8ytC|!lmIi4VTR~^nX{MS(&B0Y5(4E!#ry5%=>iJmpY8g-y3RHSoT0uFWbM=eYpXeTfWBCbN*CmE=F_9"
+    "iu2pc=uMxNycT&&cboP*t5SBQw#}=FK9hgjaCTLw|0e~TQqHcttv^C*|Gu;vx?8k&wK@`3+8*PGTN=!)zbl6JyY`pU_*-3ZcjOMe?b=9D@zBXT"
+    "bVlq7UA7+Ae&nO>D;_%4P<(+(TphVEg3(ixW9>Fhj-z#(hk6RL5d$1Pd3WUAn5&1Lt-I>J=D9a^%~Q2P9&oJWis6dk_y)ATGIdmcMPJFxE3(4R"
+    "kyd3fh;GU~z5c81m23R73v)(k*Zek}W+^Im?xj<0o~v|@!rG(Bak+=71unNj1x<Gyu<lhbT3@uxb<lNC!=PVYeC^cvy=A!yde@zUcRhFP$2Jru"
+    "TlbtZu$OUb(Xt^AYvmfoHmU9bw(b-@zGVx#*4M6D8s+0#yTW4LB-<qG(q~2Q+tH<)A3Q&}Q&*T-yUJ;=&9BMt)R#&Nqc^E*bXD3~ZE3WRZ)tRG"
+    "W^E=Y@`6b;2i{&u8dsJ)K)oH+cWEnA2J$cKj%o)eK6A97CVoJBMoV|<&djAVJJp@)0d1u^D+F`h%J@pgs}fd`rKv35^CLU79op6NpwaUqYt)^("
+    "!}|9ay)9eunPFT#E^Cc}Px#lUahfx{6v(YhLqLfYMkBA@uKmN;YwK%_thcRbI6raY=lL3D=BIkqY#gbzDVRG|O3sQC7l$wK^@@s%ibI9gJ+4#P"
+    "o0)jj>sRdO%r1|FWO2mQZ9ir(dX(gqmM%D<Ut!;>W9La(;pLHH|H{c(H?y`##pu*Gr)^H?G{nV@ZQmu^DH>QMmN<K^+V9wJ>Cft&J;SH2m>;@H"
+    "vvtF#jP>M;%%nkX;}+84&BG^$PgXPjkmBjM=nbXOm({cftG=ui`wyhw(jlh(qqZ<&G?UIzn16CV)YnEGd4bL_P;C6Rn&Qq+)Vy#+bYyPjY<6a`"
+    "JFR#D#=k73v+=a<y!+}w^7y^X9<Tnk4)esj=DT+I$Kiv=d+xgLn6DbH=$&tM%|jfmG*})W@Ld{BUNy5nzN27u>gw3D+9MQ8@6wm1mBtyhUAj)4"
+    "#jq*8GSjBDY0r~>*A#4w-y|!Q)#z$;8#BeRVkv!@6mnE3_|aG_)^Jh5qT;n1)@ZNThYo78X-u#?4d>~M=+G%mw$*MlTj`Innel6R_4e}hMa!`+"
+    "6vt{Z#j}`sR4hg1>{h#gR+*ZDA^R=$HIJBfEJA0M>x~AZnc08w70eXJ2|}_`9z~UWeCbqcxFT7Mb^kK!fr_owjYWjL>y+)FBD?;8n8wDzi#Cey"
+    "6}`gjOl>V%PI1=_pzC|88?u*K4<goU?5W-+5NNU~(z#5d5(ozOb{qDa_nW&7uAaKLhA_H&hCJ2Vs$PekUZrul?A6NrD!rB3T%|9~2=!kYQ<zbj"
+    "ximJEjf0Da4i23v;=GZyXZRxP>&24ck?UjS6$+&$yLu~)(_=#?T)mhBF!q04xvaXUe2=l$b*kQ0y%|wm#C4074ZQK4{tN9F+D~;gD@*g<ll@-w"
+    "`{}KsEV8N4pe54z($GM5Hdej4Xc^u_UgH4#hU)+<!&q;nk7a97u|QD1c-Vg2P`;RHk8k;+qQyL#3Z+6hxtB#BmMX8HDE9&Ea=#f88UVnB3ZZy&"
+    "+_3qYXa9(^kzyjTKbaqDZ%rSN2?T8~+>qT6eKviUh+=?3@<|)AVo*ygsoQGZYup1qnw;~e&Y!H_j22X8bZW1-ueht%iY2RO9~O=39hu@VOH<|S"
+    "Te64dflPs~WqW1JW!W9W(So|I<!hHlcWRFrYT4Ff-Xb}F(lv-XOT+ntNA<@HB)^>F<}3D5!)<-}TFrt{{UtTlJ6RD~5x4c1)ioJiE9GJIj+LDm"
+    "Q^r*vp`<dTj)`%UFW=)i;bwM0SDbfW8@X^@EUsEHOw_%xYVt0Yw?L7tvtxG;OHm&q;LD(KMHLm>jP;ORb$xY1@fuLL>U%V~EJZslYZb{uCm5f9"
+    "qI^yHTF4HV6s?hmXQ}vBWhFUH{92W)E~0MLl;0wa+BNy?uL7ZRZnfI7o{y^(Wr#^5ijth$j=xn$wpN~d*M7&0uVvjw`FF?uMyDFT(sh*VjJfUk"
+    "R(IR;iFQ-kOF@_I-|B9;KhZ9YnBjM1`==#0?S1(IVaM9l%-p17ZTstA_ntO)yx#x%4fko&S44kpKWzrx|HdK1Ybi@oPMdeXnkf0&zB*?~(%1Gx"
+    "$<pkl*{gF_=dR9Onj`RiFRd^A(~LK13_2sF^^NR3S(|KNj$`(h>dT_fMDNNv=hV*nSaw<DAi8#TRv=5iCo3hnBu*Qk7*Z$`*D|gsQWdJuuTbGt"
+    "&%UOC?Zb4c<M@H2I9KjD=cd{9{(BQwMy`0Ui(zcw@i*=fON<ReCx=d2_lTJ_zw$TAXV@53{|lEymqdqN2=!}!?w05_UAIK-&mEq7lk!`l8=}*q"
+    "-Ot^mr+1j=wEB9+F{gjd>Sx$>uEM`Ca58EiDT!fYHR7->B`UR;nN{a3d_}ihUrdqvoZPkg1=<DLGOd3!Mg0OK!OB=wDxLfH*_8I#h9m1M^Dv5B"
+    "8@oGpkG@rF>s~*qzM?*-KC3QUQ5bYfc3XX0eM?5O^(RJUqq1A{Eu=YT<*cJ~kH(jVlvmJM7c+a=4px}u+TDiL2Dz?+c9vJ`FMGarZ`9+rO@`C%"
+    ")9y_M&~n{Il+jk0tyBX~Kv{ch^|;8(_15V(icV96Ww)$KU#CAT!^zx3H2bL2_lxLsodI-}eiN;|9O{iCs<F3fLmi#|soG%Oo9N%S=#y1#Y4D7n"
+    "topn8uZC}QAJHuE!;EjVf6@I}`!U(!i_==A6hnxADS)3bCk9TP_2Lp1iTz*8h0K?zd?mGMj&yn0{O}pH!?DjWsy((!Q7$Q38hKWC)_hmr6)P52"
+    "=3O@5*-%L1rdT-eM(sj&#0nKwMqVx`j3|q|oL?HbH26}%k&H8$XEK)ti6uhK>g4$WOOgb>{^fGX(q%%;QkrKAi(U>76$&*=RH4LaiAo^$70g$K"
+    "ii=~jgMEA{%Kn6puX5&=SaF~@usDiFwcv)#&?jb06Z_|c2m%^pFFw)y&sjkNUtwT_+Q;|*3jX)G3DbmuYow35N25WGrWoGW*f8p*HRk>^W@Cf3"
+    "`%4{m{65q=yUQ!A-56)B-Q^YR_#%`{?xzSJt&C~?mBR7#x0cj%eo_%wPdjOB3`G)!-5n)+z9QeLJEuFgiabSfU4c_~On0oLY5`UfEC+_;DjIhK"
+    "I}2v`hYG892>e5Xx(ot;$%=A=|Err)uh>^dN><WonZ>&ncWO7LXXTZZWG&j5wy9uAOj&St@v<HzJBv+OZeQzJ<58`VsIs0Eii=)XtyQiqB7Gjn"
+    "`%2v*g<Tg0?T-D5H0Y3ecWl;^kW{GO4Bx~6v3Sd1!^O>mI9p{qabW`I1Z}i~S-+p%-^A#y$u`<tCv1b0^ZzZD2HtOKl*jhgZ4pbX_Huo>zFL28"
+    "<lgmigFse9C&(zScfH!2&72x3(z$x;-L%usoO|AU&_*Y{itU#vqU<`g|5W#>?u+~AFJ1Q2{`HG~Z_a!(3UQv7gAlj;MEhn;XyCiCAFDs7_{_)Z"
+    "(0~u6_=}5oWgn_TgWsL=Cpu5xrf!wa4|&n=cfWb(g<bKl#Uvum<|mjfn2o(WL9jSpArs5Q@q%DMV3oR1&Cv9QQmIC((PCaC@GT4pouf!c`B1;o"
+    "U|#0)!~c}oU(#3dc_vwdZ)?mU{ULp84C|N5qS$>>_@{Fj=hBM;6%->pmU)Fd%CQX0f-PyKA*C}dY3%u*+GlH@Mf_gucUx5WB%SSG=J{p84`jFF"
+    "YZ<zB=IGpWbB?`0XGVTAI$i#R!1wGw?|ZKDH)X$J#-t|;pHe8R_f+iIY$~RCn6a_mUT&x`40_0?y=64x9L3;>W`QE9+E8tPPbykTa}x3$kd0y?"
+    "9R^sb$=4Jp^926oYh4HHdyRB<uY7I&-g<j6l`z_kd+YaB8?tppx@v>5$+#C%tv1jMvx(vv^e&bzT5F}~3(Y!vi`QCvti3cJy+}_Qt9KNGhnec^"
+    "u=Z9^S)04UK=ZAG_4YxU;Th>axHX!JiDNZWruwb&4aQz;Z#hwQZ&a<UdbRG=vV{V_^Y%LOeHOapVRa={<jbq*QbZl6HNtVTi}~xQ<9n{U&)eyu"
+    "NQEZ3YGwJ#^2PLBxqHF)Cc1Wfw`2Fh)9b&d_`zxYSB6hFfQIb8Bl@fLe`DysnZIP{uMA%qzB7EeVdH|YwzJo+1!W73+p@SASk>#s?RAT}c}T!H"
+    "^BF_UN^4_PUNy~E_ZjNUbjl!AlS`*w!vz7=Z@?##R}8}l1>YeL%gR+G;hsEdWMW`w!2C#YSXK`0gfEz%OS=F`a-v(~cGB!to;1U6^}P9!^CM}s"
+    "C!}#OYJT!d5wAt@J75$`2x50^<o>(ks%B+lj_SWVwsNL_gntsEJJoRlKYtbI!XQ<uk1yz~!0c$+;r8_p_fKLYd;)(irs~g)0HDbpgo@m5U!fp?"
+    "{&LMXduy&ovMwu?>?1(AM%63Hogaz*2*s*KUv7q|%(nKjbAN%*Xd=lobN});stuZa^jMRp(TZchUy(w5xN~0OSV7RFcV1XjqDanOrJ<Q}(S{;A"
+    "w@Y80z@MH|PFyJZTl@x{+R~z&X0c)(EH+E6$kY_jU-U`kGI5+ZOp*G_zbB&eI5ZDz;QkJg`Rh!gahBxgpRZ5QUpCTT51yb>!(+ev`@wQLKU2L0"
+    "BLO0C?A#FZ{6{qDd=I<wpcqB*kf*$&ykd9+>#y>4G}~N*DCE+okIr2yEoAy>EZJ&rke!otk+hCx)*H^!Y-5zxr=?M6=&%0vrFW(uS?S|jv$)^f"
+    "nRc|`vwS8R5ko6yKU!J(D{)p1{)+y(P(hwcAQG#6NW)lKq9!~;jJk5ITvR3!1SvA;B$$5F^iC12=KK|DMVaz=k^pxStvx1`+qEuKl_qn$2!b=D"
+    "(db>-@-wEJ_RHoorpo12D-P+-7>*bY>8jQh=JYS_$lsmcvA8g2XveVOC-YsCvBX$1v|-pldjva*)J2&?B`%#yH@u;oXjh3<dtN`h;i~@XhHD#e"
+    "3hgS=4aZjv>4tR2OU{=ZFJa#-jwoNJNGU2Vf5T`hT0wu2Nj}ZEhvb|ij!>vHqyyz7`Eot2jUyp<jaH!+%%onbaZ&$6gvzAq1t(xD3DZ<N7Sic3"
+    "|7=9c<@1uv$>!Qch2bwh{oAJ$3$x!C&>qv(#J~I$Eas^8Gxh43iOk86nz&80pCS$~Dk)!IzP_x0{uVU0NUKq6v}I~}tR_PtW8bF9EGl5zkgY9("
+    "mXiJn0yOzWT1C1bfVCzXKlpiSu|$>dME}a&dCKgCdz03^mww6owPC9n>){VGFWW!UJM_T+cQe1DDCc2@_VImrR?FO%INQil9obQu3%Qi9v*`E1"
+    "AJX|H%eGPXW%7E*?5{<3Z3E9M?jr_ySoy2fdgd~eziw>A${8LS^Ki`qIs?64lZ(@hLmouBsqMK%t5Alb-deITDS3M{gQ!#xB9^fi&Swfj1as&L"
+    "My$qIfBe9CipK~9t^@3he|W^W$7sSV%H=kit9Q5#&<QFJ#te$0Z!wZzEZ5uIum*}|9;|)~tLO4^HkyqYS7A=+0#Kc=lb_#Gw_UTK^Nn){%9fRH"
+    "&}cD&T^n;9P-KW{E>WZ#qWC2JZLL%yRU}t$)#Q{e>fA7}qqC&FV0C)ss;f+#-=W`_u_^zm2XV{8x;Le(Gj?lhb-T5#ve%?yDf%Zz&!prrxIT(s"
+    "V4@t6;%IrCA_G2998bSSixE!?U}t`Uh)1+IN)SeWJuLL`)s!d-l#5B;*uM>gZ3-h;9iZG-%&a)*uYprhpHK{@F(E*bETq3W7DUjgTYo_$y(<#4"
+    "KZbAQBh6vFVnAVf7S%0}tc$5jhsW=lHz2Eut;=A4y`rm?)}^sFeMPrVUB*QUor^4)@~NkGXm7A~1$TzRH!B&Ouwr2U!ug$$OQz%Qml=Kg_c>jL"
+    "W4$jjE5L*&KFM$4P81MY@!TaHz6g1`+~s<lb}P~$>O_*E9g3+mzaDha8pq{kPJp@D({`|U+PUWbPNZm|C9N=$8#~f08D&vban-4KR+lCYP|U1T"
+    "7jkE9e0&RMDS{vMsgTaHA^yRRi1X>Ze`pYTSesXwiM_C_q|Qa1>JGJ>uq|6zqpr!E;YYOZjA^AY%r49mbZ&v!cNa4<BY8_G&Xq!`L>x`Cq=nqy"
+    "a!1iOMvN0zLO~Go4d&MaL<g|PqC&d;lyn?rum3VX)pKLN@%+Xe<?&zs)Ruq#dCtV_u_Vva-A~v5)6cUfl1E}Dp4lI?H`o*5iJADPpP$(;%nj;!"
+    "_TqEbpFQ~$MLsGbPiCBu7E`aPQ?BdAMAt<ZWaTLrGVj^1i!O>ziUtc##9yF2*%P8cku9@0WKeX%U=!Iy*@R(saQ))V((Fl$qW1fVBet+3d(gI^"
+    "#()Y&OJ9(rN1E{W9%6r|t~xV(gFqq{*1dX1cU9}J4BX-@sEgk>r*01YWkL>i^A1xyb9FE%ht@&6n}=jef)D2(p}&ebqWxaoKId@8O^RcGukDxh"
+    "%~=}twYr~ncR!UeCpAJ2#qXA`jzUC|JnORRZAB$C+gnebfr(ZYm1L9u!EBP52R6~_zzu&@zCj#IyOWDG3l+&UYnS+VeReOJ&+W|kDZ@$vN_?5~"
+    "s6l)E3RD~Xmtjs4xZJqC>J7{KnrL~z>X=UL;kg@QmIijr?w_+Hn4d${&a9ou>J`oT1CQ(2vo|w*OM_p%ShtYVQ{S%FH*qt*N;;Dx51=ToN}MDP"
+    "=l?Q_Ed^d&shP)hg@G*Jx`nS^Eal#}X>r%<cq&&RPK?t%d~K3KxS0CWMJ?ptS{QUVpN(~(J%8NbNaNS&WsQZe^6e4O|5i{LEDjJS$+?<Bu3bw5"
+    "yJ9#S2_#NIY<nDOf84;gr|{LXMs{zVI7HB2afLjpEe{lP_?8CMMsrr0eY~+Sf}J&V<qe%Ij9_Pr<@t4QJ?a-l;UDW)ZFDI&lF@1Jh~tf1yq0#s"
+    "hfa3o@jb44t303Ym)QT;aTfa>OQ%y(zUbB3xGi(gFZnd_w6$}pX47eGMoW&yb!<CpuGu<6(6Q*U`?6=_T57?zBfYz~CWbva8+j}p@1(!9OL}U%"
+    "YVovO;zM@+<c=p+3d1De;~U(x_SJ5~+E;vi*DTs^K48uz&q_}=EYFin`qfZBI`7Z5$M{zDO1?do?Nzap?RmkGc3Fp01CCfaHK5;3_;kH;c2&o$"
+    "`RsXA|04I7CCbK84?L}4VYS`p`67c`S1vyK2B^ZI(fB*+yV`3TiXx8D--g`P(K$W!F*>Dd$vZAREA5JrPn-W_=j@v2&pdxLcK(xPA+<4dI&k{F"
+    "d04-eh3uo~RV8<7a%o6u2!DRFW=`iER-#LuIjcQGGa)AaAF!13AIiL}sE%|t);{BjrP3Tj#g43K!IL;kppeSvuwz!}Q-W!sPfx~>{ANt!PYUl&"
+    "qra8gK0hMV|A_96`;7jucHj2SMOW-+^q*-DlQ+I{aMb*n?y$CBy*jod^NRhfp<lg8MysEo-SPW&l%}z7mP@)89W6P#sxU(Af0p*n&eGq0o+;>B"
+    "bcB2koq^UK$vj$cRC`&Ay_VA0fsD&UpHbIl3h0dCk^F&zGH$nk*|Ca&RlO*t6BRL4sa<JRQM-0HSM5{RuBvV*%2g!SEh<}?wW?@sc9Bw3QC(iW"
+    "*;-zWQ`-tnafOmjWAhPlmXDC(Q%QU}XRR?EUw>PDF2lIBY?(5*F3-8>*ka==MdiQBN5S*yV))R>JVE)oq7}p^#z}mfW@FRlhO%WE;$z%K>*=lk"
+    "n2#b&?9Z$-X^t<LRkf%vu=M|@?9Id4y3V~(3v8!pPme9;nIPs-u_Q3FVkE$3Qeuh0HlW6q7|furF%mQSngju6&~us?fd_O>6B~hJ^fZ$t99#Fc"
+    "Nn;6Y?$e&8G1%t0w<l>5<M79KdhXXI4)^!&En&B3>h*do7D6oc-fOLQy~FSQy#cyXF5*2rZ(E)-A3h(#Jx0G&_EH(^%_=NCm3u0;u$0jtD9Xbn"
+    "E#R-l$yEfX19Z82pWXq4;?-1JDmxB0`lZm9Lb+@nLD{LWQ(;neoGcDmB3NU>TmdtVz*kg8<7g9f35Hy{o+xj^hj^~1v#+z&eLZDEwL`UqW$ZZQ"
+    "gTyOjry{_fuXSfkT}*vVjI1Y;Gcm8r4kxm9YC|*ZOLs(H5vSO%O?2l+_>o_p7f&lu9j6GK%#kw^$nbPk?S3olQMv+Q!ixU|`fJeL4;JY~Zb?*m"
+    "L|W3&#*1Nd3KZFpQ(1(wR>vy>En%!bNc%mY<;?JWkv%I!#Hx?I9^rmiDeiHE8L(Pv*(fzHhOSb2kgRO3Pf?4<YObt-PvlBN6a12e&^F4XrPA`@"
+    "arg)lg?Yj(9_23PpyhG{cuAO_B%Fkd4GlfTy_*mCAs0EBJtuw={Bris!pU3qQqnK-{_n`2haT`(E8hg_;&qu;S&$$XYn30$6k<iiODUCgqU?Q%"
+    "!W_@lvN1l7r<3h*IhGu|jN}hcz&Q_OS5se3e8$I;vnHDiB{bUc1mq5ckQ{j-Xs;LP_LToXT75&4$1Z@re}(b@7~23*d(r|)51hULzmt_3bbuOI"
+    "{6~f-I{PbYp7ciZwsXEbb}Qjd=tLmxRp6&!)`lrng7rQ;av2yQMUXm)>($vkeZjN8*x1^3EGONQISTLgHq!riJd4)o?AB)Um{UzlUK~GZ1<!+h"
+    "iu<tq!*cSPzZCd;uz370F?rM9%_WwA-!rIid)epW-;4jCe<?u`XUm^Vvh`Dz&tPH{GvkOmu{kQD!Ya>Soj!Z+Hk<#_*aIzkrLdc{v1$F3W=>z&"
+    "zJrsV*d&|Q%o#;8pTwB>^rWh?s`BWRZGQ>;+@3p;CdRnE+<&OQC{7oXK6)wv2r#iI)hD1T`B&nPWoP(WeqmU&e^p9TT2oq8G7lQa?9opuOh@TS"
+    "y_xgK{F(Tj6uQbNA7OMs+;%=eye-d`XM$`fs=76EYkawFscod!hj;Sw#Mcv>eaq>U!dRZKC$_0epr%bQBno^benLOi?jQsJ+ZXz~`<w#-^27rH"
+    "5`RK~aJ{JQ<(T>;`ws-lA(09K29=6zQ~&b1u0@`-ia6tte#+R;GIVm$4DO<dp?<|7-BAN{#ZFCB@(wS>epTsIkNP0&xRiTe6MGsp>fHv<Pcs<E"
+    "!1=O%ZoPY@#?ejuDUN1Gu{Fb-VJ2Tty0O?wdB0%gxX}e}7h<_Od!rzrAW@Nn{g1t0kZjR^?YL_-X?Q_XJzuYUM<_7hTZWp|VuNf-qmwBTbca;@"
+    "A?2cR&Zs`9JEDcX3A~h%{QN-J^-c8=N~@s;*N?Vn#<fPPWerMd6glbCkf*a#15XHVSU-g}tcNw!L!YJAc~TL(RwwZF<UKypzn&N6$L6Rx%irK1"
+    "PhwYCN5bp;m($1_sPMm&_a6UEeo-1PK;mahxfD7WqKlB@oGuD!%Bu;Fp_Rm`$`S<@CA%{^fIk<;d!(r@$&jl;M&;RaUt7O+JOs1C^k{lz-v<--"
+    "XYTiYkY0IZb9}R(X&1g;*lORZ+d8&#+Is8u?M=tl%w~<b*m(KIW$SG)oK$P7m1id|8=GX+vPM~zcx2#%g>y5P7nWz1W|kJ9KKV41H&k$ZI9y4_"
+    "n`Ovymwi-TkO4of(x!3hKT&>I(b+!@mYMUKY0c0;<uS4w$h%zG%H@g<5zawMQ76tTsfUveGsv60UayMRfFkM0-Ro5lzhMQs4aoF@ctznHSh3C`"
+    "?jT8*icA`VauH<s!q~>Lp>{+4(uJi9RXILBO=Ue5h0JrP$?ZW-?T}1>{ZN!rBfg}3=y+f*piJVOOXj=QWrvOs7QS}myq~o;93pJ$&@n^p@UiOL"
+    "h9grGoqdXf(u30C>GQCb9rKQ}kb5KNN33VT6L;D=a$%V5<9g5^V<RW9e#SfdMrK6FPVK@70zY+$B9ql%rux3MJ}~QA1hG6nTkro1#QdUp&N$RM"
+    "Kl;FY*Rf>1W*r%wA3bZF$1b^S9q#QsS=Cn6Hrziw)(I_GTc>N+wQK7L!454$zo@qi2;w^l<7ZydESYt!!@cmCFuwGmzTw_Q^OR;-Gi}64-8?tZ"
+    "Sl>`TJkW5I@q$kbPc)E+^w{Ep(|iY202+=Bk2}rq9~u{}UE^Kj*AO3eLDqM%@dDh}h`DRLvv+!?5IM#8?Or++yIO{ONd`8YJZoH1F3G0#RV`g("
+    "^Lm%eE}qkLjgKI2Y)&($VV>K$%Z?HK2x1)57rI7AE;Q6t)s0-}8herlCUE6(i`I0Rsio^1%~i$`2Qf8)+raE+_P4Ul&-^403?h;NmOe}0;eY}^"
+    "Q|qF6&HMn**3ddVy6hl^2t+M<r$?7C|EqYq!@YB(OV(N7c^1vXy{3~>1C{lab;AR?lLulBXPCxJV~67o#F)lx<}a*YSS@Bl-}JeqmCwzen_cjg"
+    "QU5EnrIn#k8t0P!jAqd~G-~RZnqbD6(De|`{QQ--uJ|xB-#t3-n6`E?Ppzoz9A>w$j2AO~VcIytwhJTU^VTY374`=EoQnpE2JoC)1il4+9husL"
+    "1%CT{ZEZI-gy_U|mk*C#Bb?p}=C_yW<9+loBiHbCL{I(B=IQa_fv)!9{)Qt38J5%XOhlJ3rX)kxBtJ+`w{yI+zl-6Ez<1+a7Z_$qrVn4Eo+3b1"
+    "n#TU&vGn@Rfyy>fc~wi4Z$WH9OhJq!7IBZb!*TNchvQD{-{&_spg1(ASK+@PZgIel)j5a%rnaeeM1UX<CuPvl`>O_q+lSlVPCEl_QJ5%5lcWhC"
+    ">-Oz>Bl1JEcliebej4^Kk^hGFS>zkxFF(=Wx9hdYU*a?GM3P^X8-(A@7qEI{th5cDIOaT+whck@^71HQmKgM?!JC`epizTypi;@p0*25EtdxGy"
+    "Tv@Eh)*;VcU9Xl&viITyI~=!<!LSb=i}IVBsjQI1oXDP^;l&P*i*hTg;q_>hmQT-&OiYi9a-h}g33K&<qw3i3SVOzILR~RGQ+e!w|31GH@o$#C"
+    "oBvwMd&p<`Li{KGmysVwIRE~u$Zz?##OK6k(~>I6lzIAOYlt;?BH%{Qdgf;FX3<Le4Pj5^73pbV6<5SdudD&is&W4EwHt^|Tp%nA;hgZ@f7pjt"
+    "wio)@`Oa=>v9$O}e+#@}vGBQ<3iEj>;8YNke-HlQG;nJ0NfNVtdY^pA@D2jKCd`HREby=WHm8DDQ&&?@!N%+eM1DD}xG(vtKxfK^p86XaXUfI!"
+    "J8s<g#c+9mi@$~pRTrOfB?@*8h7N`nP?nKsV`jrl?ZJ#|oMGER+nBMmKKOTid}_wk$9|gnf@s(H8q-{C)-Ok$35$>MfhzW^4^|%RWc1<6xS^w+"
+    "M=MFrbETQOW=3!KRb)%kO)bnb!E6sTUAw^K-o^^!6j_MgiMm+qJV$p7@;Qb*kFisZF<wKiAeQlYWT~sCC*0a#99bJ&`sag)p|3FUD*S0e_#Gvg"
+    "S8I_SA-+^9Nl@i$WhRYDqZO;m<w+`FK21ukSXILHdNrJ|B7-Sh#*as+Lpmjd8R|0pJw_*!9t0B(?c{d4gUZrrXeV<<1)Wp=l}a77%Z6H#D3VNJ"
+    "wz{4yIf_@}j$#F|L*0v429L6ObZ0lA@u0=urWu_+x5;Fy&tE1BiM0DoWPVd0F|U^S8&l^=i<G3xGvpZscsk_G;WAzlRrV~-bQ}I_O9b)STzsdT"
+    "RSse=3jzj#eAS8-<iF;~Q{YkXS0pn?Y-APjfSHGNxu56u;7D?@cjJkxlk5&j9xw)o!$@+-8!MG5C_0qQ#uwp@*d<`>qo^R@0Q_M|#R#_Tippcs"
+    "3TX+r9u5+sp`nF*l89BblIM!n`Mh<A!IA^D=wqnWwXilDt|wMnq{x&oxg2y~mNuL6YQ;_2Ecg?m{AMdI!RLHcOdjTr+{p@cDLl||Tpv}oz(2}Y"
+    "m7_-7fO<SX_yN7u`z70!h@r$HQ)ePh%)Dc%x5-S1RgoXxP;M#L=9y%YSp1HkB3=?GiBo3*yMd8FZ|@uBi<MezXz?H+uU+@(<Xj)@^y@5M5ljPD"
+    "Xvbdz=MFC#2!dX+(kLQCS=kJZ5wSNn$`LH7(sH32y+<smc&fR=JgJzX9BllnQbzU&v)la<AAs(K9wH?8E?$z(M$H8=iVRD?t>5kQ+b=D=w=!FI"
+    "wfv^CAeI+>cV!Ldj>}A+ogS+^B23q{>98j{n}s4S))344)0sG5-jzd^1lOxchFsvJs$@c449l8Nb2$z9h4J0>MLD8$u2*#~v)ee)zTJ7Ecu`zo"
+    "LSs%-ZhE4RpO0T*Sy4q%3GKZYV7o<$HOl68<Zj_PiSnwI&H8lmv2vp0(bq8X?YP3SCS_Hb2=XC1uCff?4bJ0C=)!HQGFsIA79M6HPsn0VPrubT"
+    "2G+kDRgGO|Pha<mX|}RFfQ7J(MMX^)niodidcr>CL<J%aSwCCO1(r#gF_{Y=mr|9aE48#w=F<uo%s0VC&?XzevNWrl)9>I2V&%!|vZ*#*EnR(8"
+    "_DCL!1;Cwq34@|{c}6Y_V|+GPqg9E#r>gch=0y8R<4(&?SB%I;WQCzT|E|1FaaX=H*$4ThY&JQr$6u19%I5|6_+X6&(GF~sWr=lSNdh4T<Y~MR"
+    "Nd)~p?oO`X-kniF9^?R*d6w{5)p;UMy4FQvxV=KiR$eq#9-TJp*T7Y^$mI3hTLE_fexu=7<&nw~=^@&8bPi+vfQwhKZH4NN!K1~<R>-D|q53(!"
+    "rQM>}L2jr^C?aaos7pwW2@`=13zm>KE1Jb!2u1L*jCr2+P#c|k*BI2lFowAvv^jWz5UpaEaVZz7vPONh@*u7!ler#0_Id<<mO4Wz>t8a}5;HHe"
+    "zB!UOF!O5E+1Q!5a&3vN-mX+7(hioyTfj!7PG<Lkp%juJTN3wrX~Fh>zgV|)ok8t(gAJk@YzgO<Z!b9zdx}{C5_-{Ed4xSfh6kkk*{3Y<lRSag"
+    "dnNn5@|Rd&4R^Mk@;4;uT+W%0SH#}}J3DoHDr7bCjuAX>>q`q<&PDO6`62FcaRz>j#Mg76zZ6IL?Db-@t~fq;^1^(Hm=_06UI0l>LE7=O<0*m^"
+    "iu&?G1bm8ryPrlFKEb??=vM$2$UH8h3T$QvmjeV_sguF}3;dC}z%f-g+bqW{$LRT}GD+gwlsudWibOf^T&kRc0E$UQ0S|-w3s9s_b>F?Qabxkk"
+    "B3*s(;mRYX4K>>*Hi&5#dihYZAZE7prXDAWMol=n7;R~kpDIh9P97f0G{Ic3@q%b|xgehPMGtATGIfOjKhf2xl|vfnZRP5+PK}y8Vq!@??w*kM"
+    "p+df78#9Pgh$7zUtbdPI>WC4zr6Y)CMK`n{UZp>aQ=*{-XM!JL-k<@2QCgT$S-}mctfNRSzQYrM4i!h&@P6ObKGu@E*!HFMOY6ltdh#D>erNn0"
+    "a7c7&zE<8L>yW)tzSrlaoFAwDRQyx%k5gaDJ`nJ7-hrS4!FUZ=x<0p!zoT9BaDDC^o4ZGn{o%TzUXm`%a9JO&FCsoWHO}?XwNEj50a)j_9%*Sq"
+    "+x$XhwIo589PK_&U;TlNKT^TOJzzU4!m1)K*SVvc-i6^!{H~)uY}DJYDsn{JnC;FlkB<)K`9Fz^<i#isdisJ?iCB`&i&d8jVxt1#&qUN+LeJTc"
+    "7sy3H76D(9#|>coul~fqO+Fy<m2@^Y9O3#%6XyEn#)n%f4+>Hgk!z8akxP8Yn;>n3Ymao#(jEo;$&#l9f2Z4{-cuRM%AcrR*!|z5^9ScSVXuhC"
+    "Adxt+Nzdo{z7jFZpB0}1erB)NYmpZt>6C`n?)~BqU*7Zbp67qK!<&Bc?9<Oaz1NHMC7<;4KA#L0wcdQ=2z*CA`*(28esJ2+yMBJF<_hmn<LLd("
+    "o|Uo9(<?EpqH5v<KDQ!0%J8bC3yY&mJZErB_5N`dVb%Or|7P1}#!1NLjCuWi$GD@%Tp2u_b6<8}c1w9$Rtb6AkZ?_WSu6@<<*`q!k4Kk`8_elQ"
+    "qV*&3C;j;=nIQ#;!=z7<P4^}Ajm2_H8_?&PRgGOUS0+qHeu?#(8QLiA#Mp)-jF)6bW3F^tuJZgv$jm9sU~*$QjTOyc^KGglo`j;*Vp)x{Sca2w"
+    "M`1!WyoyEQX!NU+kTvYvRY6gBE@!dqZW|jvQur^)mXs9BPy{%`3Cn#aLK|dh*)V=*{LVqXGCKE3+TL3sY<=ay>51tHHm{${nM>Y~*%^iiOXwqp"
+    "d2tF>-5P&Nd>8$-G*$encuu@Q{rt()OZ+u4*et|Tp_D^p3bRKTLYec3vs`<(jg53l{ozk=Uym(}uE&|83Xtz|<sp9@jBj$Bk*cS@0<N2lFbH<a"
+    "gXBSiZHAa<yrUTW=K;SL0)8Fwli(MhIv(`X(Els)|A_p@h`pQ>0iS?{_8%i(15*BY;5(5&34b+&*h32ZpL^;@e|IXF#qe<bJj?>ZKv+qcv<69E"
+    ";^jg|trzAqXJ!KWN?wxN;|-6z$LGAmi|dJ6aT<Fr-(ana!kTLi;=-<mUfS4K3FI>PsAr_b@Q|37SKeA_ny9Spgf)KJ+HFoh#stVq3)@Ad9Om>y"
+    "6ahI#OavhT{xhXPED0ekm{1!g@nD)f&LE>qJGD%nHkdLgCSN^deke(WhL(nQL~*>JH>MBu5A_SvdC^l7Q+iruu+PVb2BwU2<~g%TuWOTLs+HvP"
+    "Q7a{|9!+`$baIoPPGn(*qD)anCp&U<Zj&6NEGKC(A&AJ%xOPLBPSFBnx28kmPsbJ90E&>2zm-Q}Rrz-I({t$T<srKSnI}aOh9_>emY9zu@rrm;"
+    "nM-ePCzQuvE;uUrgM0%MJC_9Fgb9!*v7AUzJGtI$%p84a&jNpWJoIs2L#YW`g*;&}$5gv&bm|5E1^$y_n`Rand)jQ$KUG-;!GgdJ2BlLFfJnI?"
+    "o69eO9~`VEINM_?Ge`E11YPm2_AM$|DO<1GEZg)I9XxyVdXJ;TQM#UanTf3y@uE9>n;A|dQL#|e*uzExicYe-y|QU~263Sx;3}Ku78V^#D@(T*"
+    "9dpQ0Tv{Q{t|j0M6?ks+%z-(C%|11=XkD~U%^*q%nXEXZI7DBe<@XGa43BhnQ!Hx!0`0*?<Z-|kZJjeOTIbEkkr4qs>mUyz?ajFXyAf@Io-5a9"
+    "sBeflvveV|;o4wbu;uS{Pg}qPGaoq}xwgj?t_Xd!=kA_+dminPB&oygcyDcwg|AMnEWc}9L%!#dQ2~2YU2QmKXsIkFOL%IO!9tG0j*4DHwwf?~"
+    "(Tek$vuGu2WYLOiYo3A~wuBl6K)j7FS_#KR`P#Ub?&)*W=Ws6~ZICI17}!i9x*+Y-t9;7oLzMezZP2$$$Q*DKYrkg?x63v(8ydUJ9&QU?<*&)e"
+    "pI}4Iq2ha{FjJV~dr{sxaMdB30P)I(%*K$VinsW0@vl`h1dDbb;djfrWe54fT|gK_c8j~j&5=BBp>J36tk@#%OcMH{`B$b?rU=1j!{Np?`W1R2"
+    "dofaWHhl|=yZY8!*Y}_H6~&(`xly`OvXZ?L+ZfvvzmVWauu{wDjj74#ub!yBuzx(dkkKi#1hF0otp(y)!B{3!bwjd6XfcvR^}$8uqGple4tetn"
+    "Q_7)=A=#8to-ZvH;`h`!x*U={q_J8UU0hpgQ&I-3O{p!NZAaA!G?#I<U7fXPWScrm5@6Rb^RAJQO&2%RGSnhuWRW%zxt6y`yOTe)Xe14O(I|gv"
+    "FnkHQbhBcc@=S!bgz$c|$br|EU|%D?H*ba>%f!A^2USc?rK#06rYKYtT6$+&CFu{Wq}4sJDl!ByPBZ%JPO~IkRctX*O$VD%bx;z!YQ75G>8hEs"
+    "uvLd9+b7#QN{ErFIIk$HD62S+187qvzeRacSt*W=OV4bQ^(p(5&9d~&nu??7_bX4znk$-0JH;mK-eFmHDVN)Q^wz+wff4vMP8_^Cf%tBbZRSMr"
+    "$3VM2(61t|{A$07bWSihf2omYu=<r#`K59&dyesyZNTfVYvILIRuA>+P7>Ce)ib5V0=F)O6>IElqbw8HHH2^n4pW#(K5)XYb`HRIPzsb^X=S}9"
+    "_DX&Xocc}hl;a=#rcJ|R_ZV(KWVVfy?}hczb@m`f&>cTTZq<clu()>W!MJt-*V9_nUe#XN%8Qi*4(3aOCBfQ!NrEB~Il{6@cve(Nynqfq^;LX9"
+    "pehybAnQ~mR;9{Q42WT&iRGz#y#>LBGDDdl7`A9^WnC38%vH5O;ASna&^18LlpxBxLVI(0rL*hWb-F9MFGPMnV3AvNZOH!`Ax!k}X<jtqdZ%5t"
+    "UAIlA_j0vOH_fY#RmV-Uw(08laq&&_Rr3k))$#ZHPa%*0W8<r`_xn#A{M3BM`l<C(%JJu%$hz2evF$__ou*9Go6Q5uLR37<jb(-}LYTLW#`9%s"
+    "u6RySWI4zl$F+eWjpK4v$&78X`$UMgbjfHa2ftCMJX8{=NW2t@rxto5RFSPXG{}E{k0MnSL3;bF_!3`{A`hc6wD}!r@^J1>X(2H;Vzu7_0s#Dt"
+    "fM%TC+L}H))V}1vYyX^a`IaPN(Kvm!AZ$vxd~0rWYpbDYsQbIk>9b&=08$y*s~?a*4NtnYu#V!|yx1-yMamoWSS5AS$eDl--3;Hf9}tyz>OdO%"
+    "GB|@==o8ysEP66-JVdLTv%+h5V$Q6U!FL@iJ#@`#(#!c%8focJ|B_YCmq*TNbZul~TEvL6nCUl!qUj5BGlWtA%U9xR{%XD@JIc$M`xRJqzLh-?"
+    "+jCrbln?g+-?{Px;4h_|xNl{|%W6u(yGmCcX<lFtt*|7s-Uy-Z!-0nbY|K*Njd8@Rt|-_^eV#XqFQY!`X_jQ_Q8R@gUnvy%cloAJIfLhX^Vqv?"
+    "#=)1e{;2<>{$<Fbz22|MY+%@aP4<lUfs_KiTr8Irh!21}=A(iCZT;WYj|S+}it@eK_Ffz15bfCQ#t?Yz*cBCUT)Z#hK-yvc-T>r!=-*VntNcWN"
+    "IN{YAa5BIa`vPlEo<SDcm*y|b6b(Oh@Z<hp^`AP(MqKSV+lYc)t8Ne3WFpvGD_mukY=wW67d@LtV8U?1mXz;yf?f3+@gRc`?0A}VW7SjS$+nMf"
+    "X9A}$U2r3Un(bo`Z!DdkJFO^;@_Aqek3A$M`KuKfu8BvE4J*sRqCJG{+X)rTU5uq=`+8#SZf;A%5lidZguTynQUOiMrC&2svmtj?9%pM`Gp-t0"
+    "d%Yvesdo+#YnQ;!P`Yis#hU8e2*4~unXTPaYbcR`0d7`lM@-hKpQI>a+++pW;Bsd5NfHrNs;Ag!lwZg8^NI4;x}T3cQI#^8ugwMW)*r|-MlMat"
+    "I`YW(+mS}x2L;UY5d;s4JMsl&U-(Iqx7WD8#66B6QIev_hX)wGgB@NHv4Ux2vvUI^Y1EHm#)%4swTV10UC>7TM!hM7MQy>h&^)Lh9@kZd@s{RA"
+    ";4Rr@2%ZgHO`8p!bfcYZDT?jP6hkoO$?0ky-gtOp>LlZt?Rf+Yz{U+?eO;Tu3^{0C1ksY%p(B>wwHZr`=_LER_C7_CXPluUq+MwbF3qgX7?@lc"
+    "(@~le*Mu5&kaK{Yp;aS|qdR0e<{U5`V?T$#*s9oO_tG6AEmM(cYqzy)nKMLNLUUqkr&*k>M}9V%O+#9(Dhnrmy|z^AW;ZdENw%#&RTgQ$l7z{M"
+    "$qH64RwdD#4CWJZcQBuwp-D0HV<4+fBo89*UhYPfs!{~o&j+Y$LR%#$@)h|4R=-ZdJjfLJ<XMvBE8KGg>&GAX`egX-lLhW^geg(m<M4vHZr_$E"
+    "k>%Z$_$mBt$=`_80W^2c)CU#dmdQ6U>&>3?Nb{|7qk{eXw_qk-O=Es%r!9Q&Y1LEgUShKoB_c&SY*8z5r%au6jc+VGa;z;3H8bOkVt+X{7TC`d"
+    "gWcK;^E)xNHtivn&CYNniXA5g5ujtMMw$!5QA->6!pyD#c0W$Fuye_Neii%6Il%hAXX`q$<ct@JJofB+l2~o&RSnIBHrr4>TW{CQ*0U@hhEke4"
+    "TRZ!C8}foC>)Bkbjyy@CAduZltb~p76Zm6Zm`H;>sUwx<470>MA5}6ld-?3=iMhWcpZy(qsvtNjkljmr*)!BH%3qKy7t>q_k|e3}eDa8~(NRe<"
+    "Gkf{$=M`c(e!~8aAT=tO%Q7~3dC<nHfN#XuJHYiAf*<5#wkn*dmSmc@M;be0Gp(k6Lo%NEJhaHCZQ+t#+bh7wvu_kd8&+GNB3&XHIzl^aW5G3U"
+    "X}P;V(r|H%K7m=pT(SER$iG9jw#RXlC?C(hQDm$dO|{Z=NsR6g?J(B_*qV;fyseon3?s0;jpmB|yga@mYqsw3I5_Ry`$iIXRiiB<zoIIOoh?JT"
+    "79M)qYX*j0YqAb?+%)Wd6a-2VI~Z;N58l|bZxH7apGYCAQJ%=oR!6ElncZuwP1%t*2)`8j`KUlau-wf$!TRPr`v#V*SdbFsk6B2h9VXA0qzaN1"
+    "%wChEFjt%^N1y#XH!vz#km}i8Km#S)b8t$7EuH0S`c@`?3bIg1C;hjw!Kdl<8yTJbSHr<LpL#R=W+XU6!`ajO(%)STXV0&>Ui&C`^SGvFRt7$D"
+    "sP;c}OT$MF!x4Ig*Vg>dVei+~xW=91t9tB<e%9``wc7jH^J}Wb(mU0{<zlYQY*Xxa_kjJvNoQmwBj&74d(hr*YjffhvbC|}%+}i4Jm;68bg-1m"
+    "!D`U3O%m_v*))nQ_AA982g?<ilXa8jc<xF=IlC{kWrO7s=KNA6cjTy&_i~5_gKdJqN#?{lgV%yYdZqdolhB_f3EI4lJg@|bI~cz)cjt)|RjTLw"
+    "lH}kF<Iuh#9|+E-K&HpYLtd~)GAhKvR9=uIPm(I(OT?`IdGAhC*-fQ=Dj|e^4C|w_CEHTKn(AYK1aPK6B0?IP(6^_6;|4QmNrDC7k3Qy-Im>_o"
+    "cBamTk-U(Ibk**0xb|NA7~*U`LqI0F##|RR7N)vQ=r4|8w?W^q^kAIywT15>8<{-`4p!H=t&ilFFh*VM8OPLOY1P8dV8B=w%%^L@aD?r%=b7mw"
+    "#))P38?(nSj;(FBmdS_pQ|$NL*I=okOhvql_&-^Tz0|HfguF)|LmBNhryh1CV$!qqm~~A@HWQ`tovhQA(S0G0*8O~tE0L^9fpqkdL$Y<`VlP1&"
+    "()S&?>>h(16wC8x`^+BWaJ@V7PNa|=B+s-vZqE@WOHh3maoR-a7%7rGIiw+dk3Q`&nE>P9RLrNjWcC<xim(GyJo%N*Tn}@6l-JEPR~~(}=d707"
+    "bBTAzo~w@E%W<YWQaW?x{-~``L32l1iDZ{8#hEu5;?7Iqy3Tv@>!W;}1EeEH`7DkuU0ECh(`v@zSVQ$*j%)0@71x*|{h@=Ek6LIG@^m|9)pXL6"
+    "t7`9y+8)Q&ZXYMvX6aoVxAf6zX6aKG@8#I~!1dNAi6tpX^F@185=*mcIO@rhG1Yp!{g|5y(h>3X*le4j7JDtuREvGcnXGl{!Tu6!N0g5A5<2??"
+    "v4%2JohsYIbgRwfdU<4{Ds7N5?z}p32J;Xv$7!a`#XjV8<ih8cEAS^NIVrm&BdsLLAM8na@+7xsog>NJ>*bM+k~Gp0@ij-0C&|TL3y|beW}PG#"
+    "_?%p>KWQW?nMy``3i>2wRp1^+74TT22U}D*d!|YJ*6KGZOj+7^)Kh?WiL4)I>RLHdDFN1xEm^WtzI!m}YS<ly%a`~8=e9Na$|6>y2Xm9??!v}`"
+    "saaRObb(~!1M`LzIFu_7nf?Q_y;p)5xuM3^w>rUUd5VmwZH-=$!D{q8A4!aBVio&KUA#C>^W%gpwY6a+BlYpjk3p}9(`K4#ZSAa<Cy9Hk(M#fH"
+    ">)81h#8^mkgl;oi2RX{fL+rRZRyG2UQ3^ysoFY?O27R85;RmR;pASy3Ja+yCewY{RFG>7h9-}vsj**AHnC+{Qqx_-*3W83gK%Wm_Pp!uqJ^Jo("
+    "xPFZ0n8*v1=aG~oonDfs$Yahj=o`Xh#B>69K?3YOZh#_I8$Xrh%3IA>1U#M>TZ$_WdWDjmqbP5|&O2$VX@+1et1s<xZpZZGyC*}L=UUiMJ=N{H"
+    "ur{N}xO>GjFZMpjLaS$vfK|gYUz-^^qAg}~rCsBX=Y_=rNz>KEh)(vq24J6!v**;Rk#-Hu3wRWb_I_yMe)a+9fbNjGn6=VuZI9>0aEyJAv=~#}"
+    "Y`rAT(#Foqtde#O=@{%BAs*>BSx=gxoMl;#ovhoQmpFEg1peTQ13Ug8p1EOrUQ{Vs_q?3J9PPz8+I*6YZ0@AMza#JQyvSL+j6W|>n20keKPo`M"
+    "%!{1SEhO%Fp*cdt%ukXpVdl<lr9F<F2C%priW9iA3Sy#sEy?y=0T{1&F>-&FW5<r1Yk~KjH1Z*QtEA|*04ElC9h~k=*p8r^;p%|D8mD)0Oo(h8"
+    "L>$v;t}t_B7$<sdhGy@PgV5H5_M$!JI`77^A9R8}@yT(xzBs@71k5;+beEBxIXa`91FMYALAoF+e)Ln{?v4VhGof$%)i~NxLoNKsTtZJ_-msGl"
+    "WpqZF>Me}ULH=Aiv8ZpVb+5z(L%AgGFUNuAfqW}up~ndPY2L7-a%r57eAZ$nos#R@!OW%B{d@#Ls?>sjzZ{3oFT#MK@6X!E63SHb^;lyJ$^s`A"
+    "^Aq<tQ9*)KUVtiq=M{y<^HK$vk_?I3Ky9EQ(UfFMevl9CgLyS2(U}FUUPk##<mJGOG0`?du<9vQAe#%R0PbAkFAbocHh3;&E>|5a4NwKnMy!cZ"
+    "V*)Hn!})gb(4!yOm^PI9sb*But-K`DrAl^LQWh)b@(p2<-K4jyjoW*fT$>nsy9+g&=KIm>?}4wkTh=R^YqPYTRkp~Q;qx8F`J^j3shp~Bsb_ha"
+    "i-8=8iQ|CPj(8)$K2gC9lFDwacfnVAeMOXCS$ln@3prLFIFNl)a?V=S3^cM;ggVZbt-}4H%(GUUAzln0j8}9DU4?IP&5foT(LjEmyH~^TO4L}-"
+    "-GA%rw>E)sHdAfR(fj8&30Z!A^W0|l?Vj~{<D9-{y?edreD%Um{cwBrLN(3?QB~}C?6?SZSkk+D)_c}_*GD&tMtstXPLHBeWzlILtYJ~(DBfl3"
+    "YKfZYGwDriM7jBP_iYj0FB~hJk&YKmNC$++YCb5m3fqJOQnRSF=7V%I@+XUntiqP+bLnPoj89CFHTr1LX^|N+H@e8mJ6PCNHA6nk>V;^=vlUkp"
+    "u$_UEIG*U1bsTQVOvwyIHaOhG(Y%$smBdjFH@-L5LH%4ue6L?o;#kf?_Cn&AUs05oI>27GSguA@pF3%vM%wr`{-^w}(mqbR8fg-n#8)FfO+z+9"
+    "%Afdu;$IBEnM&BjZ_sD;6Ry{%5g$je+J-#C^D6MY#K_u9Kr_GD`UiODPGtVU{3dqlUSF!fxECvZU(Bn`@Atmn`)V_r=XpHyID_jH2xre<x^QXy"
+    ">Us3eeYJjP<<81i>$AX2OrHK`{hRg4(+u}R_n+7QygtZq%uSAdwf@!mBy*CVIsK{Q=8ZF>o}4a;+nX~rzPj>Y#eM~kg!`rA&ntgk`O*PRsGE9!"
+    "Uis6?WcPdhpO`-}|IYe5>wDt|V&7<cci_W;ciRq-9PrUqtBcwD6~;=_qkI+VBySD1rdGrsTXFg(U6NV!SCtmMB1@ikNj9qlGE_O3D@bIddA>GJ"
+    "ktB!#Ca`tr2x$!3l0oqMLh@M+HM+V<F*Ih)8YCHHJQzhSGGK1%;q8wc<ddImFh44&AY2|U356eE7p$Ee4^H7k@+tnQv{Pvedue%x_!R$=Ou$GS"
+    "Nm2*0x+iPh)%Fr!<zJMYNcPAda3fM2x!TQ7j69cVFj6AIhc(mLH;oA8yqQ7r0cAK%d_fmHcp8cqbar{rBg9zoQivkavj*SEe_gC{Gi~h)`4H03"
+    "&HEVtM&2uYc`~E52fi5mFEa2!@m~xE+SBXDp+8IeX~c^mK*w#bWm7%an2Xg6iwo@kI{U!gg+*M$R4eJMU`90SYNmi{7sP^3$Y^Pk?5Dp&Jg_P-"
+    "E#vd;tRAgB1YT#Bp#we~r^coC@J%{3t9n*<lV;G<cMdT8)xJ`(Fn*}quF;jiYoEnDJ(6QN;K1>rs`K!OC9pUl2D8eMmXm%hB)yfY%|m;YR%|0V"
+    "{e&#j1Gnj|rngu<TvUV%CWna0Dic+s>a$hER!Za)jTenG2m@?&>PO@5MJ<#SKrOw6Cv3hVLam|hE779Drfx^|`Kr-wM^R6DGb%5R74<e*3wyXe"
+    ")#m7QA5pcL8y#I-Z5B0)YO2jK)#?3(1BDo+a3H-O+>u9s$ex)y39hPy2aE^*0qWV!f?JY2J*#|Es10#gmyEJH;O*J{0POs$@YgZ5O9F6qq^TJ+"
+    "$=uP6iM6)HUS!iJkSAglK6G7>CG=(_jq2oEkikTJIcpe48={CK?SYyi&I0aLTeuCi@(4GAyu~~h<-OvBQ-lsiPV&{Tf3@L*k#@v8CL>khQ9IRP"
+    "#OP-T7d}NNrYX;opOG4iHGFOXNGap5_|XAi_&z^><=Tz;E1g}^^lQlVx$C%QrQBO*8nFaA8E>O0gxCRRlNt1Z$X;Qu&>b=yBCHF=an`JKCJ$w;"
+    "_1nuBnZ~h2tfEo@>syuwIQdRKgO%i%a$I`ke;IkP1xIz7^D8~(BYH(`R9sPOXSuXYUMDyNCX8HZzNiA(pvY@B@YQ1Eo{8b>2&Sj$0tSepD>$F="
+    "L@bQuFNm|G&89JYnF$Q`3J5I1pA<HozTdU%BP5&DDbrcISBlP)U*~=CC$c$>^eEY97gKGxPP#T;>?yu8Qp@MT>aMISLiN!~y+{M5G>oq(Rg_DZ"
+    "TnTua!0Ikxo{1sEg)6eLUMR39-r=hQqbreDC~C|f7K4Sac&grx9Hl1xWjr4s#beg`*ZNg)Q9e}_b}_}3?EHrM%8Ds5#iuOdhWe_CE*Xt8g}%DH"
+    "3KGqZ+&OhQ*bwsHL#<T<WvO~e>kw<zFq%!MP^<<%IU0LM5NhLZh;3qB8gPwXt7%T$mns0K83!J8zOGhS6fG?5Yoz?3mBtm?RqBkpxE_}G9##Zd"
+    "dW`4Gl}68*ED2%y+yLcIO%L#Z^P(&WLXIQjcbp=i)I?atmZJ|RHU=yuT#hP$Rten!RlB44qDE{1&QyBenF@?9x3GFqzoah&QhVfsw>H6Gg}S{>"
+    "=TLvJ^^tL{jkGIm;2nmEayFEy1c_aN9Ti6N$ljM4Y~x&B;Yp`hS67LA^7QM)n@uYj>(vgruc;$<$JhF)=Aguny`ELEP$==YDCd+@U^{MTgij*X"
+    "iFcPKP)m-ht8t3$6=2P-y7mFFXnn9UrfDf7>3(hI+6-0B1L7R`WXh0}W>nS=$%xNtNY+rtiy0Er_){|AB$1<SK?O?SftrVBmar?Pfeo03kNs5U"
+    "P<sdC5fH@uR%z0_r#y^n8!Vf|C?@e_1)WE$*!Qb^@~olSRH~hSN&M54eSSk_7UdLT))&RdW#BmTJU$X)Ip5~%^M5zb!#E9VM<$GO%jyhX8F(%@"
+    "^hChQ<I5}YR6}5`Y-iqM-s9JkJX|4M&bxU9{vLi<t&DOnNrL;t^2&G_Zcd;QjFuJUWy$%fVzpv6S>XLX!*)uIe5R|6y|c={8t#m+qrTz;$T4Sx"
+    "BH#i4Ch9S<Qb8MZC+$ueVbTQNh)CtHrkO&(G7)|!l372Iw(!|7$VFxxOBju_L6zIE3TPaXClC0Noiq+sgj=p!N*+!;oS}7S2qL=*4f5F%;$*JJ"
+    "$)62bO=GVI^A|4P^$j!5H+%*o7eF~X#NWZ=Enfcm{=@r==Y-MM&Vzd%JlGrN#XeWvhK!N<GFP25ZTr5`a6MvV6*4^A?Dedsu~<7EI1;y?Yrw^n"
+    "$FagQe0c!-^q=u6;7eqpHau=0NtU8QlE=&8#(_odpt=schS_eGQ7>1Xr~1kc$Sk*qn<EcA!zZsf_<GwUvIBh56MW)%*|2^pBw2f@7$VT-G!kJj"
+    "XcTR{hqK~hionfZF`4=kvSyjQ32BZ>EUZU0(F|cG@O-&cN0gUMyk9`7#|h)vN)fsQSDuGgP2zVk)y+G>-OKq0{v>I-8Pax1eTP_@1Fbt7Bg9L~"
+    "Fj^+;l6XSA(|CJ1Q-?Mt9uC+`qrBLCN^`9aM5GzghZt(97O5?a*}rL2S+cU)iJ7ZB#N{II!-2B{7?J7o?0LFaOV<OLgLSdWU>y~^Np85r3{MM("
+    "l^g6CBu&J=%d?5W(V8q2cM!WCA6)dic`23f&j9c3F9=qnqIRWN&4<kyNU|9cnospRF}tiB^CAp4owMZeA$~2AhEg#vWvTDd$xpBU?)qfUQr`pd"
+    "r?NjfKC^xbsgARP|HjETT1Xn<PSYq`VHMs0XQX@=YehQwo$WDA93D41wtE<HvBO0-uYY{~Ff{SGlUMs_oU46vCrP4yHu2j5TGLpK$ShL@QcWQ0"
+    "3%mv1)W-@8W*KHy(|A6My$@$LChV{&;5}#lIwXCVb9<lK{@p%h_t#&q=l@#YFz`v=&_dsMz&C`Ez9I3mq?vLvQb^yJ9)P}K{uQ4WK$R63edDdl"
+    "YC^;zPt&ouKzs$x{59Cf7RE}qr9QwolcaBObcd!YOcjXCA3`O`ZG8jlr(|Qm)k?Svg}+mL2iI%}qZ*EbeC%)jAah>W@}O^ku~Lu$eM8Ua8ye^v"
+    "u|=&q(l=@ueIrGhFU%)>LlMa68#0ra=LH=MI69Zuh9_(Yu|?9#x*DksmiX&Zfv@K4Qc$JzFZ7L9yMK54;#sCPjp$?RuN+^llRdRBW>)_xyq2d<"
+    "QbqYodU~?tZ4?w$8J+w}u@Ih1_1GoHl*VAy>i@mIq1e_pbU~yO&N9}BB9PW0STLb)DE2qx5AiEA|3cpYVh~=uw!0UAJoBxraMAf9UXziIG0Ug*"
+    "Jj?H_XsEC;^7d-vP=&gDT1j~vQ%YU=4sO>1=^G;soF$CDQQ6L9M0oTKLNkO}AY<(^Md}W&<SAzV@;koI;qv@+`8K|xUR}ZyO2?`kUFK>><86|5"
+    "inz7@yBDM}%zk99XElE>2ay0g=T(^v@?5$fxv)U#P3a{WjJ{$0kMs>w3FOAi)Dc4A+<~q^>sS{w81523V07lm@S71gnftP#<^lL!Qpq+{gPW3<"
+    "D^h}&bp>_0b7-8q6H8;nORP(9VjS!RFvJgrISKnCyBaC+w?#Oad7s4^P{-?#r#7TSHbhIzx#G?0l_KaHJ|fb4?@r)3rxUX+?Huf|dZB0#Xec|L"
+    "=aRLvX*S%+r&?WW;7L%&&9y<_kSz{0RA1iKH%^v%^o>elQrK@`v<+6@(BbL0fQ}@6qXE180dx;m-{>S>g}+hX(3TmXZy>h{`bGz<Z-@t(ID#T?"
+    "2o~pG>l<`hY$GTVUft$Tk;lEhUHK&{R#7MLcgJ2bc$B-u>KmD$49a{`-+)%RePUpzl&CydHO}jOa+XJsEAUs;Ma8oE2F{IAu1DW+k2aY2RsC9<"
+    "DvnO;Px&85{)zu*F`~4gH}OR7@IQ?_6LRtIoot0y@x>qhYL7>k_|@NE`n&i4{wn+}@BjV9zhiANTMBWI;jCfxLp~v~$PW7!BSAJsxMXY0IL-(s"
+    "W698|;tZb*xfuaobYN`B^QVqqYg=p6Ws>}1F*e`I)bI(ek?w&L%mgHdoubWH2hKE!-vdV8LT~YBWMh~moaI3qZoYT_-n|Ccw(2Ud66hZyTV05l"
+    "vx{s)*^+*$$6k;7Lfv+(nzp;v2aL|SCc8Ux?flY&GvAfJJhOP7^o_L&kG>%YI#c^t-x!q1Gd=o-KrB>B+y6U#W39rYZ@@-sW6>C>`jRy$+q;v|"
+    "6WWDJf%uvKPTwe3yHPmWtc&H3^^KP&p3paB|GmDUjdztl);BKIv4}3{8$K@^AL|<`*?*;P5StsaMyylKtbMU9H?ZI7?6W~`;3SMByTci2i%`c~"
+    ">Pg=)Rj31}&s}pkS8UKXhEFr{XNIhIR&LNJgw$c>hEp~RB;{np9cEQsibTD+Ky5zW1yh$Qke4D9gUJclRMa4NLf_y8dGrllAnX)K2Rp7u0-Qc8"
+    "S6BH!Zo@ZatFQo@1pNJz`o{Umo^5?Y_Lat?Z$SF-Khd!I2Kk-`L*4oY-CY=~Z=lK!qA;w!;Th-5(WNoZI3LTL?r}cS&@N-gDR|0-9y`u#iZ<9Y"
+    "PE_pSBbVy`LT~ALthYRn-Q@q9k=0vhC(Nck)?2PduzJf)J|u29t9ATG<IMKW^|0f7Zp8J-*l}i4X+(CMs}YaKafaI>Zt`(TWZj*)dqtf=99bmy"
+    "kW-@(qN2Hz(KwxaQ^;flBR7;z@uhHQq}zs##9j}B9TG7caWmW&3S2-1;j~;8l$Qjn7A%0aRLa1~TB+RsO6Wh~ypY7Do26Oupi|iG;2i=t9&D&`"
+    "W}U|&(h(q`%wg}<3b38}uU3#3_+}b$El%Z;-tzOv6TyY0{$`24Jm6KaB1oE9*e*eqm!X{Jhy40F#y<%R8ukUofls3xf6?Dr4%XzIq%BJVC?Y8F"
+    "Kjdi0)CPSh#!my%jnb@BiNAoo0dA{g#3}q3{edIhFN`VhQ{i1sjPJ>&iRpUZV?G%^aUx}*h9~wB^Rf}065E+Zdf;R*twI}Br{wr#OhGFGml`*w"
+    "CBqtL%`i5ZV_KgahZpY|Cpw#+75O)uj6To$0Z5<6lgOBYrXbwUd19Q{R<Cs5mXV3!3g2U#3}F_H<AZU8*;ud4)!3+>k(V=#WU`Yy=v<!+3&ueP"
+    "8z-iJKf`v^WQ=Kr9+E^6KQ;Cy*cYH1(@Mp<PsFYZP$wy%zX|+x`CKn)ppIcToD31{6z(*9pLVunH*%ynf?dd8_tS==3N7=BXOhNsziMG4r~}zo"
+    "p1)8W<?Vj;HiYopuZYq66AF}Gqx_Jqz+qo`%n0nO8hant!@NQlg?B3oub5NsNn~BIuY0|O%sBK4eYj@n!t#~Q8mgAJM*C8>ra|4j>o!;hu#oxJ"
+    "t}iawB59x5BCpNNU$`3SjHJpZi(nzz(0q%wp;@xRM_sdgWodgHl2|S!jpLHBejA|h7c7h<vB=0jIIJh_2K5IQFpl0mj)S?LE1v6FRg%P5ePSFZ"
+    "Gmee+D&Hpl&&QF(EVfP6v3bYpghdU`LF-~aSo-{zG)^&?wT%`;9%&7HE4Iii<>)i#^|vxrkb1u^*%E4r&`~{BpQ)ou14{!_$9TR|WlpgR`Ef3p"
+    "Dc7F2?N7*~bD3nmOXh@D=<x&mrM-jvoulMWnD6EJ%(d9T?|m0lu;yy#%2|o*<l8Gup%!Kwi_8?N3VOik3E%LEcM_{Lf@~><b26~2rK?2&PWuBv"
+    "FGbFZXT>M@2SQIo%<gewW@h)uBedUlQm!9l)8r2XJ5eo$zZ&^XBw;OJ#s1LwLp9^QWta;VD4%F}l-MY!z8e^DE-aZhP@QWTwH*yf7U&?*fo19h"
+    ";B8nRbs8biRROc%mN3cAC&oc-den?sVfpL8ebl>T+yFnxl6klf`l^_nyV-ETuGL8L=&eQyb}=mPKeYW&{$F0t-R<j{O}5B3nCsCdYJ<Pwvrh=I"
+    "PL4JZ&nKKklMH39wcTwqL4PnMeZ!mx-@@}}3$rs`Z}O$jhC!#onS&J_j_31)|3|U=PU>nJ%T|auc$uq=*hqOkk8m%@qtx?!Y{~3djQL8Y`y&6m"
+    "6L`OZ-CyxZEB}gLu$w{ChS`|sLprH8(9YE1g}e%<t9FLNx4E0WHq7sCvX|GG^MdZ-0c?BN9(=kR`EK&hE12sUK6JPJZvD_fvV7>;>HL(&s)8(H"
+    "iVKtf;mPw|0Lfs<x8xhZD>+;KK-|08v;IIlS@xfeqYZZNcd;sn{1S|g3cmy-N&>D&M#!tbWgNO5^0-*|^1vwX)wHkNaus>&@sPLqinzZXN8l}u"
+    "mBx@Z7v*gWf24n;w}gS;BhVJftQz=mNEagg*(NrHU5!{}o*TTm5u{n84qYUkUl>&mKOA;EjL`5=fgg%Lll@Wl8b2!VaM;J-Pkmo`QCSdnJp8w^"
+    "&tz1;_HcMq&@23_KncIXCnkodrw)W22qQMu*RtNoe<SZTrn2UTxff-J`7iPJVayNnu4-OGMX2M*B>ph}Bh*j%CI21%%VEcZk4L^LepO7BymxS3"
+    "41O*3r7*WoH2Q;EAKYRX<cp}v6L^bG!&`BlSPMJ#<gwtzTysq7C-uk{1#8DOhuum#Ax`&VWXX?#@41CIM!+YUU`bX7Y}Y#BlYeqA$F1$8p;{(<"
+    "hFFIb(+L>vS!HDGs%*H2s;H_1)qzy67CFdGXRn;SLUm8jb6j7)zJA%!(A?PHs2^eKj5H2ZwM2`nz&sT#ZfNC2cTEsORo4XNpQ7GLYeOI1%U&M|"
+    "^kMLnQ~*_*qt@%pI<s0Y$dS~mjaswTtTsyOc{ysM+Kgu8<?Qh0<w@!!b>M~qgDIDgeqMOx94OhBarnsLBl|KA9NU-uiup~)n~qn^`%0cW^fLMv"
+    "9WR@oJ96OYMaQ6d(0tKx;Am9rMe8NUCC3>n*>r;9S1-IezK=Nhqo?QZ-M@8z`YiH-u7AC`35K1oH|O8F3{G`$>Lao-{}yrSv#|znT5=ki$>+l|"
+    "r0}A_YjK@n0`jrfKAh1pI3q(MojPBMc}%T%7isg1G>1PKdmMIPnkl%W<aOgI%_-$^pw(ZQdDHQl^|=0}3EJbX)`tVSc-FR{-N;5kggarcyQ4dl"
+    "uf58b``c4Y!O_)4GgbPSz6@B}#S2Zymd~&jEiiGtV;eK-{cM&v$s9IvM!Ffa)D+g1B7Y`ukr)T{1t%;Tssn*+)djYW09o%0<3u<&f_NuT&nFVq"
+    "FNn84h3zxnr3!+id^H+8L*NI{rI4&P0LLqcJDx<yrxQv0{Qs75Bq56JarR=IHHv65<Ghq~=Kseyf*{3zem(i@ID|BGrb^t5;fBzU`5i%QU*i9x"
+    "kY{)8-TmzMo)3C4_#Y#F7WwR+XTJaJuIGbK>^Z#Wa2Qje$Xl>$uQw}K5BUGG;<fB&7<=%=#9xYkt9*??|Gk8YNvL*Hx82uJpXUc=HJMAl0scc_"
+    "jzr9jL<E}8+xEuq<z8KQ%rqjWieS9SF?m%17&a9C59;qIuj*gz*}-{Gfs<Z*Q%~6oj141uP{H$l{F{5ZzxsFMoMFb<2kaIYppgSe<7_MtitCP5"
+    "1^*TCeBir<C;7wvt8swcnsFMh8fhHh^?>5KX;vXCgGF??CV0Mo+c?5l+rX^m5;G2A`;mQNlw%x1;sG03AN4nm1I%ju8RZ%MD;NhDNqCVi84u(6"
+    "5S|N}82Q}4@%exqr9y?uax@O*WXQ#5^aU74!r<@Z`7G16D{tz^)Dahhp>@J4rBw#>R-ng@(*|joSP%Jd2189D(0ZY_AeIy+&wN#L3AN;2)yT7G"
+    "oW<V7UP8a(d?)#U|2$yz$dX5P4WDp(%z27F&mC1*<&$pdTNrn43K__8=Y6Y~>p3~y!(0!IgR8kCCQKPTiG0#6h-HB+ZW@PHx|;Rb22p*n&R!ep"
+    ";STpni_{s5qf~p4veupC)0dgDQ4J>AhHIfylqx^0GMdmGz9CrPeJ0Wd&pZ5^k*1Iz8(-7>*!W}pWN4I^?%-0Nr9{YJf*2hfF--}oFhNU(O#q7o"
+    "YYa$wKE-t@yHb&GGg9HsGc87)GVsLC5PL$y{>9#@L+m*8gmF?a<3R6*R24AeFj0^+b{sXvQMtzf0*2~kO)xcFj=6b{t!m&tZ<?nz6`MmV3~FZG"
+    "w(<w#Z<W;lMDxFmSFH`}q)$$*RBq`uuNrZlmViN-bj$H4c$>F<iK4=@SKK(I^wT$3rs2XWwjL}~Reiz38#8k5aShTJ0zR*JH;46)y&dt-{6A=Z"
+    "S4TdjS5kh7XZ4-tUL6n2hOei(_zz{@X%>ki&TA@_iA0sNh%H^{P`D(3<w^c&(u;x5VpYDD{dVd<g#1(3kAwI5zLWP)Vc@1td^zz2|DUHG@P8rT"
+    "?bH_nUJU$c@=ue09{%(2y_{#fUkv=Guzv`97As@<*5gL3b6*(0Fs?CGn?E)FQTa#Zr$*|#tiM4OIG2@l^n2^?Yu?w;S-5<AnW^ngJ-Xw!?sZ>g"
+    "y|6yf=WbtK>FlOi>g+;gA)qBIk5P>#_6bT$8vEF%)Bvux%9_HXl}Ewq!~AaZ*^{@LZxx^2!Rel#**dy;bhCA9|9pD)g{>C!d$-boUuyoKZ>wbM"
+    "$TIu4dcQvUwU3)=I=vyLf$beG`t<sz9>2|)$8WQSQ~C3WPbRRUl%x%^aVypvM0PhUCyHAI5zY-*4`@mIVo(R+hl*W<aeG7aO3nlR&<~=$g@Lci"
+    "Iw~&ZSBDk)o5GxtuT*?u9V(~ux+`pdenWdT@=!ROXus$fU?Dk$0gGdkOg!$)5%Oz&sif<<$y%m}$GzFY`0E*z%U(tTINca`MZg`ty`EvggRgzD"
+    "oy9^uUX8~OvdFfV4xZ`z#QfgGOC`q-4xf9l{zvm2$B<b!HhgYl-EMZF23+TuuG@9Jquw;38`Jf?Q1k-BmHt9H^<M8jTqG}gz59jqebJxe%09Dx"
+    "?%0Re)^8?$Z~eXX*E6(U52XLv_-o?<ccs=B_P@aB7^f0G9UxxOPbZGY|8vE^DPK<d46pxO{<E-u6~7$vd;b3tza9GQ&R<9VB;*%qzmB98_xw{o"
+    "`u@)&pWn@n^X$&&zxM=ZWzD-|@44~AFQos*{L_;ko&V^{N9TWc;{{ZA|K&Jc&2P+9hx9-!uEzX=J4^G0j2HL28QRm|f9r73;i9YO3(`Nlz~0NB"
+    "jlXL9S<7ce`t5%)|E#4W^O5E={qN1cHa?5>c_#bU`d=HjM{?hnK-5uFASw`bGzmnfYCgX5-ud@0e0=3p&GCbuSU*Sm#Cp8=8J~9s{@MI5=6433"
+    "p=ev|+wH#`*yqk>I}mq(@i`Zt=ZV~PfOZrVeX;W1*hlBTxDge7ApKu)HNQ9is})a_^LGF5&F`8!%p_Z$@%=vs-Zj@aVwt?VXQQ8uE<Wdz9@E);"
+    "FQ$`y-T(EWtxU8-Tl>HEUk==2oBuLLx_c9CYxgDxb&kENcHuiOHv_s?qZfl}jf?N=kBiUP-`5`-Ut8a=X;ro=`!%)oSt+$*wq>Pw@66$sq2=(s"
+    "F<(0alKIJeKX=~f&cK~4Cx84}zcyaGpI#r-!}>yIz$5*Gc4sc}2~l(A7WmOQ@(B7$0sP)40=~ium%GPN1)gAf1r4@)s$qGf?Vh~z;=PZz-rstE"
+    "6R%&ta{1j&w!O9-C4A#+>b<eK5BIgN@D211xbJIU)qzfS-hX%Hl^X2%E60o9==&Ub<)4{9xBhnKX4#jTZ~5OS|D<`pY$*>?6#MK8nFKrC6#9wy"
+    "H_8{>k%8x8UvwiMqoNNNy*Kve=zHf6hz=L-<-Rlid-KnFKf3a{<F{A7Sb4jDU-a93zh~y|<&&>8KjZt0iT}s^v)1Fq>?l8RpA;QES6A59(etLm"
+    "xz4sX9j`mK-2YyO?r&S6o^9nd>nqmRtn_K>9X|Prm2HQae9P*ykcO;u8@sV}V=EmiqxkH?*68|$^@XkKv+1YDHqWn*Q6K2q*s-zA1?Dphzs>3D"
+    "(`+8f+{t?j_ZH?(BBQByi{ZQ2+Fa}%s`+jmrqAYgD|Gr#pZw18onxB$tHPMOj(ZOF1O`K7AIk)^W5@sa-g7&j+xb7fN4;n9m3@7dd53-Px$XXQ"
+    "JD>av`%}*+8IB36EQq*BVS6R`i=<*jwy3NV)?<TSEuJeCRZ!(iR80e)C%BrJ%5w~l6V*&dH8HN=<KhM0-8;{FzVmM4L=(lHcavB3&U4;P?0fEg"
+    "fcLx_In18)?&kajV{SprKH@MyO}i+c_sh_b+lZ=N*?-o2=lHn%8Jx>62Y(^{M*n`wGhTFt{xsz9uGd0X3*b4%XLEo&TfFAWE%!_A`wyq%B#LRc"
+    "u+_Ge^!4bigO_)3ybA-b`8BlMAK%*9Sky&P+xYq9E&s;i;qfi+N}|jl3aO;8{VEwg^y#8u_pWQav2|t3yNV&0+FaRM*(%-i5<PW&d~0EAW~*=O"
+    "skahuC2!@Rg=_}h@`{e1Pr9FYKYreeM+`tC=gwXyw#>q6QQ=#tGkf{Aw2CLZj1&46`1;S@5*D7l@xl82ty`OoU=R@%QGevh4(2p&936%PV^3yP"
+    "qDLb~ZiP(c&OK4(5T6OLRr36ZRUg%rm3zG?AKDJ~+d;8B@kGjrRLYP!kw&;>Q=%o=6Vn5B(%lEgTAF7bEQnaD0@li1WnkM+xs&z{6UijL09&dP"
+    "QIN?{s^v4)J=g1r-fmbueQ7$IPtNiNEL~6+-MzAOULtZK(~`}VCB6XHxNCwkoFy^D6X41I+RFioyTwzxg3TvqP^TyD{giEF??WC$pUcf0;F>TU"
+    "v$fd=Y{+n?akPg#*<Y})HJ(109qPBMJCvB}kZn{)wc00Zi8+AD0Rvxvp?tC)`IV)F3{oYkJXu?uGh$C);IGZ!j)Ny@^H8%PZ!nkVhy1*JHdmJT"
+    "0y<JVm<(sa%Lx*N+v6bPHF=xaVS5~5k|d9^jgYP9=gzcbxEaA2kc#X+WH{q}YTI?P7++GHC+<!-K=LnfIZI>L&XKQ99RPnw?jy|<thk{B)|X*O"
+    "u$Nkrp$}gMr_I;X=fH~lmPZCopCz^(ws!pTt?Bb$Z_>M8Z%&^h9~Wtt)8~mf_i?2Xc=v~wZ(aLf8WORxiXG+aP1Kb>>lu^$HtaZCTjZl5)?Ikb"
+    "7Pvms=jivhZNK!Zy|yvRcQ}#pEf|p=t$(|6YX8l#t*viYzHxvd>4Nk8w=3*V?p!#L@o4?KP5Mp+jq-5p&9R$fY)zBrcRjZYGH(~P|M~RuyPx0v"
+    "qo<zV{oKwUJ@t(D|9twnT|av2N4xiOp5Oh9_w&2Kcj*1>PUh#k7~N+#wdZz`cAzUUl`pz833+~#sHjBmO5^Q>zg1c)qI{=v!9k^*)2xB<)Kame"
+    "0Y(OuuC>XMpsC!U3QL74PYA9@;M%>Y#v!tjvhhl_GQnd*zBkm>^J8l7aR~2DH8kl{Og+~)$l*--6v<Rxyqj^7SbrG&KbVQLPyx1r7$s1rC4r*i"
+    "#5>GJ$nn!0usWB6F({F#9P9aAT>tVFI(6<X+?`n*=SHx;8ng(!XQj4mUYuCI@xcoCcBp2}486aMnh4j7^ApP#mS?U_EKbZ%O!p6?Lc+-S$T;dV"
+    "^`V-AnOOLT^wSgbGmGXfeHXah@h<u!#PY5u-fcv7%+%(HS-+*LzpJ0VcD4@nF7+?<5A`BbVq)2P7f%xm{21q&l{gizS?6cwXO<mnh}M8v%RCJv"
+    "(<9?UBlYO_7yB2Pan7DUdwKN2=!NRik+EC1?{A*B_L!SccjMOm`<u<iQR`{_<pt{Zn0w6UjHr3*xV3V{ao&OVt@!=kp7GP;s2$n@-llVwaocz&"
+    "<m~e8d+WrpQ>mGnq5dU}&8W}}&)jADSM>_bH2l2xz}@9Et2I+*8fUhDwqJb=nH)Wx;Ax#6n+9(o)f8CLqw<Nh;UwZvEmN9By}E?_!`H0fF*D+R"
+    "M}?VGwL*7v*+Klk;7~n6Ikdw)@!7Q+w#8?M^6NBhnlOGCzf2h#dBxhM`N5uXW3KoId&*>GvRY-W^80&2B5RecntuHc_I!U&U`USm`+KN8_5J8W"
+    "!*AWYSIC^Y()JPXSv4?vh_trL+G(u>7Z{L~#~O^o)<$d9IZ=%;ZWwh88q9@yVF|P1upZ%Y<8VW;Y9e@P#NP!z#68sD>q|mS<2`KS1_`r>6^oiM"
+    "3)K~j!~%xbUb5b)f;K8*USPS+B}~1NslK@ZQ@g1huPugps!L)3KFLro&r>lHP$iZ#+yGQ<0GLeVnHQu{EsugUs#e;dM3n-)P9v)5RNm6hnU{>;"
+    "t%LVnxu%)cUjq;9@(NfQk<~D7CX`?UDzj6Snp=9EQkV~hSj~{J0X1x;<(&i9ZUDtKfJ(OY@asG1x>1dyzR}1wygNY5gVa!|dw>|hs5P`Vv;nEZ"
+    "v<Bq0Ha5*ex(#)arG48mkA1YYH9U+ct95#8?mYI?0{L~P&yS2PSr=zIyC4-&8|8+hvx$BK&*lbel{eJP&CCr9(YrOcFW}#{)`z<6^)Ag+>)hCq"
+    "8NAB_OXlgZ;npRMy}q;QyLGy+>-tW}=FX<MfvK4W#B?efJ4Y*<D^E6}x>VQ9H0rQi#$Q9_keOv5%+R+YLNRfTdZ^FRaI$lP-kY|LfPJwM(LZT5"
+    "TQ3Z3-lJ8`RrvW1&d3a&hrSW(qpG=a;;e&yoBdt*tC=ySMO_n&3~`)=7qbgiFEL;<dEr%58<lC-saiDa!9YdTM#h7|crh9pJ@vEDXZY6Weay%h"
+    "YQyw4G*?zj3#sxd>a8ASWZG@E_U=4*#o0d9)NE*_J<HbK!n?OU^;qxSN8deP%eT+egJZ4!V*QECGxf6rHsh@R5-Jj3YIiNTP+NG;Y&S11;4i@o"
+    "PrP&NI241RYo<nbLSGdnic(dH3a^r^OPX0Q_q~sC2J7wSRjZ3>rUANBVz9&Y%@Cs;`N4qKnV4Uo^N_w$eb~kEW%`TP$uDDXUjpOcz5DRV)K@Z`"
+    "qEv60mqaXh)WB%E-_u8ZfCQWhOyeai-@ms>?bhbfja%#YH>urQziGU+&c6S#etCU)9lj#`ziD2EPvT=#uVLO@vCk04Dz$4X=Wct(xpn{C`swvi"
+    "WNOk#R7?C8P>QF~TgHEC-7ADzWc%P{bzHmc8Rx9ymiu~8iR!-RdTLe<uC(fFHT3?$m10M!vP}6a&95|Uzf}3I>|I&0qu5bWUy9zF=x11gYHdQb"
+    "<<W*F#s0Yg&%Mu0%uRUK&mvB!C;OgxUz{=3(&wm|w)4+lP9_HNy|5o%2>hk^XVA)CN_s>5j_gIYs;=LgvfuC-Et?}M+UNH&lMw-*>~@Ysl<&*Q"
+    "Z|A?0PgU#R$@^#VA2eU+KU2PucR2RLijQyyZ&a{6?pPn&K1;<RN!E7%pp>z5!2_DX6S4f6<gpYMRrQd@FHA42-htW%mCY<uY8Adpt3`}YQ(7Yh"
+    "R$A)L$wVekhA=}Ydd#lhIeK~J><1nWjIQ&SSGIq~X&im>yRI>Ocg~~HHIDK`Rb7wmu*)|(M?C$Jh080ABc8sr`s@w%JM^ohRqW4D2WNpAY5+7*"
+    "lobBjLTMo}-m?1`ano+vNB9ZyA1~kb?9*H8og>S)S*ePCcV{PLCF3pb>{7=smCx5s9ql}X>LghY`H%Pyf!LaE??j*427ju)Gi!s-wyAocFeBME"
+    "Oo%GriFHrU{jf3tRR!B1LrzxK00o#&f1l($(8T%7o?fA|ikHTmS9;oSyfin9CHicoWMCP~rHAab_O>ZhWYZl{?B8gAWCXH6zowrWc%XTRaZo2q"
+    "Gt|DO+|W~7L*H3}YA!gFR+U5W8S=ap0lFkho+3+-dZuo&#c;CY;Nkd!h+m4SeT0f91rfjCzm4__{-j2b_6t6>x6$7h@iw1rlS+zzy%6x@kbel5"
+    "XH|7w`{3FwU}`>S=sJ6Ym3sHq&)zt_@VGy+u*^!sb()=PEAzypxiYelelq50Oc~m-^pnEW?z*lPRL(jmjTfbj$wtMavUAEVjWBIgd|KQi9u;>o"
+    "eQLepPGvOH??LOt_4s&;0*aEFQl(kZc{LYm&Q+f->WZn3uE<=;bY!j^T4^#<f4_rT_5VlPn?SXBrD=l(@996m61#1zAi(UXEs4c8pbip?!Jtl%"
+    "SZsq%Y$P^=x?%(d3_6vB)do$)F^e~KS1M-lqEl5#47OuUr;?6=IGn0VDly=2W_r3RF?RU>zkB}aBz8Q{d#^rWJI+!)XL66pm5^TUclZ0=_jw*$"
+    "NNUn_#B_u+9C>kSxRa+s8_7_3XZSSvol+L7V~10Qb2@g_XO)GkH+|vth1XYJUx3Y#@}DAo?$vML?|<&ff6j8BAW!v^zv|^D-g;8EH8i{^yQ!vf"
+    "4{^SSMipzD&6LuUH2ZauO2b+EaeI2EbjNRGud0s9eybupT}SVLgV=@TIFW=Tb)LdHS|JWu=XoG}i_aFH1L5mDU)uV)_064c?)=>PQsl>}U)y>5"
+    "IQ8Sy`}e<PC!UW}UkIGA-LO-70TE}<ulY^TZ-SnOzomX>e`!Z)dnxb+NxH55P_-E_44a|Cvt!%}{&MrURhL*_3@&FYX+h~SJ9beXEVeddCXf#`"
+    "P=Kf%Z|&H9^E1wldUL+BOJGXnc{Zk;m+fcvvnU+rZA2F6i>dt=43jG8c6HHMq+RDtj7LqjVw;=0r9^KK6erQ&^Oj~i#WrOQ{ODrgl_pPb7QV;M"
+    "9owMwnL|52O^(PXA$PrjC2f3eLf#Wvo;K&jYa<Li#cQE@$=0=UGc>P5u>++wZa0fn5YgQ6!BuvvA9|CXVVXScq`5<k$chBhuFlpGL<1beTHn#a"
+    ")qO^6gT2t;XeHkJdg$eWh4nC@R_QDSoiE1Q3T(x4Wd_bSSh*Pb+5^0!^R%YnlO8lHT*jK!c|shjuT|tA`r`25Nvt~E!n`_oig>xf!VJ5|FVN25"
+    "I%>7^B=&B0jz>7ygL8zvvqxW8-c;TQWOyaV&npsujENTNQwI#=Kq}WUv}_nxeQBLD8zT|#6xS~^O4?;3+L2V`CGC=Wi808yLGBm4LhWC+-mQO;"
+    "^pblWd2Rb^3>}?bk#)ToDeHQAML|y@MqLtC*}@*`Cr#5$bh`iS@|Bw(@^twMedkx(f92-4p?fNhrp~;Qg_L<Ey`1c1%_A{8I8RMiPJhPjxb{)R"
+    "=c>ybsO~SxM|=^O84csubB|lwQ-?~Z2LrcYu%v>S2Wlmxb5s_mOC+`(<YmOSBK2<Hna{ZWAHM&(Ie%jD@Vu}aY(k`q5Si9A-|ZB3kH~Y4)eosh"
+    "Uv}Mpjh-7kuGh2PBjq#T&3SzRR-S3TXDDwhKUL^B$TV2Xd+57WcrN<x=s97JI(m-0M{n+abGHyde{|bX*55C`EtK-|+thP-scy1f#P=TL<=}fn"
+    "+9ie-?E0|zX7dMCm!;CA^E;+@%~vC3b|qfG%;?CpXWHYd6Hh1F6YVcUul5fTpQ6y>_*&?>XZ?(MXN@_Wk<?q0b)tCm51W3K9HK}%pA9>28V=1D"
+    "pG&%s<xFzEs!ehvp5k_l=FRraJ)y;+Rq-wHX76He&f&9lxYos*yS?c6A2z)TJIdTnTcv~B(UgulD(u{jGH(<&z}!yAj)JQ6n#b7LtjKG=&Yw$}"
+    "t59Xy_;aO~N>%Y@{#@y$A*xU_f3A=$=~iXQcc1H>m_MpM(o*_e@*m<}H_$ESCC49Ae~<N!Sg5~T{8!}vS@Mrw|LFD4lHYIoS>P`={L`j?+VqPJ"
+    "KVz7-pKpB86}w@KsNdGH%@PGp8()g{K|Hof?PrW6uNnFoL&*1U-<No1C+FZ==lNpP(*lc@#|sg{7^i+gx*>z7NW+mQI=gZXYMKF{AZMrEMtSVr"
+    "ZS;yU_SY_@keE;vW<xE!<;l`mALR6gc$_??vFR$K85l8{JWd*$0Uef5t&ZirwP`ZUzh2TfMRJBV!J1(JHh`%^!<(a3Yq=(sbej@PQOdmK1uF+b"
+    "w(EhqP{er_tmq2KF&aWt8s<|JN686;wuz}UZOt%e81yAWQQsJN8jAWF(WG~+cdg$@kOSl4H;66xM*FquYc2c9^8bnTmh|bq^7>D&*Pr-LFP>h1"
+    "Vkqji?Y3>fOm<)m@vV0af*nNeV%PJv>}!0V|E;eiUu%i+1V8cZGwbnxye2z@OB$*<Q?oCe?k?XqLx0fLX4vchTAWV%D^_!_#lE&lZ^&2uR;E+E"
+    "67;h*FRM)Oy8TA-{AyZHUwQJCCn;CZ1jIN?1x=04?rBQc{Z11<O}7)Cb!d}RK;8BVJFgsfb~%L4cRA9l%I!R*S0TpiFzJU;tD}XnLn2L5tSNca"
+    "a%^Qwr98DLoy9bH3Kjp2A{FZ<bS>zgCYQ55=le>TGIT@bwU~S6{@pA#)&T`L>|mg3#B7p|m|!Q}fb|r1@ah3OF7}J0;}@7(>gg`KBAHeh?pKjU"
+    ">G#m8$#$;M>4i{fRI&G?6^Z1(pk4@urrjN_q+8liYs_vipJgf<U3OE6QA;f9<<<hTF3)73I~_{(B?GNc2+|t0xId_|>@nu*a&;+|+_G%0rv;5B"
+    "utq`g4%)1`L|vjhw4tVfm7u{4eWC3gE}WWiyK(!7fhXg3edItXPr4}5`sN92Ah}8{uTki$<<`UJ2kj>VewWt)T~KNPstt|snN;{Pfy`ue=32KD"
+    ";d-cQKocWO8m7xNnMq?qUsB%O(2E^>c(4y*Aem+^?JLTm*ja8(XSV>@tDxpgj0rVub6PmREly*)de4PZj7?fNpCh*TJQwj?_%oYnjoK1McggEK"
+    "(!!sMfU+Gs9hODN{dLKT@CW-L>7I3?51yOv0!zsiIx*8J8C(lzvG;&p&NQ@^?WDNeh<7UN5B9@H`!iS9A-0p7i)ZJru=8~z>%%x(LuHuMU9Yg-"
+    "T>e+vIp}~dXkM^$cKU?#$LySdm79yl$&Q0;;5!&;6%HD4^qC5LyURh(*zM$Y4mu8UJB=sUCr(TkG*X?=+5ar;bUD9V>_(~1GCRkosZMS#b~&j$"
+    "RBKc}%Hnc+1yVV3)DLyOI$s`-O?MjOIqebj-tY!eA{pMG^UbF`Fc-rc@_h;YKeS<JLwf-KM*hnDl>)0H-Kp?*hoZ{B05%jw@9F$HB03@%i`NPr"
+    "cn;eFbgR@W@R{|*VllLye?z^3-lLn;v~VF3NuBX)Nm`tg^(B$C)Ak!#nKmSz_RF2ni204oQVL&d4UK)H;nzU@Vr-`p#!i>{4{N0gC}(ZuJ5AiP"
+    "n58n#iL=ZT`oHAWYJt+>&QAL%B1lYDeQ`sJMvESdTUir0?G-8MU;xvkE0knMnH|DB3JML`fn9pV>~z}7TS63?on6chMt{{~?PMUHS)@n|QHm8*"
+    "BE+Aml-l?rv6M7BJDFEBqe85p=i-saA<BXpJ{w}BCXk{UJr{H$M48!@HQl{Uy^S@Q+Y(bMwZ*C?LzA{JH39i5?Fnm>HZvt5rC8N%ruQ>b3U@Xk"
+    "*KO`L7v_cr6yZ0O+M-<2W0HCcT%HuyNH}d42?`}h=$FYf?4FO1a5Rsx8);9%^CP*=Dd6E=kM&p4bz<~fK{<~HyNv%v&x;VVG<c5X&jnMwcP6y^"
+    "&Y4=Ji7uu_Z;`)3t4MOs$pKP!iwB+AD_tijt_0EFZ`1e5mm=~Wb=g9B5>2gK2T+lv)FNWmo8e)jMFC4*77tN+5j;9Y#D`?6K%{oF-XIFV{n{aY"
+    "ak@bfM_9khcDjA<)CPN-D!LpEhEAkl@A4*njwxHeP0w(e`ig=oV;03xp&y{v4R0TgnMehXNtPy|efx~c5&;~Hbp#&r380FE{5bLr*$p|S9OL%>"
+    "7(Ozjo|iTbtXH%1Ne7T#YM%kd9XU*V0pK+v?D<$+`}#7BDd^F}3ipyjalsEnc$yjus<3w~r}##GZ&=<4?dIl&T~M4&YS?Ycp0nY0#5!mgG<4)X"
+    "m>;bjtQ{zYx=UVtGDW*XC9#rjF!Tl7=VdymP$H6z6fec;&<etLZTPNPuye^}=Thq^w9`>nT42~QZ`ViaBKaAtKI)F4U!`HJDgCjtK=>Q!7Ttqz"
+    "9Q`<(fMF+kir5Ea9Wvbp(o8Dbfcrh);N}0Y=IP~vou@tjdDDVcu+ta&M@gUC&W!3E$&#J7Wbb(8yX~amev*xI#pv0633Pj@P|STeH~q0;-)73)"
+    "#3^^yIeK>VEOJi#`%r;#c=`Ms&L|26_tlM_;5q)vRF%GqV`EKKv@YR}25Lh3lJr8cRKKgC5m9U5U8iuj<k8Sg=OR-T=OHVo(pL$bvUH;eA2U-k"
+    "HJNEgi#0S-UwYZeu{^Y+AeAigxSMJ<JA{~g=vR7RKElli*=L%mq{54YyGX5T_1;P<B;=pQ-6yp37>YnlpTUhKVRFOiE)yQ?B$f+j>`mcJS(84q"
+    "Rj@-hsB{NPcG&%<C+96@>WmS%_Y7zDeaHg&!)YF1iYcCSg9^WeP@Zjc-%3_o+9IsPE>)Xw@~3m15mqu*8eS5n+4q1Q+INr@#Wn@8$$7f0P?@)}"
+    "=Ln}8S=Td#yUI)qXAy2s3acGg%mnJ+r7G${IAva&$VG4uKf5(%)~KZW!q3zU)f|Auz5ef;b=pqbuywEh(V!0VCs3~+w7(YgN|4?#V*eMzCC4v="
+    "o?m@HrqLP=;ESXE^XkX#pSzs2M{w;i*uI5!3SG_$*Pi(b+b3XW?Kti{?);&B!rA$A?!5|Wz@BjJ6QB?4q&+|d+qcmE{D<wFV1M;2+i&n4#&Kq+"
+    "3;Tv{=W&;vuAgA%+&ukjWW1GR340C)oeQWG$DM57f*Ud_-48w&+rhAX6u#T-<T>nHPzL(P%R{G(A1)6+r*u#A`k`8<{m((i71w9TPK7HyY==iT"
+    "y%a!x35t+<Bl<tJN8uTQV&BTIv|np~xAAGucQ<|<i}RS_|53g3<k2U-mXR*l*RogE276xI@TL7uZ(pFBhe+Icgx@fT#0Pu2>`V(gtn*Z-J$(=9"
+    "cd|9Tg!*AeHCW*Ix=OJh)xv5h5*1Vm`=5f!h9im$VYO8xnhq`TJrDv(hz+J!^|c}HSZs_{@DZ4rG=+RFG6C<Sh!?mgF;cUZ?BLT;%iPQnSmR?v"
+    "-VeT_)j_!5C_gyr9C7gb$AW4)VU`~;F~1+~)%Mf;#XqM9_gsTDy;xX~;f-uoY!~@Ga0W{iE$Pp$z)r~>uLhssRpFIXdiLtzX*Z{q6pC$44cRR<"
+    "EY<GLF{MDA%iMy0`*8{pdnY7S?(Ve~F&&N2(5&nhbJkXY9lXY{D_Qs(yK{H#bSXI{qJ?Nyke>Lk+rf7>$Il&ibYdpPiiqeu%=|uBbqn!?yP<=A"
+    "=-??tl4YguDL;a<&}k^{WofdOH12WEJt25E5gBx@vq$P`Bg~A6m)~Z3Ug@SvBiPx{5@J&3BPB$3%FQaP-B+7mM7cWa0rUIL_ovgcp36OEf8Fuk"
+    "^n25FEos}%IIhiqy7>Nle$_g0ThGGc-TP<WUWfXzL=WZlrS@-sG(Pjq>1*@X=HHyA_{@p<8KjAMiqD*wo}8aVo}w~eb<(F_bv_)Q*|1Yjy+j-m"
+    "5t=-h_a#uiiK<9dLh3-?P3;G&t*ULR#MI8bIqej3l-ERFQcdCgBvmL=Ni{`>MzfW`lOn5#qcPaCe<N`^l)+yG%{<0nL>La^>iR&6lOz0VeIV54"
+    "VkT3^;|5~5`g8jR3)?FRkq~T8tP)}dz|bHQ?j@zNWnMy_;wJ<Trw~uUll%6XC6R<hT1bTN2%mU-o?CQT^>`uj<I;~yaU0?Bv%o)_dHPu(qQPZ6"
+    "y%YCq_}O^+^`_?oe=Xq&{Gz}`lFyBDK-D)Ee^~rsXyY;upT^=vo_repuKLgO<ac$&)s@pct+?u0xx&elXC*}JDwkhaet~j~eKw-awGOrgkpHL+"
+    "yW+MrUrTsuTT{0BD=(f%ccW}Id7!w$4OYL^`&JA6IP74U>(<hzf^Z5x6%=PGlxKOx^1@ZqJS_)m(6ex*bEVU>&^2XbdS<%g0wXN0@>l}Mdqvos"
+    "I(K>M*0ik=%G0)nN-E?Shs~Oo-SP9G6`>XG^33m=XXPpKpAMK0nD?JvUbMWzT^?3aDvvuZw#c(+38V6?dk%Ux<y{y5&fl;4pOXLSirfGFlmEl("
+    "e|Y`=NqYDH@Z#z3SN-C@{j(QOzxZ!&B>$<Dr`Mui@c&;1mbA}<>EZv}M0Wnb(2dWp=HKLh;nz?7`bpvM@(8)_`q^j|<m(rC6s|A2)<G6W&DUjG"
+    "5ot~Q;q~;~{5kHIz#fCX%l!Zc9poQ?mxQf@wBvYm9sJI`F+Gc!gXWF5rfJro8RDqpb?3F|v1uOHeG#9a&p$kGh`q($bgES-I~tV{m^BMW&rdl="
+    "&xySU4-ewrX!HWjfw)(jCWJhnCoi2Rl)IaOK6DUj)8K>;5C!3^jp#l3CWS;T8!>m9>r17Zq=>WA6K`iJkGo@M($t6Y{)ny$!u}X>f}H(Xtt9*7"
+    "hos)KE#KI0Smm21PwB$HG2b#@)aFM|_E>hzSSP@b4@LGv`phYNpLW99Q8iYrOYAR29BQ5g$S*}GbYYX!O3E3xj^J*wK3g8D&zQ84P8PIg5_Aa@"
+    "xK|{!Aha-QhjAC#u7%A~*ibQ^Rm2lNSkI`<d7fTJJ<rbbMD=`z&Ch41`TRVK{G;=;OA9QCuP?gvIcTiRUf_|!q;@`afn)aXOy5Bq3Z3<IS<q&k"
+    "9<f1X66@IDX(+;$nyM)Rx1*+`gfYT<j#%&Dj$qgdynMtQxN5;x>ySs3r9!WB{tn{3_NA7k)~QCUBi1?<%i|yaNoQ^H_7Xx{lSQW;iXB4yT`A4W"
+    "6x#;Qpdfc_+eRop33*?J%7tn=%R%i1Iu3E_Xwv!8#Smwj4jeurKl1A`Uj&^PA_yfbcg1s3)R}9azjE1Xq!o-E8T?Cnej4#34msQqMB{|(!PsE6"
+    "oWXA*ju6Q>cZ<L}oHB`<<IbLghc$@<=F1L5TDDSr$m8vRpA$T9U?OLp3*uc_kXgW+3Vd$v45C*%d%2x{vtUQFRpYV~{E(e~**NU9v)f2Q{w=7C"
+    "0nARx3{>*SjxGycZtEbk1CFB<c792LZzh)OW|o_Q8i-bE;m-vlH0p7^R3-`pmOzGaKtKIO{`3y8=dnPY)6W&0NsRrZGnNl|Wq5>|$Tv7zv7IrK"
+    "`rs582d}p;ox!kIU4t>{!`2!>1Cc8QNJ%T0<wAJkIZ|In-kTCrVy2v!zaxBuzsI?=J}&uP%G1o_vBmp8wEwF5+vP5GmIP?G;;)8mQ^2=Iy&z=U"
+    "zPy*%tp=VtPnqM6liaQgCnPB6R@;)0w&UfRW3}>3rt7|WuX&#}I3b^yiG7|ad1j|Pi?~>y*+V<1XL9gUyk#eSa-Gi>wr@-?N_VL!OGBVx+N5VY"
+    "+J^4*B7Kp*SQ?TJ-fL4MJOuE}r59>4^hG$mhAQHf*wwLJWvDb>*aMp?m99Go#9Wz0Y+W=}!Xv<Lu}R~Vt8e1&-t3A~UPf`v%O3vkN9^E++-1j9"
+    "KIjnaK$$u55j)HDouMvX{_^7mP7ynOC`}m-F^jGOa`Ci?W9|LGk0k6W*2`BtYG-fc3ofqQ*S5W@eTI#yqg&tA?q%;D*!G5YZzNxPf2(@Nb>seG"
+    ")H8ld7NEThoj&3T6nTut3`bl1>9%n=dN_I_c`RDa*i{xtl}bAt)xTck$(Y~_oTsrp@CH->1P!3clqC(gncOlz?t7a^zHOMvB|Xitjr2{@`<sc&"
+    "UpcmsP+SYLHk2xD)wQ6RxNAZAY!5VbN-eb8vf1-Sj(ZhPp1k9nJwMW<OCLYP)im!-L-i$o{1DeCYtJSXmWh_x(-SRR?{B<iNdpe=CAjcPhoAw{"
+    "LwcG+d$=MQbaz_SVMBXJD+GF)+vw&5+ATm}aJ|3&61m$BbmcgopO~TmhDz$8r`fiXv|T2wq$dYF#ZHDeH<K<^uwNTg0o!u<Ole73(tvAA;aWO~"
+    "qeuqEB8Bucp{(iBDFe4ZUbQi$7s9p#`$6kBwJdfEi{?|OES=s6Y2ngMN+vBA1@tuKF@hc$ly>ln6knhU2s@%x@>t+7VnzOPsAXIH`&k@ddqBN^"
+    "f8>IUdhmG6L^2XXeYXcPExFY380dlcQU0!h^UV%zxE93KL8RdgE#wQLpL7pMs|5MA$aC#Vz*7l%#<J<ha;_dob0Zrgwfv5+0k?a6ouPY4+?c8O"
+    "H~H!#*wJV^kAT<x!dXN%kY5_JLQ_MNOINe<gR380ZD3x2&LiaC>pViYWyB;xsk{ZTa<2H6K}5~*zovx02`h7+rW7d;vw;4C>tEu(53Un$wtxYl"
+    "I0=68S-g*^+v~zPh$2ULEa+#zn;@$9%5{n+d0VfC=PRq=e8G8X7WvTP?R2_`w__$v(HIKt;Nmx6pOh!uSJFKLUsE&&Ftx)|sIQ@W6z~|twY$=I"
+    "+<590^EoH&G^g^$Q*Sz1oa*#!-dNlzTaR_WcE5HqbvSOnszr4OX%e6RfTbyLDXK$nnCqKNO)qav3+>-EgE;dM$EW7LY@m;9JORP9ly9AEapzmc"
+    "-TCnr{cb(0DX<YnOU3#WrNN?Y(@JAIcFkI6;lI9QMMQgT0iGqD?od+j9PBm)>tiI{FY~)+kxx0@=AQ04-Pv2-io0LiS$M60)1!7`v5It~tH)3B"
+    "&9c0K?y<p~!Xk*%$qxIe+@arPYBp8t;mHX}P-ZHj?4w8sNsxvquo^&7J(F%#;V*FI#i5E!O{OM8nMG@0dbO#_)SM1|G)<wt81HA&Pj`IvJVkc8"
+    "+j{<Sd5W^2nB>nEufU)D!Ds43%?@=U|9Pg?l@O2pQ|$0O`K51uh7l41hS)4+7FM>za$CXva;6PkuwPTeG{-SB6|^cdg?##cJcU@9LHBgx(1MzR"
+    "TIJ3qj}l^YBZQs4JQ3PoNnE)ccXPhv6$VG<R_^iD<dBYqpvmUaykIfCOZ)>3hY-_xfn)bH*%(c>%U3xgfg+N;Q39(C{SFv}BG(GKUz7PD>w(_2"
+    "m&V`D;eSQs-EagxGKzQ#={zOqAqnRd`lQJ1d6OzDPE}suam0luNjanN2z|Psr^rD`nJEsD#?weEv`gb@KM<0cVT0a<w+MIW;)M8CQRq_KA5cb{"
+    "Sx)eW1HZK7t0z8WS7P3Go_Cd*_HU8cv5Dx+r7zGIuxP(|3ZK0B88G%00(J~BiWx#4_hVv;6h@@uVbpm#-?uHD--p<4AVgEtJz}2FR*ot)MHiZ<"
+    "PtKp5Kec%Hdgke3N0qaBx_P?k?fB{<N2RmMSv8%B$YpeZ=8VH)SUPyJ@j`h^<@w4B1&12XSJ?0=>p^p2OXZbHTao>&t<juusOid~`6~NKNArBe"
+    "$-~zVEmkk~+&{Ef`Sx+J7ImFRgxJ+VhJo$u(i986z?<{swq>j*bpdPF<skljY3Qh9z@BanF_4Bi#;8?k2r-1@VqVQwmW1SrlRQ{o+2ZqndU2km"
+    "RH*+tZJ(L1{LifZh2)o#XBn^5&x3vu^vg}JYyie><vP!wuYYFsI?reP3U*1|Yy}yWOQ%<9XhvlS#yxM9<_m>~5?XmQdVJAgXR|Z2nya@oJ9pVL"
+    "t%Zju@*ios8}a-n=8KRD?M3t5pPg8&L@KmZE<zIu>=2dHh1TZ#P=~tTJYQ*VzJD0`x4*<|QjGfY%4eh)GukuQ%e~8V4ydQ7>oEA1TWDk;_6av0"
+    "CIdyZ0H=dJonDJb6E=%scfMVpt4FL1?H%jG=UV1kh_T7y|E-mL-QQZlCl`AgTpf%>4?3=s2I3!^)Lw&vE7(B6wQ^0yeM%RDxT@=;cJABmyX=7R"
+    "1iWwy-?1~HopMe&CbZnnklRj~-_)TwrZ<tl@>?^vqx0=sKMp;P+u)5K+HkP?62*jTFBv+klg^H@@{Gxn&Jtf7+2M>650>X1B1Gqa>*vo!x3K^J"
+    "J=c%eNfL<!JLjDlor0Y%>%p48zC3rBojd=9@`N1J6pi$Z^k|Ag8VV{;urYpOT3>W6hO`2RV`~h1uDhyxNYL}$Sho5W;|aVa+qa7BydU&_5P1;)"
+    "dLFZ5jy@zek691rF?;yAZkr#h=i90~=!x`P3#wT#JI=`HxxOYgBH7pO=X(FK?IrYQ?Du6<KlI)AgT7+iabHR3J6}lHb4j?J_rJ%^Qh8=oJW+XW"
+    "F*~<ZRGu4>Tgd&zd?54t?c6p~d2XAzojdO5x}~DN&Fwt=T!I}$H*dXj`c7|060ygEr^0sEcF)=#@JZZ%X#Z37XW9R){Ur9&O@BfAd?EV_p0REX"
+    "G}Mr8!0$?4SZepWH4m4k%zuv6&z!Z)zb!}uO<E0hy=_6)g8CT;V?V2Bq1}I4{fq_8s=n2JtDVKOTni!=c;eyY&jm)OAGNbI|17Xt=KXm=#+e;?"
+    "c_`lUr<RB8%pv`Mwe#KQy6b+f$F<ioQAHQ=Yf%(PSb5L=FCF*oG><jx&z`<x_!ev;6EW9<h^KUc*@2&&acF-n<LyO%<<a(fusrC`tUNQSYq3-w"
+    "s;e79Ju^E$_FRvf=ZVpE7PYceKVSdkdcMudbK5mexdI6r7qV+eH-7TG`fz#fGF=Y-TqxHA&n4JtPnzqQI>b~Y1LoMganGz?aVzdNT73#}Bz@~|"
+    "Yy#UU?0lg;v);0n?0hQwzhu9q+p{&WvvKcgC;|%O3p=g8NY)Rn-(q~-f`@Jv^Tw>~Ml9J8%41n0lt*Z<_aD<<bLKB?U)ts{-mkHF>^AF%?+1Os"
+    "xO2adz5fHx_4xX^5j4x}ptWPKZ4`9V;K^8ZP4XTzCay7_TltDN_P?<|ZN=m4d<hgd*_n~escs@p`&tUObK5X${cG$9<+;t)o!kHA@(AsIkM*B>"
+    "tle+8v{Zh=d`RsTIA>t<n1R}B7Aw{rRzEj3EtRKk%`MgsZ@Jp*{l~V~!~KvaD$h46#%cTm^D}IQ-zd3JQb+OF{@)mghxr@B0sr@cK9_x={X+Y>"
+    "?7g6OgZ?6U6X`FKcZ2q>{x`{cNdG2z0pH%c`rRkreRA)2*LSvF+%Z48?#vmeH}P?C(m7}r$`jVmpZmCRdWVe*vh%>a5%lmly~UpEyYrzXe6DA%"
+    "hm?*i0r$*oA7yR}pngd6Dvb;BtkHf0b~fhw-EmOd`yB`LfTUM$wr^|CzWf25t-h~33v7=;Wf&=$G6>~K8a-hb>e)l83x908M+)ur{q0WUbVxEJ"
+    "`QdqWmi3=m179zAdH6gg*r9eG0@v<$+dZ_Q>t+|&tdJ`|IDLHn`24}?(DKfj5yazN#?47*%~+5y_J7DueK_$s2=#N*debVjJF92c`bAm>eElNz"
+    "FG~Nl^^5f+*Z7)%;#$jMMx`)6N1P?z9+anMsz#_En#Xwku=&}we|D8e_0!AqJ?9HE^Z1zAxd8LftaZ}xLv|kQKLc8_Goq#EIy?;>5AES;vQz0C"
+    "1DkWDlfLa;NYCY6=<YwK`**DKXpg*OW%X=rkDQ4U#@9?7=6TMWt-7(PZ7q%WN%Ob!9k_LGTl?vz8>yY$bY}i(>(_#8Y5k(w`Qi2Sk$$Lsd_R2r"
+    "{PSQx?3y2499`_1M?WkXW&Lo}+F3GCGG*o*l-Gi?FuulQ*S<5paBc-zbJtB}1L+GNpC3g!KCi48sD(GuKIiyyaiHYP##!qa7&>RoeH$!mZlE_`"
+    "!#)!V&a1|rY+Kv5_S%!A!S(QS-9atS86Mr&5eqr#z`5#2bxrm4clHUEhwPvqTB&}<QZ6~D?Ji^ex)^)Oaoaj)z2vwUyKnX9tbRV1?fcF=Hg#z9"
+    "kiJ@+&f3fV0U}*Pif^F3?r86zy~Z}u8G-G?-TN`2p832{Cd?a{59<@j;vMwoFWLEP49b_|NMkZ8IWdOL%J}&Dg7Kz)@q^=H&hVx6OIQ6&vavZS"
+    "dvqW5@Vp_^5A+rbFQ2@0g!qVziFX{IA>I{t?cEc(G$T)GZ#plXyVP>WaR(e|H>WS3uP?gopikVK1~-w^RCMXoWyETy>wnrloR5m7{n+F7haE{Y"
+    "zUZ7{iNOAcp3B@8F_E$$WBYK~M9RhF1>2X?UrsOBuBDWP&)UiRxL_;8U*6|`G38<k@z1M$El~<@g?C$&+$Z1fHX9eWwNNmP=tsZ9%`J2y+M~fe"
+    "kGof>Ijx7Pn5-SDPVJ-xh;O&2v?nuF_!Vu@u;bGnEnTkgnbp!$&1ium_aD}h&fqYZ{7g}oZLngvY|}^XxZG&3hn+@y(phhfVsm?Pd$J--toZ)&"
+    "jBBYp<62&x$sZ}t!*&+HsejkH06Uh5f7AX&`)BaBlbvfSoY*lM$j*?2xS+?D?8JQ6&ZL%l;UtwOlC%{rJ*GU+myzM_*=1)aw*NbJ)Gj;Y?&ktS"
+    "3heYn-(Yq=RkcNxF-@*v{1fc_NO>Y2F3(bX4FjLsjuYzlmxt_7J(HdKhyhm5!_3ZQ+qm1#k?9JnP#&Lxfn09qk#;xSwB5wKDqU^~n8PeK2VNm!"
+    "5`eZaG=`w|5<vQ@7Fj)b;}MzWGmd_#i<n3yM(Xby7Z2{o9vm09*!k<b`>3+bq<=wrTk_@iT;~+|@-lz&1JGU$e9KWZ|ImtI+#0<6QwgbPd?DGg"
+    "ocvnQVB17HY3S5%ojNjggvw*wddGI(j&r5W5-|~XPs{etT3Wwo_L(KsolTa&TQZ(rUMmfKIgm7c>el`>=dT}ou7~Z+A$@m0|L{Ea*PJWIQU+}_"
+    "&ktg*7>m6*O$f=G(_^vUf6mp%Pu9-$5R)Bvty4)sfpl`g77g{U8R#tO{J{DQc5EaqIEqCt*q$}NV0*!~PQ1>0uk{(jv*x|lr$ebH&bHpJrE?{4"
+    "uS~BQx6!1@o5J*5Qt8$@eOHCO2uNMVka~5qJ<FLj4V1qq!4YN;vnM#n*RKwnZJq5QKLBD;qRCGCdeX$0WOl}5$WHz4%TN$E?PBPCC$Vdg4uZ&="
+    "VruASgM80vg=G<C0dm|tJd^RN9naYNs(nlP-j*{=RqBj(@1bW)+t@z5P4#Tamh8P|THp7Yw`8viecpV)`hxX&>pEg_C^SYGBSLUr5K>U&p!zIw"
+    "hNOp`>d2$Ab>t<S3~g=LN$0PQ+|U;9U17cBabs~|t=_vtp<(t6q%b=@m%fnV{RmNlI~x0JFH}SAn)J?|VP<DIuk(nhwx2y?N3y9#zpKMccHn`A"
+    "C!IXh<fEqNA}k7v8xc|T!Q{^IWFs3Rx8m*^zzQD+rJ=1%-4J}>bz2V{*+)7ds(pri&CeCL?Xkqx#kQ3^SNX6Vx%Wu*$ZiGm{tri!W*qS|dW4S4"
+    "NSk9!1$CwU3Kgx_3YB-Y=Z^H9WkI@FeXeKm!*&!tllw1Kb30?nqzOWHhy{F-ykaV8Xu~0+mh2c+4Zs_9z)o3Ee=bFi$bI^E_V1*qR!h#fnHc5A"
+    "&6b@0J#!9<8JlzT@6kn2ZVLZ&5pv&tEyY>&Yvs_r0?sp0lc<Zry@iL{jz@j*IJD!zXJPIr9zSx)HjV^+$DaN@lk|Vs>EB~a?$4w5p|h53NroCz"
+    "f`+&gk{>S5n1Sq!8Nk?x@6zWdZS5!z>DXUFiF6TCpJ4;IA#KA3QmzBrqoFTP9Zp&dM(9s-<>WH|nY<apJ^K_C4EHv_&NPppR1olD?=j5HcbRtN"
+    "-j<iFV15Q~{KTf<&=+h+?Z>RI+sbz6;t^-TW0IB`GcWZLiVkRP*x6?uv-SgzA&q#kw+-=icbwx^(Z;<kFIdNI6SfY6G>+SO-G0C(&mubzuXfqN"
+    "U9$B{=jD?k(cb1h>zH{Gx<~a{C=a+4X6?h~_GFaDHg2W(iIGxQd2Gk*`9=9*h}UqH2OJBv7A-!#hstxnY|&b@WhyzI>i~EdCamqGrGoPGfp5*C"
+    "%4g+y$^NSCC0iOIjKFE`vXkcDma0}64La9z<;(JAYLygr_90TRPis*HGdp#})CLSYxAT(q0PIM8rEWV?e_bj=O*1>sndLGC`mG3do?}>Jor>yb"
+    "ua)@y<ua+u&H*c{A76_<XSk&HnoPZoTaZ~WwZ|WBFq0?rhD^OO<3d9%Q_)2}z9+s1QF5vwirxr~w`G9IApVGV2Djs4&h(#2ovpp+nA{KSTk|+;"
+    "clh`G2TzZbQoBz;N3x-1z(&z_L(utR;~iY~oz0pIT|Cnm@etZem#5PLxd%J-=3(oA)d-Xy?DS6B?>HxIQlAFgW<i_5-j91UZU+o3hslmHQ((a)"
+    "J5#-P?3aO;XlNd_O+pWS(yUJyJUtA(^*Qiq$YE#DHr_g6?cXgD%3~ut>aemz&T7rty|g{A-(X2zhw=cyjW()N$x)t;T59)Ub1*AUUnv+kwhQGM"
+    "u+ej+`Lfs@524+4c}9cU^<2;=MEeHAPJL~^VF*#7q7`HZ9H%O<c)09zT03Az>dVw2J%n}#o2jdQ5St>S_NDqUmU5K&I%Y?mszz*~V5h?h_PGpp"
+    "KOagl2*jGiv4~LE^&E~KW06#2h`d_Jn@u5ooY~Zc)QM!MwL)!ya(yml+p*~O$cOBNsFggrRw^B79zV=to{o$(-@ZC`-jZp_oV#%Q!sN+WFq8(1"
+    "kvq~~$=PhjoBJytvg560cd6=7skpzIGu007@2{Q#m#s0;n21r_J9cQYm+*;`y~Bsvi~IR!s@sbnv=i*j8RX@m!Q%ED&Q#mJ6SG_GFe0h)!-?yM"
+    "_-UcyBpyP}xV4RcCWll<mh9jr-G{T4ioo~FnQH5j%c75^wxy)`Q){-R)+M*4uJaUmQZC=cY+DwcANjBy7rqB}6wzw-8Fh?;;#*Us{?wXi&*c16"
+    "!qXuaBQV=4qUDiHSFv~QG_hA3{YgUuqf=|)+E1jMBkS8pdhWCaL4yNYXl=QqDRV4W=eMu<RR>S|nz;`6?N-ulhgKld@qtE;FX;x-DQ*Vm9q4Op"
+    "WO{$Gr1uw+*$+iQWfpcVhYOvB&LU^gbi!doV<pX<nmg42KZ!B?23vojG5`ekB-7iPP^ni!H*nJeyG;SN0kAF5+se~mHXc1M@W>&`0MA7_#q7EK"
+    "nDUv5p3AZUiX+f47{YU13?h9!cqE}O46Q~ySD)(T-2Cr<F1Nlpo@*tQjP3-5=eqS*KG&^>pG)>rpNpQS-Hk(Tj}RE3DW+{EPGB0QeH6tsdd3gr"
+    "!owOjo+r-C0$+|gT<%*5jy`55quq^J=%^4FpuuQ(MBsoHiAd#!wAei32T$F0%$~k<n%S9GXUfAWr@0+nM!g%GRA1Cz?dFd@Byd2BM5J=V?R56c"
+    "*d|&>dU<)kg6OuBzq!nf)h<hF%MtQ4mW1abMk2zId&bw-3?mM)qn6u|!%l_kxzha95pI^^2saz_G8#()Zwz#8RKd)Sv7}99Nwv7@2k2GbB9|Sh"
+    "pWJOn9wB$zA+F~oW@xN}%#Nmn;t(~=PSLdJ0XsBfn5rwz@d)3tygqaJp{G6n@o)64z%bfHKF0!I-e>|lttgBX>}CxwZv5Z=hP7>g#s7shJUW@;"
+    "mx;SVBqnT$F7q$eSGVnjzLPHV%KV7q-PB<3Eq?mq?CE;*J{D6f3O%rWpDUV48kQE379m7Ofw}WT9<PL*U1>vOu$U4)6)W<7Zu3i#N4JZ7h!>>a"
+    "P#1oHIE}ID?^C_5-52$Y|8vpO4f~=GL_ZtAOXP}E+FZV~Ji8#NAW6CT;Gvt2v-Y$04;-B>>3co^7d=iDwt||0+)?c%mIiZ`5y~h{v@%K=rQr1|"
+    "0<(Hm`e8a{miK_+X?pMi_!~>Qh<VeFX!PCSJz%_l*w617w6R@0RJNpv%G&fAL@p%@Tmj;c^25Z$iC7u%R$Re|!RR?jab|=xEjR+C0T@}*Z5pd0"
+    "rxRT3<)plAAnc^ltgJ=6dla22DtamyzCfYqa_~f~jTu&+z>W}7G))mSMbl!e1D(ALPu<IKmpj3eLTLv>0LLPQQ^XI&!=UsAASP1~n+Yr6jY(0c"
+    "EYQb$-P}ezE-88gvA=`UB}KYf;0^^#w5aPm#XV|jQNH*tuyS-e)2-=NWpS6izzS7%TcJ&ng1wTV+!}9=H!HHh>j17-u~wuKg^A5#g9yn(i_(G3"
+    "Ou89Sr&)?j`V0_<V7pfCpl4EMGxYfma1NREduUD3WOZ7*ti<A?NCv~Mf%BLm3Jj|ZVj_3*$Xw-~Vtb`S$rz#HYY~;@jIZU0=pu8GnWLgLx%4cA"
+    "oKPg`4LlZzP^gF?bM>E)&H5aD4thmI$mY&NACQ6?SndXU3icm&RM;wrtD;4jY%+8LnL{x}iir9>#vR5T^?Nj1jTx6u-nn|`>gAKhjEbgaXOn|c"
+    "*O7`NyPVy2B-`;8aPS(w_WIfjE7(){sd~f9syggyb*Z9oMKa^}&IRfte)RMJ`qe1n@HCk&3@<e6^}7*WXQ!me)@L5HQe^ExvnF1bg#DV#A_IeA"
+    "qR0<5>4y~HidXg!6Y9XjR5*H)uq|DO^_dlisdg$6$JThVq9@al;lPR3QP7*v8*e2<S-jP!N93o;^$7EzC`G@4>PtNXhfF62uba+ZYMHW)w3yB}"
+    "OzYofT+>AYhiE<Gh=sf~3_QCT?g&VwJ9@GFgSROSf)B6zLbv0v^RV;yc|}Gguvx{9Vn^fYOXrD8__*V&bEs7hP9tLd)@bvAZ$jK_BBC<$L@s4c"
+    ";?^BLLfTCSk6%ap+~w<1DdDNFFXkW~_+rVwnEwQH;-AcKmQb4$FQ49wi0KHbXBK^lxvMTqp+v+euolXU!_)2i|GU?J_xj(Tv{X;nhphju`gheI"
+    "Q{Kw`H^Uk8zpMU3`@59AaR*c{seUgp8eWMdj&zal->%Z+1^e^4w7ojLfcDTLansf6=_Y4E1^DWl8tq`jagLmCXeJ)eP8-GJO5-TD5lA8AP@Y^M"
+    "Q&xcCE0P%anw%r{GFrhrx}Aro4+CQk)a=%7h7|91Y7lYT$>uRcv{hk5%eayTVPWt*utVB<ygY0NOyv<(UZ|eN$jB0Tm?FCjU54Y@j@Xgy@P&E}"
+    "d5y#S*uKfAA{I=Gs-2Zbz5?n=$+RC6hZ5I1%`D42Do;~+8Xd$}1hq({F1s<ZW5=wO7@B6S9lQEA_Dcx!)i3D}l5do*30@VvO1ehQwGZPPPafM%"
+    "+(;sE#p$Z)KI_kb_&JvShW4WQPlk6>Uf=y6D#8!`yX+5}UW_Z#{$BEXNtyNqoEQ|q$2`59*N?uq>1xweVxD-~v&fM>ojqObcp4mR!?ufHO&+$r"
+    "7<Dx2BkjvbA8C(n|EHi|OJ0<{DElYLuY-a&tb^Jg(#qhCJbv-;)us!CLY9UVJ9jxVZOYy0rd=Oyo8P&(b8**)5$CtguSMEAANipIantFTjR<)I"
+    "7MJY|%M(Qi5ot)rHd6N;PeK22UNTTEUfWc7_=ID^Kun_VZ~9&AzpCDoz3=rW$(x&A0591)l6SCzy$}~1phzM86#iT^??lKVWJ#%F@xj9xIjg-^"
+    "d-+Q;o4OsDB|Lwr=ccowWR=${FF%Q~)MQT2RjR^d@hX%j8Dn)PG*#HTBlT@;P0!-{iumm6=?v6W$F@t7PHm^kBr~q>*f=iH$@H>ei8|J}$s$o~"
+    "Fv`Zg)Uk>{MIa#qxDtzp*wlQmx9dV9^xKYK(3?ZFAzFo2Q-qbvL21yT-=jAd*eRv=0_$E&bCKT6x#skH3ii0M?Z-ou3Z<!0gmv|8=ZOp5r%%|s"
+    "PBmD;sm{`6M<=*eMy$lRGG*^FRH%@&6<QvVPm%0k+1hWaDcDaxP5bplSa*x~&w(hcb>MTx`Ey%GUOd*aLaaL-dF8E{jzVzJgQ2lklT@GFk<yV;"
+    "pR9=>9yCoh5bhxYCZ92Cu=A5RjB_rDLrwb&S_@iCheG0m!;FZx*JEB&B!Is;mb71Aii3V7VY`SaJ4}eDCWIJc<?-$;9mrE~w2F7U*`yV-JoMOc"
+    "U!Y+#g~Eq?Wn6cX?Z<q#1U%>BAFQu#-``%VhE62sodkCD<W1ljrySrlvuiTOtklmhf*l<9MB84Bdr|gt$<HOM&J*47xE=$!OAOQXITp4*uiI+b"
+    "Hc{K2Q@6D&>9y#8Reh`lT3hz>pe^37ZabF!^T6i=wy^ag{Q;hYjtA^mwzo(8xSgN5?LfiYZKpkF$xi!USswnMZ-HxXcE}?nywOxRQiXeY`(RIe"
+    "ao_e&RG+9m)m}6A?NKA%=7tv%&QREw1{z~58!a1jftU+h>WNXYhLr2_DZ)>sRB3W_rGGXLs5)hP5NEE-``FMArk?F8pc``1$h#y90V5Q?Q9>+u"
+    "`Vxu~*W?&W%StiYLQOSkPy_wgkS3$wDr5uT`B4jb+%YL+K-ScRz;=!*1bH9{l9l+Y81JEdfpWHw&R=Qq?~Bm|D*QG6ZR_iz>f<_M>tpq?_<u}C"
+    "iZMpFLBF9P#uN=EyhvT3I#3s7+NLk$?L%woUjO%UKT7>L@6Fu3n~z3+V*T9u7o?+6Z|)(@lh18$YF~?fFZV0^SGJE-@5p`|^H%A*sz1v92>$0+"
+    "Q#2X%``b$`rN%vq1o`Hrntn0%m$5HK?TvT_=<XL|e=Q;I=$~)=+m)36Wh`%#=OX`ZwSY}{P-hfA0+lPJl13{}JWmKK{7hZ?%!7IN=e6{C;-$G*"
+    "^S+Ch<`eT4AE+p91FvJy7N7T0ws^1e_-)WHp?$bz`MW94`1}^UG)JREqAk83xp--Q8$|E9)Ezxs=Z+9U3AiPu9*FoS4~xL3ZmJ^nnf|K!B2BVx"
+    "C*hqs_FHlu<;hWlMY7*a<uMxG1RqYPjd*f8Z5`%+G1QwmPmTh9$lpm^JUKzX{2rc3M8Z!Cd@^4yo^bKfbQ7DNi%*95biT{q@^E?T&4YHvdx`RV"
+    "Vz@J{P*Hg(8vaiPwTjB~GFTl4Y!8%&)em2nN#Q|2hkzf_K_^jtVFQ?4OxA*0Mf$<RP%LD4)vgnuz&*ihuDrXjtKzIsa|a$O&j|L+eXM>=hEL2>"
+    "PJu^=SUEMUJg;MZU#g#9y32!k)RX?PMpBA1yo>m|Av?tJ;sj|Tp>vT-3dt5H5RZ~LRJu7N2YEkWX~G$|Q8?{;4?Mzagos{VKiYpWbXdU)it;o-"
+    "#p6vaZ?9Jo^Q%_9D|@s&FGTH&lDd$V@)a-d+}rasJ-tWW_OaNPN}t}$IBJqKSztZ$1$y6)c$O?N!0)3xSWDr*=H&^i61&l;@)f2%Aw42yCw<pg"
+    "tkUL@!FX9<XMj+Kp7<vCnd)Pi9axb1Dew;MS4~xl2ki9k!G4z6soy;o+iB(gH${@EVmL)8k0Qxshm|M9Ri0<p?^`eT))RtBs!u!`{Trwdrx$~*"
+    "z;-5&G|@W|Q!<Es=CF2vctWim#LlUuleiHq1SWW0jqtrPbaE2d!CZC@9<Bs_ireYxEhO}|%g*?c9do_gj?ryL9;Jwsy6p@!<L=MS?Tob6Ye!sm"
+    "2CPeVI>?UsQ9HxiXHwNZf(qGNwP$jJS?i^Rz2O+z$(iy@Ep6uf9PXD;)~<_?=13DjwHT%-;hI{Uu@C;W)M3UD8ti!{_pMqtKi$qZ9BHm~KR>6<"
+    "Y-$10MI=p-=B$fQ)`~*WN7*M8CDa=25&Vvn%|OdvkA2p)>IZwigZNw54ZyCKfj#AUO{*wMnk&u3oP_c)Zh&xU62~OZq_(>}K+pQW9_!MH_V`rx"
+    "j*34c=_S9cHSS`V^h{~4C`tp5mo!O4`cS^G7RHgsGpXarg1*|NR-v{=_I%(}yU;zxoDQ6ne(1Tz;VGB9PRwebORX9gc32(yfpcUJujhuA4zuw`"
+    ">UrNI^M>9ajMGoRIL7BOg{s5)rk2lRFUc^ESs$HO+0H4jK2XR3B_kuGY<=KunNBi{SM=N45~D=zwIE@?Sv&4E>{Y+k^^LXdEEm>IOe>Vay1}!8"
+    "GiB9cz+%As>UsagW+eZ`)$^<7S2MPn)r+g<DN&yOzr1_pJWtEJzn_ojSJO;6lJSbX>YQ7gTcjNHBAo)m$b)<r53d)5J*6b@rk-%|m=PN<F`Wp!"
+    "VT}6=tAxP)m0mRzwZNE^7l^l6Mx4!*z_+Zrzj)Vr&;B*zqxr@F^~n489E`VF@|71jm}UPdd62hRIL#9_Q&{~;>rG!^Do29a&fwvOX1;Ib$l$?~"
+    "#QN9CR6dCD{qp(2!SB|yE6o?rA6`7X2;|q|j`{HUw->MARn=k^YS(Yk549Y=_;5Y*(qM;HL_S1u$XReM(@N$c_9@70A~q|g2BGvRs5n9xNe_`{"
+    "h)=qhul!IVcvvwKJ1TIND#Mgvtow?jitd_ACB!uX*3=AAKVU3K9}b=bQz!Tgzr-tgN@y1~cjCD@qZQ#mfrDk7SNZ}e{THGyJbV4hXJ@Y*>;g)$"
+    "NKjfBJO%Z<3!GVrIR5p;;54Yx?@}lquAl71NYq0l>xadQ5sN1mx3YfdkGeUB-|&98YQ72BxrgiLyY*ZJW+Sq*8vXY$@?@t9J-BJ{`hDJ;EAguP"
+    "2kmTyl`52h>>Os8%EQc#kS9A?Y>Z_6pq)sRUKn3n(c)X@`EwOBt)Cr>ygVn61UtS+Lc1?pcISdVUEm#4gy2R~DpnMpEjn9qHltH2t+?8R8fjjv"
+    "{IH<0!bz$FmD3f@f^KE8vXCcJRer<+>hV#~csN_$MHbs@2iXWacrHI`z&grU0*^y)<{0q=7}~)z-fmWh2Yd5G5dm^VU7;nB=F(tkThXVjx2%Zx"
+    "h&bB#zotKS{AGGV)*t!CiT^eIk>k(P*HpvX-#drA{m;&8+Oe2lb$@*Ry$f%g@5`x=<hl-O*L{lGuRqojD`zb9cMSKm!>V?b+{Y66t>HGJ3OZD}"
+    "NK4FsikL<%va*;o=se=~d{c0ce8a=fwUlqK?K(*sq9W0EpNsKtLkaD{=X!V^yU6CTi>`U>ExaqtV`KP@YaRnb(%55kZ;wX(#rzlZQIzHA`Y)_s"
+    "*pRG8*MB7YvzDii;(jOjqbvPx(<@KB<Hgg9m~&oyLdfyk8_uT!Um&pNSWUnv$L}5qtIh5)Ln%k2ks*6SnR14R&i*duoNUfXk>*yyJd-<==Tb#Y"
+    "ykWgzwU9^H^J3}yhW8B@OGV;+QD<<zyk<V5t&2VodrWoFaM5r~^)h2=Rd3bpaIM|j>)|ygWqL)VUR%#R=(-(>7#(&f>^CL2{R9uaQPrVUhl@Pb"
+    "(Pdyow`>=Q!@!1C^<gC#(ZaftrkgM_PhdnQ;pT?M5RD~LyE?JRQx@`Bi>@>s+L-lW;&kG47TDB6yV*?uQfRj?#?HC>=k6CT`r>u>{Ys?n`$ZT("
+    "mG_&FD(|yVx!8?&S1zu6Xq<{f$|C5*O1T#!y|-{WgmI%0Dn9eW_zyYeSCOD>jGq=GYF54(=<twuN9a|thFS!_%~Upr9%c-H#0MKee8=GIIaGcK"
+    "{4D`c0NiD&DsO@>CJtOXHJa@7UF9v(IQonpYy!kxj6bo4e!FZ9l|f%P(K69OI&k{J59ZrT+Dop_>kEfUhL{#tKlTuPxnnKtp0A~^M3Z@C8mh28"
+    "SEe<Y<Uw!CZOf$`@k6E;i9*tgz+rp1!A3o!{E&WEFgSoTS*Ak@mk$M=RhP~RW_7xCV)0IDc7sLUb#>AZyfj^>2hV8=&ltYK?&OkV@&4fHGqqpY"
+    "-ZD_Wv&XpWbNFenPAn3Gb$<)J&u>gcA|2hyc+k#opqCV?26|0Zd!t`cy{bK`dQrA7d0+CY+GB>Jc(pHiZ}d?WrB`GJwm;|oOn$UF33tSXSG6yt"
+    "<fFG{6lb?)Ge!bqp(ZOVJ0V+%R_HPxEG@__$ZaSs&uvmQs_1^H5&u7|>N3;4Mxz<JOol-RXRhitgodXlk{?U#SD##@DpV=A73^$K4X83?<%r;^"
+    "H<(lfstiekxeT#7_2vvo0e<dd`2uY}B6wa^{R+1k_2x(Ua-`Do#`FRn(NR!?+cVtmD$>Cy1Rq~RBYE(<87uttdHPgFPsM5Ie_a5BkFubmpu%k>"
+    "B)wYTGk}U9^fKUAtfWyMl64mAaYL6T{a`nIi#G6*AA#3gsnlQ%t~!1}tfW1wSW$31qcgrSy)mP=d%n^cS_$uVPkC#4wK(LF@)9F&81D<@gY2|&"
+    "7Nii<601Xe6~32&F(RVPLP1l84JY||CDVEiNeqb(-6dAKsJX=g+moqs&`x&|9y<ud&(F~wy&hIYVkf&f5m$xSI`T%enq73Wf^&{plj30(ZHIoY"
+    "qr6$15a#f%kxH@Sp}kCqI7`^KK(Usgy@_}3*zP*8IDkI|ZAxm2ji-(iCoS$%E<2S)XPFuzDIkf&g@=fPm-uSg`5;N)w^{OsFts}Oe<3^E^%EXi"
+    "Lim2nuVG-@^2hTggk*^*4n%Bn-@Z$|b?#g0j!5Zdxi9f+bwo~rXQwY_Myr7?=zzfzL$Q(_$+)N7Sr(vMkNX`rPtr5KoJ*6qu_zZFml;<OYmCi|"
+    "3y)jwzd9~awMMl%&eM-R`Fw!jk$OJhY0n2+^LhUlBI#aci_a@jzl?zo%X>@U)5~9sc_n&p6tw$RYzcTV=Gg$!@C){NcD=~w`2d{Kh&v0pr`=rS"
+    "o2xdvSgysPQI1S2i`2s{;&F_g20D3rbV4n#%ND<f-i7bPoL)+|9g4*G-SS8e@q>I;f)+2`_Q5NX$8RH%v{GM9GP~d0W_m)iQtGQu)w}D^!=v+W"
+    "mW<S|pNyM~8{r)C*`np@Rg;Lf2no|gczDQHOvd?yB}9k%siQKsXQjsP^h;Tl?3WUsw>g#k-=036zWO~OTRB5Rrl7p-U1U#a;Ug{UNT#j$bY@e0"
+    "aYl8PEy0{%&a@`fD04Mh%Htjct)xiC4q8my+hGN}&WCaj?Xq2G_fH>m>DBN5ux7qxzUf@326J?+X?I0)^Mz(dMrB`fTa`%E-qhcd**tW}g0a<x"
+    "_XvO57C2KnQ`#0tIYDctE%4J#Ur2cRbkqA!ed5K_`%l%a74nGY_NZI?)>CgiMLD3F0_RHSO50(lBk)@TPhg?nbWg(5!ls3%?s@UF@KndzyIwqX"
+    "tOYh|?ZQ(FPxT|W%)>u$XWq^{e{h!i1*WQa@(X<8sSOgIo_K2QQ(PtY39q$Jtz5g-i>H++#mcp7o?7!1<(7Fo*Ldc$GoL-zNV$Kx&(m{_uYC5}"
+    "eV$(V?3K@cd7r0OK6|!H$Uob)O!R!$D__3y<@3lb^T>}Rty@G~LH~BxI)*fCRY%sv34YYNxP6=IWIXNLloq&8!c!WaK)yDAQ~oA7%JUJt?L2*?"
+    "Lf*jBNAL}Q<Vt^(y(9U9E4}l*DSR=>mBJSjg&hfUet69jPHl^RuC!`#<@Y3L`>1&0IzK!iFQL~gNrY4A52d@Zdn%rQU6TPh#uD-pdd-q#!Rztq"
+    ")&nUTw*Wjv%c5nZk4!0Awn0L#DWT=PemuQ#|2<cF<NllXg?4`vua?qpe?o$<+`tpsSW9|;l-dwGE3~^sCA9hvB~rd|C)HA7`)6087z80b_!-*A"
+    "3CYEj6F#0JsK<}zOr(tGaBt9ELz({qi;*Jrc<|2UPVQXDyQN()%&6496S=@2qz*BrV?_U4C(i->B*rH}V;7zRSAO&yc^fD}vrkEko?MAdh#umx"
+    "L+bG18a2f_;%8spkb&+R@H3Ct+}dQ6%3^|72(=Il1ojp`mUFE%a(~Y825z><@$LQW9G1W8*oJGeyIMNa=~ms?bWL(sJIOqVh_;I(K0Zr0_ri|F"
+    "03DVm%*$yjDMq+HLcrq-JOlU4X)A8T5~hT3;(hCZ2hq-f!DT_)w;uces!78PqOJ8=0v<o#pZ3u%oE^g*3-~y~9TS#zPDOb0v5mI~FGF~}jrl9D"
+    "Nh&0jKq3<MP`;ulx@d!Zg&VKe!tu+5rv@^~T;_KpmasN+i1@qI^9k_yWam@s#hrxvL!6%W3pal7V$i<F@UAdiHt;EJLE|zYy%4Y2Mz}x5oieGq"
+    "$Z&r%h8e@HALKolGt8OqFr4oV!a^bf@h-#Bf5Y&?cNvbJP!PcH07t*hV*<5v><Jf+K54FZ>H_wV9{M7#RQZ9Up?L7r95mmlrf<a!mvFX%1>jio"
+    "R}r5B7)lrpnx0F*K@(1o`)SkDuUv=D_0_ZBEgw95YVqpgg~d~gV7jw5A?mBk-sG^<hVIU?72>Wr%NDZLGt9Tfuhy^Dx5mSV^Y+Yg-X7n347YyI"
+    "TIP3V{Vm21a7#6`;n@1m8TRK3+3V}ufJ^!m>6WZ55SX&qwkO)2n20U&caN&=I^WqmhMMu5Nh$Lij+#limHG{y#pqujaF>`wz~<Nw-J!c$V)6J!"
+    "MRCpTfitl)aYGw|J>7N=>*D7wFf@>O>Xb2KxM}v(?F)Cn-)JnXFM{5zo!A@)nv5Cuob>KJC&e{)6wjWTJw03vB`cSm;c9jKWUqqR83(sxf7N&k"
+    "#ih@Zu4opJ5>{e!1j}Or@jFtU;+pGs;8U&ryGdz4xDQr`4cF2PfS6=(J6f{)ONMHR!7)FvEQz!ohYVw8OSXFRxS3v!ndt_(Y%4xhYRO^jtvrTu"
+    "yWF>pX<)ANByPvDsJ4{0)ILPcrunNQh{uuG9KrJFhZ%wLDvH0%kEBoKN3Zh~?5LxIeG!4h^nQrjQ4yt1L7Xz8DW(4M2t-mM=~VKlU_Zw1NdM?W"
+    "7^zMHuVXa7t(r&<cJDf8QgnW_Z<Q{mmO<ZDseNwe5dw$heJ5iXmKi-d*fV%}@N)G^OTbt(kDZ-7vUG1wZN;JrLa1ekZ&RbZeU)-7A3t@9+KTd0"
+    "vD91ct&XoR8b8cqXGabNyX}nk=n{Bz0&kgFn_4-0nzL{sAI3NaS&Je1k~}|Q#;oD$0Tw&kzh}t~wH4XHCpHuR^O#v4I#x>@(kvg=UqWq&7Bh>O"
+    "9eJ28Nr*`&9L|G0ob(D&q<)Nh6Mn6}JkG*-OocX0;rGRDDnzX>7cCF=O$!iW($&f9JRjoWBs<Gl%Mb>{2koY137pAjMaIaPuUh9xu|K$T2vA4!"
+    "cyr_C;cdd*$7C+<Gje&oPwbq`oyncp*%#FxHIsMOykO`@Tn$Dl;<OjEWsDuIFX~3>P_)PsdSTngktS2dlgE>J`x192(0+(pC&pFF+8c4ixO!Jh"
+    "^Kc!*A#x5+ME!2$b2E+enG~`!OyiwcUzw%x<hnIjX<+dhqPYnTMs_fd#c>u`vQ-x-+yx#3#-u*HJzz4qK0Me{z8rW4nm-AFwB526IC}Fv1CU!A"
+    "mU)Z?k<A$y_1C(!WQAk8mqCZg=#EMedCaB&4dEIg;CfD>vm5wnQ|Ni}eJ5gx>1lz@KR}mhDH8oI{F%X?L(wy-eExAoTc4l1Aoyt~PtBf!9bh6R"
+    "S>M&gPxeq$H=ln-nyD`@*fIZL6bv_`k7EAe?IIGvqth$c83!*W>Y#X_8hsZ%R~<jzLg+H;#~r%{s;OVI`DZ_&D~Mf_<{$oC@EVm0&xIMKgfOJ-"
+    "In;N@(TDp=`0N9mT6TMmd;ZxOEVkqfmAd91)_ydL2s2t;N?QueEM?J_6wE)sui+gY<$ze_vS{kpY%Yo+bOl8_<VU;4gNH69Kh-@GrKn+tFcG}("
+    "QXkG&<+EOlJJM+C*KGcYS?4K_2Id9xk1!sFxADG2w~PFS5B&<gfaiy|VUM7i&FzmIifWGpBQSax^+d$^W3{k6pd~iK{Ogy<dndkhgs&g77j8Rv"
+    "exQk3YxaCc<#1C+C7+8rDj8RB&+O^?q9r>6jAL@Rne+eh^#iMgZJ6cztEh!0dpe5ytJ;hCTvT67pQSa$lJ$Vsn)z$nchhRow}-DEL#1P8p0{MP"
+    "^`gYG!;)>>I$@^Sh>$J8VzgwbE@{b5**3mraQ<JOr>K)UmdDyb?UjNyjLMJXa}gn1M4o8L)U*fcM;*o249@?{^Z8gUcwQ03S|~*xDUXsz@|lPt"
+    "De+mX7SaI0CsdYFmO?#19jl3}hi^?6tBx&Oe-D_!N$ovD8TNz=Y(EC3_Equ~6DpcxCm4!i->Qo)e!sn&`*vSGfBAgh?!BA;RC;}$r$3dBA0kFq"
+    "O5;a{c7JM}uus}QwGQvrB>c%he)vBbGzo<CI)mQNS)29YXKT*Z=&>J5UwuM*-Fn@6LYuz2;>m7Fx9o(h+w0(y6;BR&b$fMr9rvnuQnR`Xd3vS6"
+    "Zcd5MRXnK__I0%H^%HR7#FL{5Ll0xDG?RvkBiGp872FwyzV*heQD72>R2L;_D?FrS0T+YLJchS$&MfeOTw}aXcOHW`|3U(WKVV}89Q06%KEhp|"
+    "{k%MLj5p)9LA?UFb;h8#!1m!}1M{R|vV`-BU?(jBe$ln><>fIZ%(mV+t&gYiLiiZWeA-~od_ThMfF)3(^DFbeCYhnqNXi1r{7@RnKJ5_pX@6Jz"
+    "54IQ0&zt|j_P0B@B06Hh*bSpbHH-)pjg}O_`pvZO>M&FEcD-Q^Ocm`0@-)j;6V`oZxmM)&cf0<<cGUK~mD|y0d~o{aRed_mi&MbV&RXYeA`w<{"
+    "^DM*IYBuY_fs>`YK^Lw|7{NTY*U%3<AS;hmumf&~QtZSiZo~tpNucs9T9HSvuSGS1Z<MKkI`OxtXiX;!pxkdCKJ%PmpH|Mw12nbyXRhZ0){i~c"
+    "I-pR>WHbiox$<Rf9Leap+<AY}0w|L`t4-5NnVp}Rm+UOnj{-P9HRE~(pSFxvaXGU?dF;$&tbSy2*)v+9ex5h~y~~a<;dbj>i!Myi7q}%GV^PSo"
+    "8WW2LL-GWEgZ6SUYWqw`8nnbi8(NhKv}d|4(-~UK)DLi0<{n97-Uz%c8pg6e+)A_HF!Ppm6jQ#vnBR)b*gC9;bKrLD87@2egsI-C77Z)Ucr6q&"
+    "tivn{Vyu?hXqeq%K#v3Kmt_aPX&FOQmr$NUw;j13&_O9u=BceqrTQ#m&(eld@36Tom#b^Doiz6_dbc4mM(nZ!4qlfX?3aMY;~wAqIP&MGF*{|<"
+    "leCZJ(*oNNk(U<8?c~dJTER}d+YY>dsS1}Jc^t5rh(zakTD9aX9~?;QSFp<taJx%(tb!e#@9oyxtwt7yxWM!&z>Ln?j<K$=9nbIv+BNrY;J)P>"
+    "aRWd*&|M8~P;3J>XbVz#e06z(2U(Fi0Ig>!vop{-i!)9?!-I5GQ+w6#=5{7q2doOgj$N>W^Ad1~dd6Nq)k-+=DJyTgNn+w=cKUZCZ|A#PsrOiI"
+    "{{wagU3TQY?LgCV*7>@)cI;@&WW2qGv8!lfUW2mjwA(1#&g-WSy2XN>LHBb7`x^6%c~WLaomxga0GZHUeL!Ecc8sQ-2S;3ryvwkv2zCa*pWvz="
+    "KX?6jFa$M_(rm1;F~!?U9?QnpdhVf?%Zvu<ho&md!+;2jENU<C(=xw=dc{3APwAQUbmpcOyAgW~d(J!d+Xmvh&?U^_-U0J7&hNnIRd!V4{JxSS"
+    "2AO{&g7bos7l8A9Ex33^ZZO^q&gsheh&XSCi^mLnApHDJ{D*Tr9T+?HS>H}G{*CGStiCAl`4NwYp)a~`{TNtICcpyQw*h_<*|=fMa7~uacwC7O"
+    "MBwc~ySGxDReJ!fU!(RpC;3}0!(RgK6mSDx+eqvZz&w~QZd9+lq58!Bo*C-}`CFF1QT?mkd{57xi|n)o+&1&n7Vs(aZ;(&p)7Xm}=^Rf_^Zv%P"
+    "m0w^TA$}yPl`ZfS)dg}p5Ax~VVtjhHIG>*CA`<cG{VM2;Y6$bd8SSrP<q>+qkdayl{_?Y{UwiVmPd>Z)VZJXHuOr&4Kk|z>!jKXl>=$vLY-0W&"
+    "FsFX9iPqD*su>qwW&Y|<H}!2uTg82TlQna_{oA0G4E~=v!yWS+Vv70#@1l*SWZcIxCdu;J;dM~bhaPlrW3^<rq+*kFg?M?^#vMUBg0eQ^=G(WU"
+    "c<R*Lg^_0BYg(`&*%z$sNjkq{8_vWYOX-WY1RPs`jp2W9$<AybzYXW*d$heQ;bVEXTL-`)FI|2{G6_%C7$WPD&$|dz?U}f=mH9<4+g^7Zv)8qX"
+    "L@)OqXnEECmh+6gEPI`JOTxaIi{@jkY3R?!@VVB>{c?88G@&Boar;I(zqd(<wX<y_t&erdbzt2X0P<~1LZ{=L<0M$U3-&yh(@<KUo4+l;BrRLy"
+    "ITlU2(qqxVI2+!DH)bsQu1bfq65~JvpBg{;FStBXvnc}i*K7)Xsy(nhU?NuMj(e9Tq*u9>aCdj?5#k6ZwH!Sl5_KFh(r%#0RN2|XRRcR(I(tpk"
+    "9MhoiCQWPTQ$zjN7%&iXIrs8@sL=V>M^C6OtERLUWyYws4Kpai0=N+K*XUN$d6CX?)cfiKCUKIby%X+Jw$Ap<og&tP_6XuWBK$Hqk%CC;c1Am<"
+    ">f1O0_OlrQm+fzf9o9l`C`ji=niRyZ4~$Z@$YY?G_H_g3hv1MA@XLP0J2Xp{RPdX4%&=a`@XH=jf8y4Y;y#Ys8Fesi3y+Q+w@=?bJ%V<x51(L+"
+    "8(@?P0Jj6PGp;H_ADD@wI-iNdIn+}c@Hjgd4b?Lj#!sU+c+^)4x&X$a(X&%FI_*!{M$ZlGhYqiH3L3`)`{gSH{$$eaOIta-ad;zFU%~08<Puv6"
+    ">LV<H#Lc1x+B|J@T@2MuS&Z5*t>C3oFIk__K35wYx+P=pp;sNxnV&VRqw}ojrJiR>)_L>0SMcF;J4N!yaa+9sC&2i$40$s2Q*82Nbpo?vOVd94"
+    "gLb6Ssh&}e&(4DX4cHoWm^v&i!LoD0hP~WQ=+!ejKUN-a3Y1t_d7uIo*$2G|D4oF0bIC*IK0{ivoY^_>6P`<#qG2nXIzk?4!F~gZOTJqY<S}hv"
+    "m)H^$?Dtdc2=yZkfd38A<P-(IB_SA5HfmL{%g$cwmLI8~V6+!MFSkdk(W(<NTGJHJ%LN-z9HORuLklv`XWB!}q0lPu&IoNTa)#M_T9+|98K-<|"
+    "TsOL&z;i@#%zCiTlzq6B_6~{+Y5bIZq*t1ti2rGJM52-X9qgQ2pQQ)|yG<=|CLz8le%#t$i@WnMvXk+nb}+7D`1!OfDcEPo(4I$o5Jd5Y^&6lg"
+    "hv)lgc5uI#ERW)tb&(Hlno_wPaTwYzRlGTv)lY)m=SS_xV|e|@VTUm3Eb=!&6s9K4y3L}WXb0Y({lnZ35J8L%6Ed7L{50_jwAVzOdb8X|UjU7C"
+    "JFv~Ii1<mTC{$pyTbaMeWAr?7!gHm#+sk(xhz;BvWRTW5##gU8K@m!JMjo*PH87VQ<Xq*s)G}Db+e;mW_Ojw`cC#9sNt1|J2cpJh$M|D*JS@37"
+    "p}l-bI}bI+>|lJAqCX1dG5^?e>7YX7YA;_JU$6rlu_6q2!m0AjQdU2MKf#W|RX?PG?K;K54m`PNJ0QRXJ3m&>JbJ{NN6m}H8CjgyPUovh%*b8("
+    "#E^B#yWF?l71NGhEC*}d19p5|c0w{L)Ql-l=cmlds9o|^Hrk}_$ei}|f?t*FsC^zP59c_MHdF}Z(Px@!mOe3MTk_(=&T_%N;sHB}qprv}iry%t"
+    "vyV@xB8o5wwD<Ols1E=Ou(mxgSgiJizch71RTp?PvVQA~b=EoSn5gZK`e}A70mSOT?X*Wu#7@M?SCE~{*0-Hk9A|&B9V*YPt33Tt6Nnl~TS;~<"
+    "St&+n9Cp~<KzJuwR2@${2a(T+t)a?<8BLd^F9z-~lh+!Mmc2ZNt)Y=_V;h>Jp`_;PLJjO<+>Bd|;T_wUe|x(zLhe1BD))IdyDkOHegXCWFJtc="
+    "-sG9)3nLd2CL~yrds8I2$W0ncaxYpexfczV<N~&}u_f7nu}-k%23Whn6#_mRz=h_W0B!`dlLW9$@!4dOU}Nyvok<1^#MfTCvzY`EU)TBL`@Y>I"
+    "!}q)2S2E1Z?#$u2Y(JKzhqpcLzJDd%rz$?OJ3|jAEOV44N{@bvc`_V**)JYz+^iISBB7_4evzz?)I>0uoj{vJ;XRxw^4=EIB5n1z1+>QUiht_g"
+    "A~jJvG3ID}BowEh7>3xYAF;8sqIiTsOlJJFB<4tc1QWGKJ8;^?@if2E6H4v$#%eOMUhWB{c3NX>f6xvo5b2_b8K+2IEb5hPOO!KsEz?W7jTee-"
+    "5|KNXTJ#?(I#JjgX!57X(6Od-cDV;d)4ANeJKkzyeJX+2(kL_{1)|?*2V?PiJFUg7OgqCtHpyiAWZFawwIla<fVH98m+D;ZWbBH}=@|;-mr_aX"
+    "%oVjt)QRj9Z^Ei=m}v*A{2+7WaA9BJa17-sMDEZK7*qRDoy#R}nDygP;&{Xqh7^m1ZmrP@Z@n*vtA}F7Y?m_9%xE~Z?OM7=8b12m?#|qz_H{iL"
+    "g^y+(pQX=d<MCdcEIc*lC<Xc@Mxtc7&*Xk}l$rHk+x}=-=s_B6$71y9mfg?UOQ!XhsxHNqE1;*!EYXKE?IbC}rrtK>xsC^J$6;tEr+-&#75fyj"
+    "%vw{Vt8UJB#`wL-#hOO2p(veyA6=0`Q<OehpRUoE3k(K*p(r{_qEFL6c}g9{jCUM(M-m&D=~I}~oeCu)C<Tao*}5V^$bVPx<`#;#Ym(uLvt`?s"
+    "pT3M0Neb63{-t;@A}uB2NUSk8yzW6fY%sc_$yF!b6S+At%e|rF(}WYkPLEh(`=Pt5gvPrI9>Im;g|QWsNqb$~!JtpHzn1+{c3f2&BoDI{UMN0M"
+    "Y$~KYry=M1d!zdv-=iKovg4_}wcy7=%A<~?_eKl7XH}%(q=}@g1RK}Yu+C5{8-c+}7|Jx+U}ZcepS8!2M-ES4W?hlsf^~VM>nZZTh(yj0AE*ua"
+    "o!|-fCSS{HL$-#DL%;WH*;T>T5TU=h8hqr-mTI9NA$MJw3m`AYTq6O8tH?1lxc<V#I`dqa8`c~BIr~y1Za=-v_l>|>pz*c^ZuQ;j2mTwM)S<Te"
+    "F?Daace?7#>+yc2QG_xkjAm98GKoC4#N)Z-CR{r@HUEb53DxWy-^H@6hJFG)Q0Zi#$Zclxihy?G-wS3p&u#`X2<P}<%fu^Ow~>IAkOgQrQ*MZD"
+    "r}mH9fy>l(D6E{txF@nSjzR~9{KER*CQmNnykK73&E?TvtnGlIlFk_IoJBhkf7p(fTj@`_Lyw2HM04G0Hy;;VmEBieku?W52VW3;D*H@!Tu_VS"
+    "sS7w5()?;E;m|geN{(gjjiI|<D*;kV`;qDxaKE2ae{TE$$lzaVXO4bY{r^}$Q2njo1J%{0+NfV^&t-1)-ztgs@p9W6x7Gjo)$Tt$a+t2ZLa_wK"
+    ">9;`BXf)IBjh-P^3Vi5qj-ImYX7pipU%vq*xt)k*jkR^s|J>FvdS>)YUnhG8AH{x@@g~#rz&%c>ON<wjX3GWZ72_4-RjZ+r9Lq`N0tjCyw-~gf"
+    "B13Mj=w&fbo5=ufaNXaL*qqK<0$i)Mvtt1~)xuccD8l=+wTncAYh_WXVCTHRao}?LqaJ78k+$PJ`=fuaeP;dE_^qnm?>eG~zc)TZ4CrFqdvV_("
+    "GWDHyN!Ax)@PAJ*Ex3WqhLZG4{n|o0LX^HP)t;o2`S%jq$<HhQUcqYqa_(iWDDPhWa{emN_PY}fF}3;dvmAcn+1&XgNBAHqfr=}k4!VQ&+TsGe"
+    "I1@`z6QLVnJSbC2QG}UT`gu(@6gw{cO!`1|O;$?thDS@_ZPkeo*SWL=U69H>pP!v2Y3XQxA;lP{8^43n?LZB*e48FvC$*353dwZ!g0V#~tQx?|"
+    "ai9oV;Ku7lO$?)6l-6IPNp~TZd2Tt9ii~jlg~vZ_+@(#Fg~jlA9R;V2om#lpa}HIVHr}!xVqy#lkzoPlX*cbs_Bi`6XJ=7I)jH#w-&;@@Ddd^J"
+    "(Y{)85YO;L)n~?oG4b9*g;z6#d|kw~;?Iodp#s&Da^HGIRU1g3)I}bP%kpL05PA=1Ojff#p)JxG?W4hmRvY5gy4Vx&X?kdX3LR`Ow>s$w75#0Y"
+    "iQ=CvvJ;4N^`^60Sanj}x&vxhKvGbm(`8lcpCnCSBE(l?KXvMl9S`_Q*39&PQlGD6b<VzUAtuY`4^iKWu!jeRm_4B;?CH@b_K9NRGd>-BYQKha"
+    "k@KJ0$vK-w+u17QuS(?1im)Z>M67Uq?O9gQQ9W>=temN7JG6(iJ5{LdL0xr7JE0xe)3N7M=r@m|-VX(fVQssL6j=!ORaP-@;N%fY16^T73T1-H"
+    "!Bmmbg3;lD)(q!oO~z-4`8_~90@>l>alHNwQ&%Ll$SxpGWtM43(=SpHhmy=5l@~|slN+O<)s>Geqgz%lo2(Z5_Cm|kh8XBnbxv$KbU|i~3)a3J"
+    "n#g|b2=WNCRt2elCAC(!Rw<afWU&CBch7>}XD~2PlGVq{<haSyFo!`~=<at6O7G76+@-d5dJT#d4mul*A(yAm5>g-d_tWGZI(oWoXaAw^oIJR;"
+    "PD43<Vjf%~z6SjJ9y1I=;%h8HuYC#r=`1UQ+A*-B160BciHiq%Q=yL7G$e(0g7umdt2?+{&m!{I64X}+b!_X5sxH{e%@#XMabFqZ<m)E)(}iRO"
+    "IypN&CyOtZ)TdDGqV}TwqV+waCSoA{qV?J84f{o7U(w0Ti^l8rlg5i$TSl4WqV|;bq_&mG=*r>Lt(MAxtQGPm3mzSPcx0kL&R-}(l-3SKbL&F&"
+    ">>hZa7{9lEZ(TevyoWLec+v;&oawEawNp%H(M}Q2-tALevt50=M7-9##RGSa^fNB1@WQpP*q;oxRgj1KQ^$f8`-h_naclm!$X=`rJ{@b#<#ML>"
+    "JRKw4)gt*Xa?B~iRYOISRaj9LE#m()F!Ql374F}-7L<KbhcDnx&uE9!`||M)>#Pwj+?o1Bs!eKpRSJe}MtbjZAHr9*b%;dM7nkn!AL>6$y9L~r"
+    "<-WJU!C7Wmo|Xnp_MQ0^2eCY%+bLRfER4~dNV^EQF`t^g^jrms5L2#NT{7kY=C{(wt-f$e=8*qyZB!|XsSImQb*X>UN}l(w_3@tDw!R*<>;x~Q"
+    "KIc&RsrplGXOxzP_c~V(ubx`%SZ%neEZ@0GjH#Wg%6jCf8_F-0Us5)>{57}v#(Tf+-qt?--rS|BGt=+2wc9El&M)GrT^O@fZu9w->SNXWvJX_?"
+    "1@L}j|Ad*>NNaQS<n>$Am-`R1dtT(Q&$Ph}8%Xorm`&j+pij0`e!IFfe;vAErr4>sA1zaD#A=E)<SoHry%o4!IgR^%>R4SIY8;VwS$aiDc}WgN"
+    "H+)x7DOZUj#lAV271{(@xvCs-liZj@sZy4sO2EjsOO_YR^UhAgdps(GxttfArN!(HT<A7aNV?WDh2XEp{-^4DEsE+|Y){bdWd8xAHSmW)$TndP"
+    "`b>3AOV=36aE<+E=zgigW@=`tP-@g+<4{Yki?XH2y~m5jF(R6xh#faxJYLM@^`s2}4KrTcl6<vfsIVvPc8x7r7txbSe{GJ|Vb!zM_v#*nlU2Sq"
+    "`cvZ<#`75zWq&956YcvzkYBA<Cw#0TO{Cx0C-z(@{*CpQ+Rv<Y;A@ytPgJ)Qu-c|Vo<eNNh2A^%p(ERW?_i5L=~~9OW50Ji9eiS)Nw-0t|B3ZJ"
+    "&c_C1%@9;Cd!+gRA$IU;XyrS#Z401)dv^Nr)S1>@=QGdAKGa^({!;Z>)AZ%Vv4z10gHIew_omM-*uOIV7C6|Yd*?I9jkoQ$?Z2^q)>JAv7)Si3"
+    "^BJVh#c}rx_6+uo-H7?r$6q4zlSQdE#_{;OwE3z^twiP-5*BgTdf1w$@)dXl)t8^PS89`0eloY0`gd9Ky#3sKIBx9IUlvm?RiY=<27H0Bd`i|X"
+    "6Y-m+pUPGQ4+V1q!^^tp3&11H38rQBA&4<ahNP2%0YTYjc5GJ%n1i|4`IT-u`0BA&Yq3^reudnXK14bA%7xHR8Gofu1?NLggwRj={dh=Az<qdw"
+    "d=2Dj3m6hD{&2s_Xz{0OWJ_A89x9+aWJ~(qzJhGi3K&P%iXRxiHhzzJ`TE82jQhrKtWO5-j6J%gk67%2o3VXqzK>J~-1M;%#-224#~eXEK359Q"
+    "!GWB`E#KF^6)+J<{ujs(LJ@g9=s#4f|KQM1K92o&CcpEQ>NxH^Tnm7MeJg<2KY!>ONd75oe()*d8_4SOugHdE6S5Vj&l=-M$NG%Cd|x`wxSNx1"
+    "s>_e#xnEL`<QpmZ;w>^hJ`X~d?39`Nf$=@rzsmSYG3_K&T#I9I%lcF1%EiWs?P_nh#pFL_e9fL(&AvD<r?=5W;CP_R*KDXr9q|n~_7mD`T6La~"
+    "4;(PgTJ1}F-9Og(e`Iy}9Fe;xVOl;5xi6qr?=$|4lv}|S`V;?@9*HYIcsyW5OZmYE+U|faLS24aUxdzd{YLhM;0wXO3qB7`zJAsCq3T1`Zw2JC"
+    "wbkSN?(@61GO;pc+o8vY7{42F+o82n&rUr%v?gv(x=RexWUx(>?n-WSE}z1<+PN&b8D778b^qGw)qShpWuSnSOHN8og_SY8Fut-_S<E<&`+@t3"
+    "_&kmBi1<eLfxXO(_#D!j6sbtXkLv?1JUEMs5ycm!JC*E!Ab9b9=>iO@CHtJ!pi=wKNEc;uD&%8i6LB-4gfR!!TsDFGg)1Y_3s`>{20zc>)&DT>"
+    "$@=0wvJOQ(kV3;y`^es>eE^?`cI&8h6nc(~&k^HO^PhsAO{~w+eZ1xcJ`wy}j*{;rGGP)|JG~ONoyYbOBem0~oidJS`;73LApAVmX8$R(y$oIw"
+    "lc%N{wBj>9i~9n-jj}@@g!~(N;01xs&x`X>=&z7zyde0gXT0Y}(27GAR<P|Qp*!{1&jeSuY~3hyyRiBEt5;t;zM1+L=2q;*Xg8$MxVREfxoW39"
+    "9l2OrEYlaK-=q5V8>1)t2igZ7quxJ2N(^P-TP!`M&w`i8>dQbA20q>7-c6k9Fw1V5@2OaJTXt%)HQ8WkSS&ls>J5gr4tObN6BBpz6ge*UGrLJ-"
+    "W8y?n45AxRe$r%7B3f^XQ^WtI&B{+=R`61rYS@~v-8oPBlcK!Bxgr40I!+Yp+6B@-?=I(WybU~WyZ0auoJn2;SHf@d9t^W9tzmY4HLsX&rQ&Vp"
+    "*XYyqX^8q1i%YmZ6nl*KiT62<v8dK>EB3%%Zt*^~ezpGRG1C0I?0jskf4ujx;NPNtE;!z2t8a7E!PsN5%~4x@N&lOjKfO@v4Z6Mg_U7>*g|}|w"
+    "*I))cfiA|0P2E3%FNt7La9?m?b4wuO)Mb5QKM@!2+09^_x@GZLX$n0{18algJze`IxsT3|9koS-`SxRCR{<?S6Eahv&|QbQN*&M=Eb<V#)6OQ#"
+    "*B0p7;bi%_RIHrJmuJl7^02ymeY&ZnPBn6*G)kA*qODV9$;{O)8Fh@3zDcW2Rwvh~>QuefNAvnT2780(yO|i#;T%p~gD#h{Vmw~ojVsHa&7Z$X"
+    "zfIqmhAPSV<>r&>vhSXK_w4c7!s@wO-Ir!or*2N&`gZO7O<{r%(IoxO-hp_9E1tvk6_TzHW({F55LwaCYwdzVy-Xg9$WM}{5PJL!N*;M=KjeL)"
+    "naGHnI#Lv&PBm8(p5G_VZC$k|v6$!MQpOv$KU$u9PoLw(5&De`&N<9>v$c=d!^y4H<|+}hTI9MlyHL>K$aMJV(+QuiPg6)tnP#{TA)gYZj@D<|"
+    "fW$;ZJA<$@_+s!;nhdDMN4s(#@+hIVGeT8PiXN8Tn!Ngb?a+KBy-Q+8X)4S1H4L_ol{xeBiX>%D*>0!qN3JsGxj(j&QTW%V+lu-cTX&E~#8g+G"
+    "aS9oyzAB-&4cNb_!Kp!Yk}lnZJ~B5pH73HbsiBe&937*#sgNin$hgo|^{m@OJOSON_>J)%Uu+>|$uG9Vdve{rAmtXp7h8mGr5mqqxdv~nD}vIE"
+    "-Ldzz4}gZeuRR{i<zXLJ)mjZ@SbkVlIJ371-x*fLODcL6Ru)!P^o*Cp@lJo1bUE^J`ZI7?_%UlK^C`Dt);91rxJRu<9F8~~wTc+r2L28xZzb?|"
+    "P!vhAt{A6Jwmnz(;|-UXl1<4rL_`T6-OHe8DV~ly6AsPt6c!1^atN@ej?}DwR#ObO?mQR2m?BX9N89$}`6*&!NYD-7lcF&k0MgWH<QWg8t8~)I"
+    "V)f?3(0)#84l|zc_&bZkqS(lXI3hQVAHmiVq7!3z&O6NW4wKMv@c4Y6uqc<GygFIobTQWy5ZZ~b6i^9BGFP?PN!6_F0P}P(ipZ8~Hm|8j6-BYR"
+    "ZBpA3h0~KIbZe13D880Pe2NdH|F7zE+2^tgF||?0Lf;9k4Llh9g*3}2%O~Dj$Sd``5=UATS>8haTLBoC_~7lhy%ku?#3_)chZEEJ)KWxFN+t39"
+    "uWCM5)k)&9lRFmsq3T3Qyth2OS@OB+Lzyn6G^#n~Lgt5==T-4Q9%T8(`_!eBO0sb7`bhZ;u?}0{3uB4LP^igY=*)B3qGy0AqTjIoP6lQqS<UXp"
+    "yhU&aK#5>^%dEyH6gszS@({}n-{3BaBxNrss}(UhdMG}q(^x%HQYxo8h8ZU)qv7kttT+_mcq(^rd5CWpnK5GNW$2~IQbQpF#gx(4cxTMSylzUz"
+    "d-5lnM&L!EX7Jp)NK;A+Fi7FMp7W|XJbv!;a}3|d&*nHI&S8~#jyy*ggG}coC3GdC&~I)L;#@q>NnsTtkMcN?bNnffD;Ka4B;u8b{VQb^vCgN%"
+    "y*#u+7Uql-W``z(<^<6Q&EY5m#eT{FrIUfqa%7kt2WPli#9)f>WJUHCF)lJu&}vq-mZ*_oPz33vIB$%TXa{U0t|xaR*8>p>@8|c+T%eA89_O4W"
+    "Av~|M=cP<A3>kJetCs*-!76-3^cHdX<|Jrk<n*npCm3=bIoA7H!ngDN9aQ>u0zZ8Av4arDBb`hRw@b+DZ?rI@7jjHIMFd5F!oqV4b5p~p7Liv&"
+    "dfIu_eD8#m#OhpQjy16+T#}fEnzme<YfMbz@e@+Tg<(6wQ`kO;^LOTV$R7x5NpF*S2x%A-5~po{+krMH&XJb7r3sP!6sC8vTCyCdeivzq)v3&L"
+    "g=_<&TS@w;=_1#jR}pnm)v&H{Qy%x8w%z%gIG|oOD^PEA>NUg~Lc3pM^oRK(U!E_=P3gxX@mqITc93rf^joTdl(Z@&`a**i`f@<!6WUkkN4a(Q"
+    "f@d%*S%0oOqHFY2dvZNc{N$0%{#%*<rPjaH_k8SIL0f&}ea{6S4BY1XR?zv_V?oD);yt!)+#C40^h4?1z^&jgdb#0!flwFVkdpDcA@2mcm?Zj~"
+    "skcWu4LKMslYwc8Q6~~w7qeyz;WD8c!vh*5LLP-VECW$6(xPSZR$R)CY+%2*ZV<O}5A)@rC-dBM11qKZg52mZAF)qmXr#bbkS9?3D1Gt;ktlfr"
+    "u{R=wLHUBb(A)qq!!;Cp^Syb@l~Sid+oix#E%LTNACC0)pqO5$PP8=j+nL|?&^3XsH8lAQ)lB9M%Gf{z2QoW=C}a==xW4^|NdH^Jqj_H)(b`}x"
+    "hx6hgnnw)f*DrzPdm4C*4pO>B)C8Qw>$jHXF(VF+b}7O%iT#cJds?fUu0&~yNPP-jE0H%j3&NkM2)VRW6K3}zaH37AniL^}f9TcfVre~~&ji+)"
+    "!LkUw)tD0$61gA7nf*4Wng#ixn4(<s*Nkzv8vapvqldB5FP^lL_Y<>rax=yDmZ({F6sOdm?Vp-hLkzh@k!K2eZ9uQeoY||=OU-GmSZnB0&G0!="
+    "$083eqc3$VR2pJY$C$>9ith3tXf_3TxhcYC56GP>ht?v*hl-qQp*WLD9mk@6P3eUCHD{_N!a$+FT%eX^39<yDKrZu7lz=PEjCXZW-A*mxx`1)8"
+    "pquGVxE~aB%erL;1wxN3zvF^#!Euz*fR>o!c$K~mhMH1a3UnCnThd&7B11)6lioQaTN*_n1}Dc^5uu0jxzHD?&sBX;6_v-JSH#fHO(DbRwSm!|"
+    "_oXMGE~$B4tuo%bHu6f<l^v8RE)B1h983MA=EJIOK2Gl%l-GGK{gFRaW_7O5A`L~P&SKdydUSfwT&#!~#VTrU?9P~>&{EB~cHyZJ`I?KS2dAJD"
+    "*w%#4gqw@{_GnTWu1(~~p57WZo@mD1g%6Rjw^+!hCkVP;xLUSiJS7r(df;|NSS7w$OR;id4H63!Yyf69kVg#Hn3(5Koo3KdOXd=;w>m?kLQP99"
+    "Rf<%#%BIEp)8Jf$KB7w_WluKdDfA@;X`zpy0vd2!m+~|8;GJqK@QJfepJj8T3=Vv(pW$9<@==2?08~JgiX?T4q1sS|)dyBS%+8Cez>2)DXhtjI"
+    "yY%+^YNncIcTDXd4xK4#LW?-R(IjDZ9%)#Grs*ZrBSk*A25xfS=T~}N3x?}bV<pYp=UK$(cXfRw5%wplKjP~*UH8w>0KL0QZ2oy^8G5o%=ITGR"
+    "bdNpbX^a6*Wgp!0{v)pTdjjCjRBT{YZziB&h_%+r<o$&1wgCLDZH;vPEpsK4xQlX++u%~u+#qzn7BUf|_NIF@96b>;19Yt(JHu-s52VPNWG+a1"
+    "0w;o4Zsrf#2}B4_Y`!h{2HryCq1m#Du&FH5Qs+yp)2sah-+p=L#+@7Aec9IjXc_qnrYzm081JL`N61x->{BP)am*c^JG%s@8X<3KUXuu}&OF^^"
+    "itx+Dtqf0u(7r3hEXHX;3bv?flIgV<q*t_8wd0Jk*hDP3{n6|42%B|+BAZsOcUJW=<LB1j+Rxdus%f{hQZf_A?pSAHDR$AzWWu^*uBfi4x?@=7"
+    "P>MyEC_C<*wH<!YvaB6m{H*G?jGtIPx1t?Vtl>Ybept<7oF-$a9rk#-qpu)F+Re<UdOvE1t^+qbt7;;1LYh@Y$K!0rO2?!3eOR(sJRD8<=Sk}d"
+    "b|FJXy|2yRq;0XAtR{FKseOh*DQ+_k&(o|%VNg$KZ>TUht4bInR0(A$Dj|*<kwtKDd!x{f?}U+jktV=7Rr~0QTdXbCx)Qkumrtl+Aco-^f_7vk"
+    "flVM3;D`c+s(5X@R;Z#8NFM?932+{%9UKp?Cm2XL9=07_vDyPM)t3lwj5r}DtC1UM3+@T#2Cg5EfR0D)J6Zi!(7~X|YPq*LYQgw{>;u_?Rqtnx"
+    "x^4VK^|@-ssQ2&9oYj6R`wCv*y>Z9muByfnRlln04&Juu+-v7TJ_vmmNPHoGICZvovWR#YGwI(T&iB1`&Zx;F7fgB*SF{#z)fQB@!Eyk`9^(}F"
+    "o7yKO>{<sL<qWy^ALK!vXGS<e=iCI<Uw<!lJ@1Zd5yWUAfzgGGp;ny={E3?)Rg-6~*5t7|cr4bB#j;{;m5k8}y`ScA;4>K=Vp4{J;(4SZ6=My#"
+    "{`fFC#$-|&W@1O^<8WcA5k)u=x>|BbVDt2r#`X2*4xrM-*e_JV8>9x#IcLcU!%$6*F3=PyR^WVT&(*e{-9yuE4`@aEbFF?wa@#)kZ_sLMgm+9X"
+    "qh4(kF}pWi@^DvQmoE8r=QSa9i-lm;ua7h`zL71allsLs=;L5pz~}9D2=#V~)eisU{uW|9e6LzeH*FjaTnHJ7VzGZfns<yGqHz@n-P7M9yE6y="
+    "vLz4hx$}1%cN~`dk=@9nA-gt*{HZ#EbsApO0=dTNOPej3Eg4QD96OHpZ2wtY4XiiYy2wF+kdn|8y*GLi`J|gz74LfNjNQ@tn61OZ`fbau>$i}5"
+    "{qj2FdcmB1wz)zsj>t<YkQC%q`6g?!Po2HvxVh}F^4D@WCy)Nxc+KvwrTXrpkC*Q*2WSIO_lWdO@h^HQ-6PVK?Pf<J1}lE)&Lz5w7`rahIJS6J"
+    "E}lBFI5s;*=Qwo)4w+D!=`{|K8zilxqSY}XjHR~Z;mWzU?;Po^Kt1nU$Ft?%&p!c!ZKmc4@{>;nSL{$uF1c@fV7(6|#qRXFs0*sA7~jD0C(SP3"
+    "+Mv<^p%1%501_*J-6g1_O){H`P|TWSlT0U23rxssk8~lXC9@#1HQF_Lc-G#^to}xkg=_1WK7$-w2kE;Hr>@j2APWWDdMYW8P@&gWj0@TaT6`~A"
+    "DPA#BZN)fKY>Qmcegjq96)o+lz~;=DNO$e7&~EPBJ{q@MbH6?N<JeQXI;{WDL*yVHLbYY|@WZA>Eo#<B4ojOp;*Ryv7<q{^*vNL5KFvB~nAs81"
+    "oChsHK8@!l=;gH<vv7`e(q=&m6q-r}T=&|LW<fJ*Spp_v8I%<oAME8x5!;57hi)9Y(Q&bSpyPVyjmjIHOBL@`oIZ5@(2bo-RNwjDPSj5=G37?Z"
+    "MZ9vO^9H>K0ltL9j*5$64eVZ7&et(lT%X&wb9nc}?!FE~u37?a6qwU9Mjbp@C!KXU_7=lha$6lX(ovhzCuoI@@j>n{^hRH85|i?2l*qTuJ}}tU"
+    "B=UwkO|d~`Aic{Sgql-J)iRB$Z4bG4%0syR*f%A@KM*lzj5Va7;XaYRSh83%93!IfneoY;%+SGQv*AF>a{hAr9^_VHluZd^iDO|+6EUPiFcdf$"
+    "Gr`P9{lF$D!rOMxUVA2%Fs?JPG~2iMBN{Jl@u%85f?uG#BWUrTh;EKMDC<@=OX<_S#ZcZX0y>@p7s3qe2_p4yHuU05rY}N&jFdRQt;xszt!V{v"
+    "tuN)egAfgKV|^(Tf#fzxnCD^4FKq|lO0v7Hi@~^Ij0AtRcmtE)d06vYhkPM)DAuKxU0Qz5;o9Ao=FMp16KT1nM?6z!6k>m^+@0N}XcE_m)7kM9"
+    "GinXH%8~QOV;4eMB(&V;oMWqVjTfJIO}o_@`w)ifjIGuBWDXa)`03&rc#?G~cN1#<VTp@Zq`~p%*4KL5eBW2OR{UH2uBm?N>pGrV74^+OJ{~h>"
+    "c$W^j$$ueK<HN=u-dDNSf<N`Wrix#W;MS`CtK*@(*TWK<vmLYKcBl)PjTMu|d7L@GEF`#e2(i<sF{fas6M-269AP+e>>$;ihb1Oomk#;uQ2lyb"
+    "66?%)wm+htyJ)1mHkWHo8L45{+2mP+*g}bdIWHi#wk)VxF$YuZ?!=Y{vM12UK*ZPmHvEymB9Z~k>4UtbU<kj{Rag+55R|IAi8lh~cdc=+eeWQ<"
+    "GF_1M0sqa8Y7YdIQ)FkY;lS^~Tfivb-Rj>P*aJ6hww<03@eZ?!qI3&_GHZ?_mx<HJ-Ql&3{2x0D!FOCs$HT1iLceE@hizwQy`A0=O<^z9;d0-{"
+    "=zFqx#)qu#6X`73mmH4<S$^dsILSY>&M-Xsr;ID+wYcZL<a+<-c}8aJ;!I{hx6z&UlKLQ<U`U3%vzslXM=*)?WUtH=BJ{8Y6R&M3M8P<30O6IH"
+    "7#EH{GJ3WjyRuJZVqZfJ@IRM;o&Z7!+VhS(^R(Zm*%g^RtO+NX^){`_kx7ju{D4|Xb7*T`Z@wn`F@rgI=%5urU&_Nhvy7q){4QnW%FaH~dcOtf"
+    "f{elcbB5FA;1bX_2$bmdR_p2I&aq0nzDgL8)7Vz5DbiKT5dmn9`LyOrH7TfC8oqVnku*6Y2Ntx%YnwG1D%8HSsL#UBSLh*fr<Ev}s8Z4pQ+v+F"
+    "O$N#N827yuu^Q4;1KLjK+bbgvtX`<{vj~2$5@oc4n`Hb(8U8Xy6fq$kj$?daB??Ag2wuiGgZ#ohO_hZ_Tye2?r)t0PfHj|xf8L$ON5GOLQACw9"
+    "l}S81K6;qgrye>kW|<fxT2e-VYE)aPO;mA7>n}oIq%VP%2nVBZ97R;sPSu!2u<RySB^^&j`^ArM0KP(L$>`670($O9^(<Jg4fcx;5zxwN?>lcl"
+    "Jflw#^2$nP$zvUN$x>q|Ay?5!D8pK6%1YW)bp7EjRbwu$w@w*nwe?nWG3jAmF@A!K2j);WO*Iq2Cq2&~1@eO$l^A2MJZKWn-i*o|$KgR&f#H4Y"
+    "{Sde1D3TUrmhFlhu_Aka{d~Klez|^`o<n^&`IfT0Z0yR2Cn$C5(~zfm9E}vC@H?KfkL*E=F_*l6Y0nJbxFh|8Y*FrW`Jawd0y7o4;PiF1`RROF"
+    "{-Dd(m9Ec1DEv>kn#9GXhjvX8aP)gd2N|sFn4yZx9ohcq?Bd%rcC|{Fc4RZL<T1T~UO%g)drdq<Ixn+?)_%&$MXhCrVV9vI{AMmxofB8f=ZU@1"
+    "m-pz*!z1QIW@pH>v!YTc<sOr8R-3XeIV|<iJ&U8`ymM5e!BLb$5u~KO13It3;6bZ=`EBbi#6~O?*Uw%*OK3t(Qm>XupB6jNs$ngyN{6+G<c0Mz"
+    "{L?<INNm~JhPl0!vKc%3&)!)khfBD%z;CrVxv!}um1a|U7<`d{>MccYv=t2jqcW@|-g;fk3ZtOW5=W!IDQ;4BLiSE<ymw#GB(mVW+6yXuK3I_@"
+    "VBq*HmQZZ%VGVg6FOuF)()Ib){E_WT%Ru@^^beYo^~rE>_Qu*6tABRaz&g1g8k~&l##zXCt|i>Ju0yMj7=7Cn2Ns2!_h7}sL{qqMt)Q$T!)r<2"
+    "z+)XWp2w0FGM*!*`tn_~1eY`VHamZCxpE)#9>z_DX$7q%I$g+_)_^CE{-)-ek_qf{KMVd0dEnonTn+v#^Z_wWfj_w#IuksJS%5~4p&(np_l%;!"
+    "6LwtnT?knSVHEn@CxTYu7UG5jq1Y2bTxawo!9v_j2&;gAmO_VvCK=_aNjyz*k0;J{XoSN~F?1o6RjunwA^n7reDGoYe}H}r)P1zQP-|LY;u{ZD"
+    "v#|@(DQ7$2%lWXad@rNb1amy0OniVldg!|^zx#6fl!!Nd_>TRN<MI6C`MI~}_TZD`o2*^znuu9Ho*1*l)efHSKR6zd&*J(W<N8ikJ@+~rvEmvt"
+    "SO0Z4wN_(P?!kY{gNiyvD^VI3(Pnmciv1wV<#1cfaOGyafOmAcTEZp9Nb3{ysXZE_T1#sfUZf}$Ug0HbMCNEWsmXWkb43_k%q|}m(PWW}AvT;r"
+    "Px}T&%UF%5t+Gbb1lA^Yyu<-fl!#JE2NSr02t_38ykqlQl)4;&)ZSCo&Zh^PkI}K=4B~8Snlv@7S~YatMX6{3D#xU*3`P1#;$KpGgsx)7pY6oY"
+    "W_vsFm%%Tl`32*T9`0K+A@l@1kOB_?|B1zt6%{FokDg*sm{1*t4+Up9|IyjGeZ(rkU1VDcppl)%pG8KkjLVFx-$<EtBXY_Mz);U1iUSnBs((;J"
+    "acTbz8%43?%ME6=k37H(op6K7EQ8;e?=0}N80o>$#(2o^scAf<cmn3-OuGKWr>0RANFVUBN49@^`CIV%MLZ~i;(2)j-9~7m#jP+;GnnI{6E8f^"
+    "CV$uSL!7A>o*zzM<zn@>W3w2kTP0773s{XkF;1pV2C<BBv?HAfp?R6O-Vdav09G#os}E%4Z2rWRv-#6?Yn43A{L#J$6);3k80T;Fh4dLIqrV3n"
+    "+KhA}c9QmSn6-w3bsM2Ig4Vxhbq26bA~i;*&Lr*^Gd>gJRQA;P)F|f<2Q4_yYdCNybb<Oi6at3On-&CAZVPUQP6kbcOuRPn+O-f`E6nW!9_i@Z"
+    "Zs3GtS^hheX@VE1zthn{rDh>?Rz=qb9P&`z%imzNIU``BQ>IN5p%bs^UZ$~hlD*Emz+*06kh!k&g7m@j>x}W|DUN3f<ButTc@2Nj<I}pA(N3t2"
+    "(ajL$>W=7+h-hsbt{?0%+N`=kFCI5(7)OBl!U)eGUT+EAJ)6;sFBHkEOjeyyRJ4KHdU|$wcwTK++vSa1ZhhO*-N#?nw{75RG^ovgxw>>$Bvxvc"
+    "?qST(F5T1M-_lL+Zj3i>0zG88cw@0?anJP|21|WAFy0tvmgei*u;;G7{@&8fwtA+WGtls~-#J6=V3yS`s+P{O?L4$T(Jo!0c5d8-;@jYjyVMS~"
+    "L3r`{dd!dY*H159vas!3TETO|wzG70g>5IBUZ<yO>88d&?c9OF%X&MQ38|ev>j?4-eO0f!3B$?Fp|1*>2QfBsN3v=nhtlfz=zY*vFute@HJG#d"
+    "tw348ah}E^D9@0Vt{csv&)eaxw=)q#E=zETkXRbW<K%p{9YvZh-PMlH_jx;Bf6$H)86)~^>kgaWM7pJbjz{lT-`IzklEtV;j$T|u$O_~#6GiSX"
+    "9uH|_I~DYb&FgvPMJcO@#AKLbzz1c~vc6Zku5{@czU^@Ig{I?O!_hh)o$mwcGnh}<Smbc@@Ot)jGREcq4)=`MYfgrS-uDaH7cy$cgtPusdL?uc"
+    "{6zFF=}^#c4686f&Rvs*&)b=ab+t29HC5$mXKrlH;c92<=+xQ&svS}`61sM}aT=LZ>qbIra`0i@5)#YOh$CRpdTmTD*7#8`?2RS_ni)C7Rwx{>"
+    "yK@oR5&6E*jt|53hjszA!*vf!&`2g_*fUBuc%Yr6IqQ_woJ#Fv?<upl+Lc|b{{NpGkI#$8<K?DIG(^o}uQ5`x!85s7!Kh-`0;nBJjR{B7irs29"
+    "P?oO)VP0N;_`SpLomrkJ8Qybgz8wC-4IS497wsL4qF(*Zabr*6;Y;M9pwz$t&W$pIEPvXGSwK5HF^B7F=Va5sezu+V&QUM{2Au62(psWj?aanK"
+    "Z%6I%LOakFS#PK2(0V&3t)p63JEPjNKidu%eLjf(5?<7;G#E2CFr0E}R<JHuucGy;UZ#U<ub$CZ)5|uHZgT*6uL%8_OtWmS@h#GKqAa=xamtW="
+    "<ZKPH#nD_~i^~eC3tq%HI*UC^Y0&GQzhRV#K9dptWNQFv0mVDp(b-LQYKLOm%<&+0RT`qezE&?22}(msgJxuOJd?7lKrfGR=6Fto5+*7>U<S+*"
+    "*YPm%YC0ZrE#PcTI$umKf4b!E>SpUqCLuwvqw+<RxMngf!GKvk0?dn&-T-A;&LJ)@=ZN7b-6>H*_5sZSXA~Umc)1-+XJbCZ@tujq>Vpe~PjGEl"
+    "q{A@@7M?;Mi3mqYYd~0bb_186b2j?`MVpv*8X2F#4WtDO%t0}ey9AmCk**A8U++dpRD<1|mS6!*Il_?J)}@!Aot;cON9F6s!(}7y%14(TUD7j="
+    "r#ojCt#_<TXQ92rdpbzh=jourTNCzpjP`?12Mvjq+(%>W+IDcb`YJ|tTyNS{(^)g!G}TDzCQFx=&R7^m>K*$6qULu7DZ)h>FxZ1><$MwEp^^H+"
+    "LnGqki5Ca^RsE{#gPO#)!b4qoHF-4yU2TP2ZvW25mmgmm?cj0@xpP)H2oK&FG~^Da(msy%s(mTggTyiGmJG@!izEA0?O;}Ld3n{9)(T^VvC^6Z"
+    "X4_v^|8<d<bANEGsy6?pk@Q<uZm+#(59=XXn{okrpx48;RUF(W4?kx8`PkN6p;#!Um>Yib)SfhI`gHIcH#pmgI2G2x*24$#=OxRuujO#VcUBCB"
+    "SGtLP@{;z8ypyegW8QGwC5LTZ7%z<LY)9QFckObx`u*yi&hewOe$a51)Zw^dc~Y-ck;e@eCE*@>YplvaUJ_-M8T<z_+PaO*sOct(R-`()%rTU4"
+    "Q84RrO$i}3pgjm=l2X-fZ?|V_dEttr>>@=<c44+wldnw8F6r+Y?J|^*ZxV7n8HN%TZ>fkaGnN?@nM^xH1Bm@HC_audiP{0vmxp!=>l@p<l!Z(?"
+    "z|xFZ4O(i)3qIZomXpYlOBpZpShk&Z9FLNTZzz-7;TWmOXWA($+flzqS;V$8VjZ=kofI!_Ps75cm7Bd_X%2OKzx>1M53AoV+v-0%`nBVCC|}Rt"
+    "K69|@iv2fZR6aejfpf6xy!E*8ytS0s33|CV7j_qty4K2pmPq<;iu|3_={}(PI`iu0|4+b{tDEH>Uu~h<S6gV$P`dG}EnjUZbz+KYUn+gcHD`rc"
+    "a+eaPIgA@j9vl&p*1}H$Gig9=HDWp99!A|8m8knHhhGY-ul$aD68QDxK*v)i-r(1}{E^RPyd!%@T1$?Il3!~-$oxQcE`#wdLC*05)mC32{~hVO"
+    "vUg?2V#)Pno8P&(_oW|Xl0OQt&XQWm-l(lU;fX1`lXoZY;NjKOJ?VpmC=x4&lhT-GPajOPr`dfAq8if&Q6H2T-6K<Wr`c2OekE?${qiGx3nGfV"
+    "osn66IJjVG#2nLyL!sWff?Ss-e6mO%iQj-kn=Kwj#$*;_pe}M4nE_i0_+^Ap!!vA>Ok_+H>m#4<+^3J|oiXdyib=bk)$tKe9qq$TPOTi-PY90I"
+    "8q&R<w9_*~+E$7LTd^XFT>-o={Z%Gg-j{xy`M&I&?5g&C*~gh5XTBr2qWVnxF6tjie?_b<*{@U|N%4LaTi%zxE5$n*M%TMc#OU4NgVBm`iY5Nl"
+    "OCN7}U+|{CJj{#p?rZOF`FjCynf#x<{1Iw@y{S&J)${LO`}vl?2?as`9>hQO_#eSP^?RP%$t?(r*wrK^)eL@K)qeZFCis3QhK29k{<i&XYiCtM"
+    ")fxL4dwD*^YsKPA_FMM%4$yv98F6Tj$h*GaMSM&DfKusX(|6?Nv#J|qJ5#jb%-zVTOx5}@wS>GVt*;Za6j|uA&V+95ymOawg?H|@!u{~#^2+?m"
+    "{2j3IuE7@)yiDl9UK@Ku`?3A=vCqdow!fj>n(>bDef#_NcdT0xDOBfAU7EVYx?C~iS3}CF+_TIyt@P>S=hOj%60d9-Fukqo+*Y<Nx4E;fL)k%o"
+    "xZS7aIli6V%)KqY<g?3t9raVzFn#IdB}0X#ob>rAzIta~Q!#MnyS3l1ePstD;Y|M-;w}&mz5j?N@A^E;E2MJ=iu_3X5vsMs9*omP>jHJrEitCR"
+    "c&G)S1k?q!1n&)gD`YRew*=P(Zrk{`!P{Qi>Z=Q^3wk5yjhEjDcmuVTknRvu;K9&?AuS=mn^m^%A8u+pqR3XHZ}mA>^pUDI8f)a3cVdrgyS2wl"
+    "C?0z(^Y^POW8+Pf<=!iM2;cRd8dCPGjd@3UFtd);Y4l?<-*^scBaf#alpK^CPv0B)vGiY6pBO*2{;TR&cs~D4dlihqf75=Pd8LMNZMRR@FVwsf"
+    "N4=NIJ8|THdL^Sfn#FG%i@l;cFRKlr-k#-OD%dL^yjFAQaoKqp^OxYPfV~1XLm1CQk)ebT93M#QnZ1&aGd|APE1}vy%c%THwpa3g+()w4-CuV{"
+    "Pl%(!Joj-Q#k~{rv5IEHU#i}TQ6x-XCJh&S&j$Cw8~8?MwMrN$(jziu%7fKXGw@J4S(Z#5A`j84T8%oHTp$ky_AyjP_*H?BRf}{N1_(n~^g&Pl"
+    "_;y-_$i<_FzFqznct4SN?lje?OrJ)kd6_MDF45~$qu2F0cP=g6TDo-ytBl_Kg*}U1i(LzQdJB}f<#zHfD>Ewd!pi*|8wWk@K7(Q9;XD1tsP2in"
+    "Wk<xICyMW2;sKLnvU-NWcM--Z%kzBjC!x(?^~8G+Bkl`)HE*ijbX;&=@Hy%qhHic77;)q9dvg$7^@F(j&7ne%+Luc=HU~Bb)xPXf2I7gccPaDO"
+    "u}hJg-B8v^HS*-r0N2D5i;-PY<j}f{7y*iGr(b)H@&yeH=!KT_rnIsMY3~J$ti#SV-lTETXp5me*N~K)40Kpq+N8Ev8dry8YKc0?6o;M=Xo`~u"
+    "J|8-SKL2Hn!62Jc=A1l!bK0!2HO;lNYE5@VL79v!LRhrUQAhUeo4yQY?;b@|Yw;8iy4UBiOHD^s9xgLjk;~)(z%pxX3^rRxIxW$*Og+P61)}Tb"
+    "^;<x1-kmx%eRgTyiH|}=`MQH@#EJ!S4=oaZd}$t98eqmQF<BreUFEfP_P=eeP%vYlQrSPCP|_7sDBA~i9zJ}gtX`b3<LnW~nfXi0yWZY$^nl~Y"
+    "{27$WeaXA_I1V@p4wUZ{i+TLi1Cf>F-|9Ng>9ji;h%Ix>5lb20YQNP!%A8C8P7D5^_K|8%Fc*iqc1||A#j>gOCv$=+LEmOJuhjQS>nrSTnfSg-"
+    "_vrieoA^1;GNG65E!|_iT!GraU)k~PkLyd!i2V3Vym}Kiqr&YB|B|SjYW(H))pj_V^2)<5m#^-c@0>4NcE7~CoC9ayQ_I=QZkO=xW#zos;l9je"
+    "KEb=hyTq+`A|r8r!#jH`fm!Vu-et>sGB(^eUcEBbTY0-{WlWRMQ?NK_tLUwKGS;`VF6qHwFEAr3V^eR#abu4zk(@5^owM-(htJ{RJCC0jF!u5w"
+    "%9wX9Kdiv<(%?&j1rF~7p19BvHReB7=-?}Twih~5@LScq@9qs8ev<EjjR*L78#ocsk#Q&?k#VTSN@P(e5*cc7uDT>HJlKzZ$|42f;9x|^B2kiL"
+    "v_j!|`vm(06E8#Od;3)=tcKivRqfLg<?{TpNrqy+L5%%A>OIjDabG*@<FVJI`2OluV0XsjCW;<po`@NbgEK>V=b4Jmb)UY<eU9>dyl}QJR2<pm"
+    "$lb^8iNp!}9F=3a``Nycvun3w*O=>b%KVB0IlFS&Pk)!&o{R4}?fbtx^6UW0k!SnAth~7A8Cxpf<0%@~sMff~Lmo4%tZJ=l&E<vWQ}0vHB59{D"
+    "!=sq_4*s!&Eu&{GyD2+G#nQ;-GklZ5HanN$ViN;K6yahSv9ag94Zpk9+|Z2gdmDaz_P36IL;0=a*Jt0|_pc7Nyt_YM{Hw8lMfuejDY9%!{O7@c"
+    "9^B^S)%`5#XX`Wb&o=$c>8SeCjsLLae{K0G@g?2<{<VJ*{EOi4U-NSR*(?7f_&>7$Bl{P@U%&F#oBv@8z5c(q{Ey9EZh!O2KfLx2ul>y{F4TY~"
+    "oAd!#KPH;X+uC3BX;LVuudv!f$o<Y+cDi``&o!LLf6?W^$RcIfJ&dc)?rEGm8$RR0>BAtxl1RJF`EJD3aYd~ijt&QuX3p+(M2_Xp=g&uubvX7d"
+    "OXid3Q|2Y}`{0=E=g42)zABlgcc#qmhDUG;>Zfj<UVRUa#HUv;-dg8y<-2l57?Zdx_XQ(;Bs)Suji%g%PBZLsy;Jl84wmP(GxhD7{Ur%l1Lp-b"
+    "${J+{RJ*|-$ro&wZI|tk70SE=B7#x`R3rj7PmY^UkZ-6@h}hqSdLRWq4RiN|VL7M6+Igg=z%`#KbC?~veT=nwhwr?_p{`)L3_NAR8F@B)70I0s"
+    "J4K$Gl7pk?C^^vj>XTecKQ8S7AK_f^hq9iaQor-iA=>)VHh+rE2)!955Qp4bIP2qQR^;<D%JOCX7sjh>1-e9Mw#{7~*;CwG^?V&WRP$VoPnV)w"
+    "f98bz@xm8)NU6>%#-j*=^I1|_a#_`OF28lV!m0TQ9W9oD!xcrlR;QMoFDOcFARRi2uCR0Kb$fqfcAghUnRBseVQ_ZvP?tVWq%?1DH@4dKQR)Qf"
+    "`6<f^MPUiaTpowxLS54_mr8o1<0Z{0jD8)XW&NoZjP$T6EA4(B4a&nzG4--u)r4wJ)f1EDXA|@brc~FqltOc>HtsF3yWRqOd3d`CtbDGUImMLJ"
+    "C(RY81Itovg2^V)OFgpQbX%NZi!y-G(JAZ&N8EWelFi937J}LjY|s~w?{JGqb=Ba<<Gd=iqCc$>8^VdrNqe5}wB^^uxz+{x#JZTC3^2s}vi#Kv"
+    "I)6o&UP7)Hs0XOSCyI3e^q!X3@e&>L6b|q1mNv(7UvShE@(-rDus&Jg-D$Pa>&HmE46!E1>{JCaG)_Cpoc+E2z{yJr=kCS~%}f`gRT18|V`*&k"
+    "C^Ob^?%2O|EDc&}=&#dVcaX<#Rnhwt5q&kizyvzaf|P-M)c&T_o}!^@9g6`^(?w>5>saqLs0ax8bquc)Sj8y#tz?*@TGHvSI{Z%Wpex3{+sXOd"
+    "P_|34&Og@VoxIGBzVfiP1BxX0_0k$Lj*X;bd44ExA)IVG;$Ps_)%xv~xD-y_7aWtZ@7L#^C=q(<V_hsLe0k{8Utr<+tJjrL(3=SP820?$n=77U"
+    ">?f*PqH4hs6ngX&-L^ikUo&>YzeMPB5L$5;wB0JwK#TXU4c!~M^##Wgp|>K{rIx3TWdC2eH@h>pG+aO1>g<(sXCFD*oNAbwr2Zz?{KMg87c|u5"
+    "6ww^5EUecavNmY5OW+J$k_|^-i`JkOCo92yFsQQA2>r$jCskh2bLVl6$e9;tPLU)2BZ`Xm?(O`wRjpNM>$D#f_Z|MkTBlX0jvJd(Ee%)g-Kc+J"
+    "1#dTdV(`3Cr~0K4aVoApcUwe!#NHIbPqt!j0-Yi|*hED(;1!>Mr!!HdPXh}`I|+pwQyMVyKq}0j4h=_+KC>6~;Tq-%^|O^s)W}&?!46v0Wmi(|"
+    "F8K|@<4u`=<KFe<8_+c^vl?nppC1@A7_*I<lKPI5j(R)!vtlmbX!13LA6wrq3(=q1aSwjaRi<Qf3ag7Z?dWS{IQtFP=i3j_yRqAHurnh1NTp)^"
+    "UT2rTsF`PIcyR=%EaI<Yzr%bRjbZCgU3g?;jd=ZU36i8}#-S_PR;Xv5XE3JHhO1aTKz*t{s<(jraftKM3&$LFl01yu$b0jNTc!uMP7S{ha`+<e"
+    "9JzO2;m8j52<1Mu^wxAXJE91mtYM=(=9F0@sY~gT%t@^oli;3+_`}7$=|XpXOm8N%g^(+u-3(!LDF@w}zqESy+1<4p%dPo$#_q1&T)X@1%V&?k"
+    ";bCi3Z_R(aO0~zUt@-p>^0=YTwxq(HCzVP|8u*{U(~6ZMG1Y<ZNm3^Yy-`mSE18jxLv<IkyCuz*28S`G*wUW!DNQLZWI;=+lS#=jG0`S3PP~sP"
+    "m0kaL7yZVX<?Ff=$6s)IqrTxL=84&ngQ9uZ?}?v#Cv(KEnj5R(sbpW{@SN_?JPz_P+^}B+|2)onzxUhV>>Br$gbkLKyp{R$&^H4_shse?+Vn=S"
+    "sNl^&MI*obP5-|O$|@+Wc`Gw)P-8FE{++;!_h!)6Kz<`{`|Cc5ox5%xzPIyM-kHQsaY48-!k#;rHx{uEtXC`QV|kA7UA*vcV<KMf7&A0*_~F)Y"
+    "Ytmry7_Gkeh2b?3UE#ZFW+Eq&sZQD-nsXmQo&QJ2+<rLr7A)AQ{-a}dAMsCnwTt#2#zuAmA;nt=8O|K8!Q9H1d)WL%{1=|&4I;(B>Gh|zo}bNL"
+    "$AmWLHBnTYVrybW<we)$a!+zzaODOI@F?q%jhMfkVTS`(1`es6Ex7-AZFaT*@$o_(Jmn^~7^+CSV)XFnVfyLXp%LQ##d=$NTRUka(oZH=6|P>_"
+    "DI~nHi`!(`1+7OK$@%R6M9efrDvo84kZ!;&Ww`2wYEd+p4$wkWkmj{7qt2G8h$AjoS^dSE7jKr;vuo!sfj(SXwY1SX8T$k5lcz5ks?max81Udl"
+    "MY4Fd(J>8rvnH3(0LdkG9;s3SXL;1pICq)6Ht6%ym*=`xRP-Cvxo*uJT~R$Ihs;&lp+6d<ohvw5XQBCci`}1M?_FtWXggHjX=yN5nzt*Q|IFK|"
+    "4z1^Qs@t}kawZS=b(nH&+k2|MfS1%4*5BBBs<!%{%lNS5O3nFV(lo?6bXUSIHUp}x%!Z$i5^Mu;PQrl%yV9O;K%6U5D(&#K8B^M+Pn4Z4L%ocN"
+    "Hj1;e4`d$@J0r!ViSMMpoADOruY-lZQ2j#nkE%DLbV={4KGJ@q{n!W<kKzxFA85y$dT{;EX+O|jG4}4DRnS{$+a#}hyZpn~SBXr#l^Fe+0#@}{"
+    "Q)poPO@Pgj0P$1Epn>^Rcj;5Ih#h8)(Rpoo2Ibnasq^^!?bU~C57%z59-qH3zp{FJ`S$Y4>iGO|$J4cks}EP7t{rzA9J?_8bnWTdh53VHrMnJ}"
+    "P0UX)H43T1F(Q>=)-eclJ)y=)1I=HD2n)H5L2oMqo;$K}aDIjgCyQ+vwv5SQtQZS=3rIVGes&iSXEL5&m*mCyutpwsq40ds-jv$Ntv+w19xQB5"
+    "ImhI*4yL@7x|NLuZ8%p<BN~@;Fp8p##|jUoHbbj{2Myw|m%?7+a(IX(@?M(WGQEXQC|<Yn&2w9>Z^>mMA{ATaP%5_Ikln&Jmv1TG626%OcSeqz"
+    "_olE-95)*0Ne9h~<8sKOk=o0ttWcL(m&uOHP>6&#kdV(D39l}rj?F|e83W=bvQepQKk$<2{&5;&mHtY<oIsk}a)QLZV&95%QtLEFo1&rV%dEGq"
+    "75<0uzP5)M*>&L$O0GH888>ix3r4Eh<57ph#}5ooQXYX?4A_~_6OiaLDYj|T;&0X9S;NPzSG!<mJ?Ef+o`#izw`*l43RJ|g*Z`oWWW=~qgzH^y"
+    "pyH9PKC6LQ)%ABGwzZGlpNPczoaZ|g+GVvi(C_f{ET4J%!Pyy7?&DrN@b%c&V+%+1+2xfJ_SrFVY_k+p6qObCS#8<|V<jTc2`PESc_q2&tbzrU"
+    "BO+*zz~k|N)9p^_PN5xDO9~>&g~xH#^^&W_E%~1{)kW$e#6Bl7#`lb$y;{{QQHPIIPm~OGT_ffx2M*z}rZ{p3R|mF$2iyZ!WOa}(wvKU12Ky#1"
+    "%irajtb-m+3*)BTBBOgPbgzRaC$k=Kwxed+fx3aQ6F#}rPQ&1lwWH5E9Z+2Kr`Ox8Hr1bLXM?EHaK?N_-GI40S3RajG0$r{6#La<nlbgD*`e<g"
+    "<tYZ$gY*|s4)pQTvx_vT3F%5a1!BL%xP&;dgtDyO7Rj_^+NX^p@*E9#mi8?DS<JJI)1K2WKYRJvre{BSw(+{V#dF&8y2rG~sGEVKaBrjUZWa#B"
+    "&l=1;+!tpbk%-n}81pTo7jG=LpXwi=x#I5Xja4Pwg4tR-q8S6H9%Efo-%0nkzT?pPeh0e|AGx21&t>{JJe7h>X|$^*hj}ivVC23+xM9fsvjWrt"
+    "7YkSDi%6@_dR<D2f%=H+mtAO8L{m<?c6j=nrCS;$`;=KKNQLmx^5`i%cf6^y$on|@_fcO12U4PQX0F8LwMhr_nv-coQg-IoT3eIls5obD%IDTk"
+    "tRs#q)?-Dbk`Il)8~okaRqKa94ZM@_q4A3KoR&1%yf|+}zmxf9w2MdPI?HRj$E(Jxu3=?R8u9hu)jcP6d_7o~cs%VZdv|_w>hA`xRDDwYmHl{H"
+    "a~d27o6Z*<WK?3BQ_f@LE<03zy5V#-v*K;IymP)|zMP2;Wp_3>8XO6`HgK|cH8?8ZgjPN#&dE8DJ66t=oc+qmoIxttcI6IoU0y7HQp4ig;e$-x"
+    "d{PQ%D9aI7S5Xu#=Vb1D-g3oi4tRX!H^H`;uUy-?T(*M)a{*;zzqP(gO#W8BizN@6Sci}vww*Xu?Qs@(NZPYQ%XEwsprKK-Vf0K}7b4kU1h#HR"
+    "v?9@5HESGc(&UNUMedeF1y)2*Bz$#22KBlo@HAcl>q4+V_yoal5O8`7vUWz*8)yr7!eFzX$kZDVulAb>nGDwXFymx43Zu8g%@#I@+PUTQ8(u5p"
+    "mWkSh^&5D2y`F0Ln-ag3v#)b$78P+7^u7&TTG`^7<EoQSdX_KLC8D!@Cu-oG9<9r)%P^&xDA&(Lq+jd8i4jj~J(d%tldxE8uFrD~c&K(X!hr}{"
+    "Nrvr;BsPZ0>b#q)`u0Ohqkz@Mp(q_2$8^T)n7tA&q2XS`4F-WL78jH|I@Uzl%AK8S<@23uWe#4l@<79K_Tb^QhI!=yael%eucmAa_lx0@Z{Umf"
+    "Bpl@>K<$Fh^A`IOT01+o0V*UrwVlTD!m`XVQqmNhvUk*E$Cb%)WVu`L*CKIXnGC;e$q^{PIaCHIgR@@?3&ae@DGh9u)-%qm`j`{4>&BC+b}84r"
+    "EN(z`(KxCakQt&iQDuTQs5G|A%A{O3LtM6?3`Ii@QErMrMW{H0#xzaB=>DlA<~-sa5r>jWYvt6DC1ew!SKydCJ9qSs<GO?8SDN!&@1Y%=K6&cE"
+    "$bQ$VQy)H=Mm%T+o0qmi$k1Y;`%DJ078kU(sFsi+8KIoiP%bkCwLlBesjJV?`P+j3h=-_LXVY@k339kS^z9ni*SDK?ddFn<t@rJ}v3?9T*k5ga"
+    "L-4nP|B0`6V!hmd`pRFu`d6F1JlS|}TYI*FT8B1l`*&+!t__^BGz^@)`{f$c!lrLPDXw8@nOsOO-ZIp4d83yvVkO#sgqiUWNohMkJ7kIx8S0%L"
+    "68kM}P?xKxBeU#o-DzpC)GHKDjbCqhgz$xUs@M8F3J;=4QXKGd?=E&~gz~-IYU7S;n}L>SjyqA)Qdk;8(GV|>+PG#_R&-WGT{N2&>nT2AEM-Or"
+    "<oTpqp@vk}aPl(cbWUEz|Go>_<%rcADseQs5Pwxt!D`=CPx!++b{+*_Kkv{K(6f!~N(puhJ`~SXN8C2rQdX?su@{(<ZX2&50<lsuR5Ve7ykrS+"
+    "LV=dB>LT?Ln#bin!zH3WR=VXVov~LAr#wA7m5s-iXLJ~edCBFKXLK5KGAM)6P_k2-&G4bJQ_C`G4qT5x^TUGqPGzEs;zVhpl(&hpvJF*<G2x-S"
+    "jn@u;VBG4|PrK0grp$$Hz`a>-!_?M&gUijT7m7;T<%Sb?yO+9G<p!Z5tG@fj`L*L~7uK5ZWz`>F>%P%^BR*T0EmV}Y>-vwcl@7?Uv#Gnt71a$0"
+    "m8>5t=`pq@(Fpr{`yC_caDw3<_>|Gld<gx_YeB$jF{to~pjHX7wQnQWqlcTqaLPjZLi%jXq%)Q!ber4porAOsdZSiKNJVopbs<yt61lhisFiyP"
+    "ftLG5@Pmxy&_S~{=zHiIxT4zQLH7kO`t-4WwZCV43~$E~7Mn2H<kR<`Dne<0Bl`?qu=g2Xy!!&ehnH@=A9^B)9Q&XT$>>b>rI60#Lq_lPp>Zf`"
+    "p@elYgmZ7ng7m43!Lz9rGG~H*WZM4`yo@Z*+ri`Ty?qd3^82rS`i7#&1(Pk`Kxgs?*$>R8Nw4y20bQ#<)~m$$<E`K;_!`oiT8|8=z2QIMCildZ"
+    "ag+1qxH>`)p$DSd?pYpeOcnbN57N*etvQw<;l=&so?q@^k#TRO{MP<k`&$K+CpxE{7@Qb9r}c8Ljk#dGKV~z+hZPzcb@{&;`)ceHdpt9GZ4E!a"
+    "CyQ7#Tzy%#0W+hLawb^YiL%S6zcUCIMCqAbVs^G6yG%n~ObRx?Nl}ya*t}Sot;iOInIb0(Mk*;UppSe~0wqqzqb@nWXVX*JL)lYuxsmj2`d&tg"
+    "u1{q>{&M#Rq0sb@eH}_MV!3<Irk<bZB1K{A*O|Fr-`YvX^;<jXg0853)cyzz;sfdJ%+aw&(CZ!@yPesy>4A(bbah|6&Njcv)D@>bLvO$j+J!j6"
+    "w#wa~l#s6k`RGk-hH43Uud60whF*aWJGePdwL0i|4!!aKd<Ry?wY7Y*^Wj-`1xK#hD@W8})JvaU{=xAB^uD3U+{k)u|KOP1H?jK%2U|y^jyJLU"
+    ";n9_&CT3<e=ML{$=yDzpa=)_&D0YW<&e11><P1y^WOyy2tPBqC9@@b;FM_GB#$IBmaG`6ViET$0*;6o4!>$2LDYvcT)wBx|@}Ub2-^^=9xi`h1"
+    "smuU#Y)gZeCR5MCsMdl#(|8H1T9)MpUu~zmxh`s4)g4FCcA@);%prKoo`4=>UF^7u$_bSzMi+F#S&s+yT^H0XZIR0TSbb1+w96$OuG&yVVl-y?"
+    "V68CT=vY(7!gpB3IHShMV_bD&n!_hus+KzSF~~oRWg5FZES^ng&u}*8M=SiFGZr(<ek+;G-O7BJ37$yo54cy084JJ<2;F-F!3W83c~q%A`qpFi"
+    "4F9}X<Yw}vHlBiiH46kgsm73E&BIKE_X1uA=fp_3b}(r&W<q*@B6OckU(A?IV;R&>GKs16qjj!G#2<%830S6~ESpg63H6zcL$9z7#%4cTq^oxd"
+    "-OTHJXOWw2Jx|vvG5IO@#P>G)Jt;B!ff<7TpL`uxq(2yE)1PEMkzr&sE@a3(uDyEgwTV}C8(n8I5<MBcg7Z~)Jkb(E<_BY||3V0T_O{^K7U<%H"
+    "QXMW9TNZE*Pcbq+5PXI@jT_Y3#Af|V^#2Y84hNc9^^I5>b7sH}QhT!efXNuOr|snjQp646_Go(<9GT4%ub^y3Et*CjD#X*b;dutSA(zIG+5HrY"
+    "n?)Q_moT}H^_EvB^j54KW!gE~TQRe5rg3IBO5@DF$xiZYz=+46?4*9tyS;b2IhSEFH<I?^WFw9ze0T@z<f{(1<x#%@)3D2yH?d=)3SZ3k;q4S{"
+    "p)$Ok`bA4BqR`CVZK#NLZM{VpLBo5P3`$R-JlvE#UP3XD@fuTdPhn4bPZ~-(Y6V=T6)xXaK>Y$M?r7+`Qsg;S=qdDUiKU2h9dmu^VuU_f{@qd<"
+    "le?u^{&g{RvG`)YM<cVylsbmB0GIh_5u;=WeKAk2r#hDL%Z_2S7fG*9&9tMIiu~m<@>qPa-=n?U*&>eyi{us8vojO?K;WABCxX5axSscGAu9rt"
+    "6YV<l>Ni^+yw<yEG6;G;o->;lLNSs_CxX^p-CnV|5Rx4Dfd;#LOTQ7g-eY=cMQ|+yqi0a>rU$Qmvt{Phi6F3-FdoiqR(t;AtN;8OUBiEV?H^zL"
+    "#pZu{jXv>Dul-{4-~HqljP5zr-hBD*82rM|QQHc2Jx0r5<5rKq-Sl(jTz>w_-@g3r=8s<Wa(nlc_g{VU<#%8C71K_<$FE*{>nHCs?Y#R+?MrXI"
+    "{0`dL>iO<w`Wv;we#h&GIKA=GyFsK)3PsCEMH)f_&>dxzYP7&ymr$ILRl5XdfT=5>OiJoER7W&1jowQNIiymmNG<EUxXhNa&W`y*K>574dT6<W"
+    "kO=dK=1(%U21mPNVE*EAJ8Jb~4L~oPoNpMbAIsiVKgO2qU4Ponsb!{}`NwNi?yhx!GtJf?ueDP<jscXv)DFFyJ)T3$Ut(>4h&i4CrqzLY=6Ilk"
+    "ad*|#PQzHkf6>mxRf>nO?c7*>_Uy(gdtMip>9>o^?0GeeodOo)&mYeX+DELi*T>ls(+<_xc7WShb{)lk*UqVBIvVzP*w4PV%3f!-P4;+jbjv5_"
+    "|NQaL5uIY%d2f|H7ix!Xg}q-V=WpQMf9X2kMa1Zo^S*b?56t6!;nQ@Sbd9JTdIJ8^{W?YaEa&~Yi~B=uvBz_fIZpPx25`;;e{^1Wj!Vd!i82t-"
+    "FJaU+fyK|WG$|O*CWXpS1t&p)aLa}*TmkeS8|hW%FG=8#W-?0cQIt&_sv%Wnb*4I+c7v>s7(8D%mI^}0Q4L(Y_PNWWN1^Y=X=_*<o3ysVk=~Gp"
+    "&z2w-D9e(nqb)mKm?$vPJ1=4<HjS^g&e2n>&j@(w@Qt|v?-9z&B0F-ERXj(Y<JRculb1#>!Ta;l=;{BqUpNlUQ^f9&^EqVpr_A*kK<_#^Kk#Rt"
+    "!;8y@*4v>wx8}U>)QanQM(<$0{!%|ZggW~iu02D(dCm1aFHx^z?-$e3pKs^ARoA$2678%#JGsn0&r8T2vCrWEb98^{yr^GabUugle)jpnwZdNh"
+    "5Zm9!==%J*^P+L<BzuMM{E-#`T_b9V>W`_8=eXTL$3;){f8P#W9cqi7WV$vtkfEY>mZ**l9knySoM-!=ZRgOk^UmW8zgwfeKs|!$)WfKM(y>rm"
+    "9cbyrcAE3f7k3x56r3-vOFo!>dyxE$W(E(Y55d`meGYqeoTzf??VqU1id=M1ZPAg1F}^NkXwT3dU5XR$o2$rWBQ5p&rtv&m_8}{|kNlFTtu|n6"
+    "DgQ=UI6U>cSR5%{??m3el5%;#$uT<rK-Au})Vr{C^vr|XdW(7Xk=X+x^%mohL{4;<i5pI8kw7sVhC36G4M5)B(qzBbPg@&i2Pdt4M&v5cBlUTG"
+    "U42a&(pccaJpjm6>a*0BA0bjjec6;cUekkqN}v7X@#i8&XLcN8t}NAYWibY#esZ22pK(9tJO09R$lf8>eBm1BZ!9x)rhn1BL_hq$?iUxC&$9j0"
+    "RsZjw=M5b1fxIvCzVse|vCBZ`8eA{dI@jC>Jiom8jJz;zKJ)zY#X8>eED8Lb&S&leNDB?nU#Z59s!S<iM^bh)Wn3-R%Z4p%5y`j$SDh;mNx1^H"
+    "h@^xocHZrKOUvu^<^QYtJ=d7IbnlO^^Tj`y2k$z^!&Co%ZC@VN<dwEBJGfEy-IRR^;S~~Gfrtbbs-&QxV3mq2u1#H7T+?caK-J6$5>PAcxUi{A"
+    "$5sPkGuF;%0+=q^R-&fYj4Mm|V>+!1>hF2ZdEWrGwSM3A{dz9bljVIl@7dqy+|PZJJYC<*NbUU5JXVe^&(5oz{aiicKH=H31E%#I=GEugYv_G("
+    "xtC2tuN_iXf+2P2^D_CN*ZzMfPsGqReVP2wYbnc@ko5u<1~+6jWFq$$sOW~FU!pz?pJ-4;2fSmR7+tXep0kdD3N7mub>djY$Y}1QCo^r>M9=m&"
+    ";T*!@8~~qt^BMc!+0Ks3+~<vLiRq2!8qXmrL4-I`;j;b9_M`94LA2g@<k^w__l&-x)B_d$pFTVNY=?0}6L{_&2rAcsdS{1l_5zC!^=N>{*eoH="
+    "*GH5Fuoq!s2Cnpp8KN{_XHg<@AxdWWx`1~WFd3aU^Hzw`gpy9<Sy-i;&JpC`W>}?9B93rg;J2~g#ZD*w-f!c6w!dTlofMT-|C#)S{TGl|ufjUG"
+    "xa6V~_y-ROiLZNlfGPu+HddH09R5Z5sX?F2IUIv2HR$t*&zZxqhhslyK95KVMwKs2DZ%SP|0z37(z?*SQ~xRZl%%~=_wwPFB<<zHzMmcAej$j_"
+    "KwW?vM%+z-Qh=Q3qsj39m@8sYD`z$Igao3SSUw`jEPt$Dzvw(OhZ)7Qnj{-@jSKr1GzAt%Eidj@Jv;WSz?e|%J0mJRA%9+RRC-kU@6|JVw&K8f"
+    "aPw9`GzH<VERsR&4pX{KC@NY3+}rS1&%$1-^+boJp%$6fi&hDRMBRB?9zilYI4trBatj3i`GlYeZi^yTGqd4oGh@mc@v7L&@J#+JkBqQIyonx*"
+    "1gn{e9*%$@2yk(-O5#zBnv;{`Fi&>ZT#kFr*StpxOn+0ff^J}@>5=BTUh=sH9y(+{RRLcO^(_nllb^47J-<7yo2m2mHP0)C2r`IKN?V>^42<Cf"
+    "t<$ELfG3gQTp$sBQp(E*3Jsv%u?s&1_RQsJ3nViD#3F*L7l7~1qdU1fxx@p#c#pFlfezZ^tP;C>W1s2=lmp7A`g>#VjeTg3pFgy}H+G-h1A9a}"
+    "Jpj!YzysUixBG}5&@ekvVn>R0&<ZB_<+z7DRQ`L&yEks19hV<&X9M6#Xxgyph~`th)~Gdpsz0IuL<z|s)mLgNnkzMD^v6hUM{`B<F?feLz>_r7"
+    "l)7@boiloa@r<6@0qlwXD144r_x2wFqzb+Is0OTSUTo)*u?x~ABihj#PwP)Znb3~bsDq?6;?-yLm_MU`u^re=^q(Q+!JTE7k(TGjXKMXX&1pTg"
+    "qt+jT(*4>F#oM4A9Vw3v%5wzpHi*6HB4yJV5pSb|vh6UHjoPV%gt=eqZ9OA?e$)}8yfIqBgJ%FQ@&M5h>n1#Sz>fBu-quh%*NOhub<pj)<iqKI"
+    "X$2R3kV$qxe4prcJtAJ?N6*<AUO$F@tXo4r-pd)N?@PurM%wP!2e@{}dU#QLVT*pM$3AqF^q=cc=d}M|?>VNY?T)oYYwGvgOH1ljOX~IrDFfz)"
+    "mq$(7U9Epnd!ZezssCX6)AC^X)Oy-~j%iw;x2k`$|FnQ5IxetIX#L>-kCJ{^*^D*~V4d2be|gYO<*)9mi}VvZF0hZNp*I~R{TXVU*u-(MkCbiD"
+    "&OXhr#~1DM^uCUeI;v#v@eEtG7ClXsFQ{kQpJ{ozj93a<KeRk_bRLB<aSTdSIix(xHa$OYK<_ak%B&Jb(-9~g)Dc{L8s<qH?|5H2lf~aJ53L=p"
+    "JZHcvSDquF35ER%`;Qv_7ThB{zJALNZLdqDAD+<<_UEITOL{HV4{0w<M>Q{=H!w&0&rv<r72AKH1emAu#!)h-4YxxOeBpj9S|9Qeu*>4|umflF"
+    "jwJ6$e@%QE;gAc%Uy~F@aSI#@-oY7HcyjLG!maz@Ulo{k_5uel*vE~7#B=Z>S|Q=cs70Ahz@zd8WzzQxLOTR!=#0ov*gb?1-Hbo9lj8P8a*7*$"
+    "y%2XrN)trChht<rroG|gEkEYbG#<_fUbp?w{zLoMZP}PFTP_ElP1kqXQ{T1jKS}?ah3}TS|65GcT8}qvX&mv_%v$*7P22Ol^Srn1SUWac?o~vS"
+    "5N@JZ%%)krZZ*w{>fXF<_omI8Ht&oaVK&Wjn$>uVX;yFAOtbvc$noUdVm#ztHUHDdzmECq7|em%n_H-u&sY<$v6E|1xZP-5@ZtuB2JsPX=<Mno"
+    "5&{v1=I|fH8HQU}jk344wHrOk-W*O}t!yo<tZb}o5n+(G236tV6_B0~Q3~hsn8WA|#C)QH0?ALpb4AD}0e?9BMhL3o4o-L#UhCi#Se|L5DX`q#"
+    "7}Ae%VJrLHjW$NN{)2#059zltS{qmPyY-{GtToBc>R$o>tc@1sR>okX6(o!D5e~&=64-x8P&auIME1d+E$t2DfCEO%Sw!uM)E4x)FjJg_Ira*S"
+    "L#L=y2RFiC1m)-Yp<f`d<4xw!si1`(NI%6$Jp2vO@B?KPK(G>Ax@2blX3&X%yDxp8A}jobMOz%4%0BQH`U}fG@FkITH3!Q+U|HKI74OPhO;|r1"
+    "{ZU~n*bi02k~l4J;cSeZ#Mm_dXo{-E`+~SPGi2aqBlj=|tS0n3z({2HPw=0Rn1SU1aNer)Rb(9bl{Fo|S$-BVZDsq>lXdgi@lFSarVh*_uC8qV"
+    "^77sKRhpH}=_}zxcxvA2qHVzRLsYH_|GhcoB$3Q0D$gT$62O`tDpsO;m?%*)tERc;WZ9u2W&Xyzm8G>sd&&-#D$|zxMc2S*Me-V=u>smPD~dK_"
+    "j~Kpwv2&N6t~+!ug!2!#_K|gm%vQ(r&+j)7-;ifgK2}Ba?ICA|uDO${d>ZEFhNMl%<->_$xFQ^sEck?tJ-mKSLIBI<?;;80&R}v~b4^^$ErJ%7"
+    "r>oFS2dCVH<b17XoDQ@Idw`d(&}P8C3(|nS!d5%lFs2KVVT^V(`*cXp`N=M(ek$FKx4iaL*)T;FI?rmlWrAguN6!+<rkr3|$FhJqm~mGDN^h7S"
+    "0DY+FgQn*N=v6Og&o9vX#+_gMw!fvc3^C`WWys#nJ$sgx4fA^p$ro+p^7IP)7IQFOLc!;fj0yk_9;P|j1LkgSE{$*)XL{Bi2h6x!-UF{7b1dXa"
+    "X4fsAA571J&n!{PRMHI;NgM|Hb#NMus5gj%^jgoLiq3R0OZnQQ@-{Hj$Fb+87QTRx0{#=eDxx|$7kuM8V}Q#D7#Xk2azj;dz$puSfCg!S*L;uO"
+    "EUo=DdtfQHcCct+F4<qQR}m`(qmd_Y9+_D|VY{>O1ddts`<*2ie((i$0_!Y90zjP7iJA`}hA68B)V4td#-zuMSEMb-TT`?Z<BK3x0_wE&P!ZrN"
+    "OUu#6i2Ce#`K^a^wZL`^e#_PqjURMqbhS71?ahicX|oz@>p^9)rk2hdg<yxGGw}J{FM^HOn~2X=1nuN36yfu`FxnT+>+@Ei|Cz@3wq0%mPkq~E"
+    "^8CIDMqzXQCR`(;;8dE8f-^HL=~EUJ<I}3I`Hj!;^q{c~HCAxsLwZ(P!}%zFeAan0zZh&@?f_3=UNNek)--~568xe<;g96t;l@pfL+<2!8XY&u"
+    "{bGzmf9ZY)hv@vmi4957>1GZAX#r_MCsCr4Bp`42e&aNG<~mKryTRB8xP2Yq`S+2}x$$11!F~1f`)9%g!9~M50UJE0O*R2e3OQ9eI@5;^iHk7@"
+    "?j!Rd?}$d#zQy|%V|3*!=9S{^=I-XhfX9opImO)0x(&J`@op(z?}A$P*UVpdOTAvPjCarWSn3h)jvOFx8Vx#}T%0GAC^|7C?G02MfK>-(&vZ~q"
+    "$G@Jx89oDyzGP<NB0L#})emqmsI8U;ad7!t0Jj>*#ipgNf;G_})~slFU4fD8uucL(PLc#sR!&8`K+7W|Z6*B1529QG27i;53BQ2|Tl`H_H1eEW"
+    "+Ing0dSo?nyC=V|ysx|`&vyGHwom_rq)!B=1O~uA8X%qWS!(kQ@3#21_zG{S4W7aNZOq@sU=Gf$!$4`)J<2mGJks)%cZFw#=PB<<i+HP3-s{}f"
+    "xt;QkhyB2Ivak8|YZN(qj`aGqwiKvOk+pVuaKhxqlZ_`6CMN{fe9)>nOU4wQEkO<$AB>IX;3Vp^YPm|@`dQ5Z8nHYWHQKPUbem%URd8zE(;yek"
+    "M*LlkydJoW5<!bf6tY}eBWqBKq>dq?kVJm|-25f}v5vu#fU~Q5w;i2|rKrhxs{935V=gA+x_m72XW7p(ZI&X2szHAHmJXOoNsKnCRs|JKCaa(Y"
+    "B(^7s5=H5p571vEVpS0Rh3U)FS5SYTzbJnz>~&z}E8TeDTzPYGZP|(R6&MegI~SGisHI4!y`GWIbWQ~JDbExR7icjU{l?`*E-R)Uh}#smaB6@{"
+    "bVx>QhBzZ`rXawLL(fw+D!+iz-KD$B_7rbp<NtTn0RM+%p=4&!<|fU4m{a^SqBZFn<oYhwK$zSj|23kmqCKKR><)Sm>*9Q0MkB`k%vCXurBn~%"
+    "pW#QtZ%c1WUj?n-!?DZw>%!LY0YMs^6At_-5fGgaCYrsB&vBl_JAc7curpeMYu;;#pfBnl?Fc&&GpF>$3*Jhc<tT(rO<ME<5mgTrO)PaZVed=J"
+    "Vedd0`W&EFG)rbsj~ja6i?));q5zzmJ75lkmC6xxz$T;j5A-6I16q7#(dMEpg#;sQSW*zeVJxcnipk5^T6@p)6DHCUW=pdi*Mz{s5!oS8PWwhj"
+    "St&vjf=a>?ro3XFFl8v$K<_r83F%k;+RoV$HtIe-X@=Z?LJpvVbAyD@frtDTMmeLM>M8!S(vl!9*xY}p9W&kBK@_TLsw#<#N-s<TWi^<+{VZ~V"
+    "B!QsbvjA{PV|^_ZA(9!2$*>~>U7?}nneJQ}#>KNg$hs}2J>|WSU!)hs*>2ds?uhTg>Ut6Jy1}=_-C5gtU0Er>Z&tz235m2!aPhU+xkbH4dq{go"
+    "wR^;fy|G`5Z$qRRFp&rEn0i5aCF=|64v2i7=6Xu1Rsu7cyMyz1%TKa)%0H1tf+m!&^NzU6<cc^LMds@#t)B$g8^?8%)=z|}1IP8CO9!lqvwa=2"
+    "g9<VWR%Vk(8i}N6SIu!@BH_V4f%C)u6Tmniq!>hDv|m8*ls9BF1yAu}ydlL%Pd0loqwHg(qwGJZ4Ts!F``yZ|@~v{rjkF(S|Cz>%hk2WkBkgIj"
+    "8R@)W!Y1Jij0oO;0@zc^rx-WE`bQPemLKfUZv=F^1&rgfn)EGGjQ$hM9A@tFhu^!FN5edB=3s&2$;=7%2wZCGq-TlrOc8tG&{vx1doDNhoG3R)"
+    "5vu0*Bx_?3|3<yBJ>n7%K;#fT^nt8;zAk1UtDEGt0!0W_O&gGIa7SM#>YJAUj(UD#;ezT-h7%3%=Pu|y*$cSEK22|P^-9Ab1Hl|V(X{L`oOq%^"
+    "^x+eY;SeGnX;J_azam4sRkuf#39(DjfMd+m?XF*yJ5#p@V^Ixo#m-E?C(3nlcwbw;x^*{xrj;9Nb$b*UhFY2m0XeIftzM&kOOXUo4uSJ079`az"
+    "R=hTEV*OinS!$VDRxc}n(@@lk#P^Chb&J)qx~wXQ|EdFh5w)xZl3E6F!4Mm)n5#%eR)Z*)gkZoi#^wOy18@nzj<8A$XQE*n;x+&$QVD2^<%E~S"
+    "R)HGp2FRDh%?quP(gbn+W(lD=f*e3O;JzO5TA=dG_j8*cH;*6}=ZT}jP$vg9AmD^Hoaj?ih3Ys&I@06^yHr1qD1k7-kEr)1IIH<A)4Bz+R8ziO"
+    ";FON-idC~1yIyFYo;X0AdIBdr@WBscAvd_MIq*%7t1@v%>E`&ECpfpvq1Pxv>cfC%drC_<M4=@2O3}A@4fv<gTdxYE{(00bQ}cbzRi0h3*MNJM"
+    "j%?jQKfeS~E72)z*t~Oj{iga&)thv?pckC%)f6t!?#4dQ3%J$lP4%0fK))dU0l3Sde|%s#q*_H8FIu+vIVJ?uZ=u{1g$oh?r&?LRx=X3sW2nuY"
+    "sb0hNft{JERnX?Ze+&Hqu2yAgw`#XlEu!l>@MM6tFl8kHh0jR^NthIK>SgtBsb%vgD(2Q@)sa2`pTCAZgY*Z`4Jb$g4bUY8Z0vYJ48|dBAnPw6"
+    "R6}yYFl`7g5tjglb$W1)fa?SE!gBc72OtkvR#3DGD~R0?H;+%_CK3Rh4+@dQ4rsZCM1=_fxt9<Qy#O$*&@TjB9{@xjpF|bHKhT*qhhN1)U*K~q"
+    "yn_c9z3%5e!ivU-bR`!sYCdX~wM^AQOAll{7Hh-n!nMp99KpOxJ|nE7tfpH<TKhsQ(uP@eTe#g%)#{pB<O*ilMFazk*2kCKp|_BC>~o+wyp!fm"
+    "<o-6q`_C55g}6A5Lo761W@7XKKSr7?&vfSI2j3+wFue-~zM~>jWcS3h4Aa?_v(OZqkGecmdlET$@jY@_2&YoN8J@UF=5XqDh`ysf5X#Ym-Vxzs"
+    "IC-B;U-1)i63>3i<%j+TIQrRd9bBIGXI?a3G@Z)~`XSNVdV0vY%&|W>m!W>qPg%b)O~k*dr+Mn1KclA}+o5*osV?2|6b9q@Fvb1)VkDQdVXh*C"
+    "#s@i=>0;=tP#EIpnCr%!3Ukaj!`H9HGF+z?%W(Z#E$fH>R?9}&56zFXpCer@TP>R-9ln0mg&}h~rn<04JUA(lLJ~jXJ+yx;erkMbd<>^&c#4L3"
+    "JV|?CkG!hLulm6L=*S25G#wp@-kJqviFy7)(1(Ixn({W0WY-P+th{Y=$F3Wq#OS=}bW!5_H#T*Yw=F316XIv(ZOBzT0<TEN&z`?8Z)Q%`oGfpK"
+    "tjprhG@of=#CTtrzpTgnNb-*6hThko?A|0e(l@O!_k;bL*7OxW`N5v%F#o0fm+Yrs+P`l7x;4Ig$L@9V?dy<xzMf;GF;ZI3;S83C?i2VV&u2!G"
+    "dge2H=J|Sl+wQ~BACCU}*bhfdv!ZSJrp=f3e;q^r&fmv=MARL}TYhQ3mPG&nJE`q>)?f3^$iI)JKHk!@vu$VFIxaUhrKPd#Nq_|C=%hMXH*PjI"
+    "p$ASV0v}8%cXkZX{%l-l&HfuVYij7OmvY&m=O!(k^V<M#qyxM6xQWleH3u+Xv!8N<A&-KDFj6%h$159~92~G@G`(XtjnpQlc!+fTJIVchEIxPq"
+    "X%y!FOjfFCR&U$BZHu)49A%^N%8$Gtb~NPfwj)WEQ|@i6nEV(1Phy%bgui0`k@tU?|A;^LA?lYS*4n*0lAEVe15-`U5uf{fF2K)UF^{*5w><0_"
+    "Y5A)8DX(vr++A`n>)y6?Zr{cIR|>vyNLS;Q1^t`(iTO!<ix&yAY^CR2@lT*MOEL4RFuH5c4*q`YvfyPCt9MH#UR}~%+oQpqR`u@cT^-<exh?&-"
+    "xPl)QpliM*{Ym_<aiIPU8i@bm{fn7q$@$f%Q62H%@3v+KuMhrycXsgA<e#&!1V78JCjTv*-r;}5e*-`N*S!Bg{$C8X_cUv?^SU)>hsz-+1;_m}"
+    "n8*L4-wgjhH2=H5pNg!_BuzCToL)A)2KwzZy+-GC$(%vmQK~%3m4l>7I3trZiO$Eu$%AWxFy_~ONQy_IxTX$*$)xz+jv@F=ibs0h4@nW)kftJD"
+    "o4a4aH0Mfm)q@7rQQ21##mai(%?9fSP~lVQD|qLncxEI)^*GRbA^!6~$OYrdhgJx4EMb_S*l=9Ez)v*S!SUC4Q4Wud=&c`3I8Q(fvpCNtJ)*Q<"
+    "jMqXOWs`moXWrS*;mi>e$>BT!+e#3qFT#C2haWR`n()}2;Q8bHy?=}!Yct`)4-jnL0rtMoBIh?oU*b#Ps7>`Vh+o~WL7V$E9IpG<c<iCryx+s="
+    "{XTYUF#S(4W5e)cLoj<}4;MY(#52?Sek0*iY+2oR@|p3O@yC-bu&Zrf{j~XMvu-u+$JAbkH>eMzQ5sQ}LT4ITvDO{%OcA&mylwm8C_J0{aMatj"
+    "FrQLxBXgWN2lGRJgID0Um?P|pF7y?5WZ1XqEPyJP^cBX=6vCJ?1y8Cl9)iBYoKMC%eXR#&t2$4d&2y}K#tra#$IXX1ylYI9g~B$+x^5(=1p)Cp"
+    "V+J+36t)F6gB(qlMvpMt?r}BwYBKoo%-*&8IqN6!1NqNc@7jGi_P<#Vl#t|Kj{RZm!`h#u50pR4et=a4Pc;7{exQ5@P&V(_{V*0kL$-yXc7BoJ"
+    "tomOm+Id*}i~MKV10~vdp!`Mtu$J0^8CHt#hueV}-@_1Lh){vjc$G)57`SAiHB=s55qK(tsXL-epv&r$J&_r*x+4_s^$b22)Dv|kg?pEvOQ3Kk"
+    "F+|i(C_MdoAo>K*C=A#U=$IA;|MjqT`u+!Y2E<Pw4T!0o)?s#@{2$l>76T|xuN>|4%8^s3Px&G{Jq+5R_q7x3v@knqd8Ak#-Ak3nDUmBruXM`I"
+    "!SXb|^)mN`r)WAsS481tGlyJPQ08NbrBnMSmg@x9p<KP<YB{Jz3JM_Ct}GB=gKIMN#mWMvTZ(Z^L1hg~x&$<$iP}WGB}CPc`_h84P4(0kaXXer"
+    "ymQKwPTF3&tSOy|Gu5O#EllD>L=54zId0F_&yfBj;Q9~NPcOY+F{x*;(E{arzJ7q?Vn}<@-@tRZ=~`0HY+X@1z2x(%7ql1J7~byHY<YS~InfU2"
+    "2ZB0^;Wyf=>o@yPi>VCPV!NgIdAIah9NMX8>Y>*Uw=<zMJ)?1P<Kpy%6H4=DAFn+K>3D74EG;PyCh&9!o``7zO<)gG{kYRQ;o3dQS>;jXf$Zq>"
+    "T)Ifjek(o&`oZ0#&U?Uf{EygMP=*FZEv^e&7jhTxPkcv;>cR6|>OJfDx8kzhhStw}p?Agi#1Ex+#g(Do!nOCr55%{`SK%){B${IPA;wbSJ|LdY"
+    "n+LkF+<j@;`q_uE+!0k^r!o|;eJH*ytqi*+_yrM!;yVy`%=PE4mma6Iy|{S;Qv+!)Z0A<yj`TZH9#}1yJL13af8WmU^+Rgs32Ap~XF&X-@{s6j"
+    ";7+COu4CGvJha`>&STQ<FJotD|7j(5aQ@K>3=HktS}2be`a+lVw(Lj}wR25yVRcIMP&-wFc09TJqIRHcpf%INbVcO2DtNc#KgmJ4)eTpqZ`ORX"
+    "Cc$cWd9aUx9cUS}qk_H<3h=ciJD@1_hj!uy%hRE`-i&q{l~1HkYy0GArx)VRFG>@5TCh_uMmwtK?67qefprD?$xtI??6|jtcM<%d8pc9P_%*SL"
+    "QK90EKo^T~=iSVctgcv9Xy1}+P(OW3s>6O`-2pxUsAo{%CV6pp92ut&z1%G(?InFmV%TYW^~7}vN}g*kl?UZ;0AzZYL4fuQZ2uV`8o2NpQQ(HY"
+    "!vQD}&Y<&LwccIha;)h*Rv*z4QApO)E;7QQ|9E2G!(1QEV-W+S)qy!7q9q2)f|g3$6(POAr%>lb?YzwTMaxO&F$3ujhL>Ik4Wu9H{#SOoOzWTy"
+    "`tx;hFX?;K&J*!<c6>F!Y^(c&eFA3(`ySe97-FZFwNnj!p!bF2%RuIH1G%po`aalO-q4fro`tanPh`{%*4%H6)2=^Wzhu2iNbEkLuePtYSNY<3"
+    "1Mf@6&STgQTj_p-)PJ9;e*S3Qp!<y;hPKxeQny$?Ezol9>^g||)$%)b==kE=3)I-$wQPBGFsA6*+9BJl-@hB};8@$DPr5m{H^38Dz!n3ZCvACR"
+    "V~IQVpLSWVv~V(aUk0*%(bW{@F#-0mov<q!5El$vzn-sWI`82)g;o)_OQAo<8Fu$k_DbXRJ&H+vtRBJ6$wc#gjbROPn>bmdr8l*eH5C^7isGHy"
+    "E?<6juD|VON?>&QMcF~)LF4zpeWB*J*LE~_G`H8*dsTV#$w4hVt4~hX(<&c@50+=VKkno$guZZshBb68_R^f6Wy>Zg+;yb2u1OPI>gRMzu}`*3"
+    "6BnwI2B7ZiVRjS-I{1_Qv0z#7@Odo316N;cRZz9?PT=M66ifmy!AIq-AY)d+Q~Bh&4Zvzq4gDE+VRRowV_v`x+g|g%S{U3*w18%u!n>N-tY#Em"
+    "b>S+hL2i&&qh76BJp+8npjeJ5C)SSJ%ddm&WRF4jKiIPdUbr6{-k;llbKZEFar&Zl`MUTCyFVnKGXFa}So_@io&y?uz2cW0r#Pmdg;_g&BvCsm"
+    "rjW<gkJhyRq4iVc!R-_JSUdPs(9X`!PY4GKSDtFI%2dy4P)4S93Oq==dptibAZ8Ibb6RVAlCQ<~Hb0d;mGw4v$CZRUCiU}J`m*<RUD*Q2t%fWt"
+    "Pkk0B%VkxY=0n{d?tg~1`{25BP)TQKw6n-q4Qhh4o(n>LdtRl_7cGne*1?U+c2IF%LG~M)HKl+jS*6GQ#wyKDsOd$<TsKGmq#MPniWg0};UobT"
+    "w2i>3b~zD{Qh6CowKV0;(#`GD{Mh^>oXWPw8i1Pw_df%$H_*);$g1L10V9ZRj>NflNtIWXSMQPp=igrkxxF`izG#Qh&&{hXFz%l3KV}Xqc5!xQ"
+    "tXO5_?6l53t{k+}N@m6v*`f8*HDup%eaQ22E4yC6E>qSjqvNZd$>kOBRJ<428M<GsCePhFhuG<PfgRlS5IfKhfi;C)Bj9vIOlNtF(=$Z$N>PCl"
+    ")OX?UVUGkR70{YbaPE!M#V9<e|AWqB1!P}`Wod^p<+`?nx3l{SHNSQBQ{{CS?|sVF)gURO$Iox-J8y_2c?+>Tc?(67SIjEy?vA@Vt`g#sD(oJT"
+    "7?y`jrQNqa_lc(PHSyhXm{%}$%q8Z|xE;0+Ay>!TV|KuO?Qs9r=Ubm0FWmp&h{e4Jt)HDRZ|E3qUH)}@P0x7Mf7*;`GhX$do{_rpy#A~HulhgM"
+    "r><PO{Jj2${vZ0!>z6KHyYVaicG+I}dCl65@rhp<x68N7zcNMw<|1XmN9R5|5x)QtMEje-zjt##oKrNlal95yaH3JHBtAoB2Vet><QQjNByYQ%"
+    "U(|V%;vDdtF~7L;CgKM<T?CHVFe<1-S|X)9oPY<AsbnR|z@ay_US6++B+r?;A+|(HK9_EY^>qSv#JCM{psV1t*5-nDds}<k1@E;s=f`x{qQ9}b"
+    "_WYQZgYBA2axKKxsdu#=?{0n|dm!s+Za9#a->W|=t`zrbP!R<pGe2uTN7<$Q{NY@tQzF3=nZ|=>o3HCTI`i`3yhc+GNX!m>Y1xPo*Y#JG-_@Qy"
+    "$DYL?3bvdgk4npt|G>d<UGSA;Q2q<KlAPjtXUT2pEiwMP5PJolPiZ<Fp6$xz<H1L_Jrr}<><Qtz5SlBnxi@Zu?FRDth<OO-dHC<1{r6+=JP*@%"
+    "V{)vy{4&^aLu4D|O4w+C65ID|=^15DT!Aflb$<dVgvSukhg?F2*a0z3*L=_qLlf@YRiOjyEKfO_=+k>*@TTPG5c>Ll*85qTr0+x8BwaCgvy`S4"
+    "v7#WF+awKuHGM`X=4P<WOo<_h#B1-IAM}~ULg(c{pPA2?bU9e>st<<ba>DhTo1P};T~6sV=c-2zSm%wHH)qeRotHb2Txx#h$@qn-3o1{hEIbWy"
+    "Cm2tMQ8kq(FbW9Mjt{2K;PR1x*vVdjxm5NfJau{Ma(V)eoH1~2oeZ%cOH3yvpge2J&%qM}7SD_ttf3@MB-nIrLUKh#$gu&qV0h(_KLp#;$>o7R"
+    "Je|uUMh$S+sL->K+9@i|Bjv&V1AQO}dlB}Z!~EOHx1`^Quf*LF)1Cs_a&Gu~n14&W6#B|x{@$=#pdLrhzp~x-5?z+m=p(CAqEn+!FG`v4?V&rh"
+    "SCqGvkFu`5b#>1jC8XLr$_v}FXFSS!B)eUESGg2$llx}hmETcr&!Bd8WNgnEM3AkYS&{k0*6E^(j8`2$*>bz~i>+7p+^((2%$`}XGCtro<ZsvB"
+    "sl_YsTS!FbD0}7?TPrf-i7!1hI+7sLA_G#RvnTvx_ukCP6<=&knXrE59r!g~lRXnG)zYiu1L6ZJGBLk5Gd{rAFVcTU#*U0ge_y}xPANg-oye>6"
+    "(n)_#dUx`>v;Um5bmH1cSCrpuyRz*Y`O=Az0axVzhV+emJe(h`n}xZxEOu_)taU^$u4@dO*u&ESvUdAA-mSf=tXzqA;OlsYmZA1AU;-;w!hOlG"
+    "JXj}3R^3)!6e!rZok)MqH@-LQLhPxS?a;qdT)q)sh+7wODrRpOYFz^Rcj$$<Q!y7}<DKK3zY(8`ITf=mgnqZw4S$E<rnn*ovLY<oHQRM>Xtryl"
+    "Q$-kD8L}>TT}Z0yy5LBs?V%~I+e5NlUoqPrg5N@{j~V`Udq|2)q|>?({LNr%fn7eGS%Hh(>%Y8p&`T;jJ{|Rd_mEj{<7<9r>@W6+OZmnAs?VpR"
+    "9!Z}lpVmH-{$sR**|D(RZBLYE_=sTuW<m?06Gb{CSkAY~bxq@VP+bhMhFA&cxXpI~%tNfsJIZ2bNDJUOb6w|KajMcnCk~xD-zCj-o}vqHe}nS8"
+    "^~T}uvNsN|(}ff7p*Nm8G=yQkA&mY?;v#Wr!N?;&U;pi)Q5I1aIWwkPPItZ#vt!bG%l842J;(isVBd;)fsX!gJ|W&G&3hwif^}(u+hf>2q)l=u"
+    "76z)l6htvF(uwku`k4>%W6gKv^wtwxdVt4K?Ooue^5}^e0HhB1ZG12{z}$zt+N;oA<*5w^E;u+jDR5JGsQGH(ikxRP^f&dMgV&<p67u6N`OrBO"
+    "^w9+-)>I2MtHXj^Z8@%zbig+PYh9g}+S}K0zDtxvou}Fhyjz~?aEXiB8`$5N$KZ!aOrP%pb2ubAL(jJYA51u{X@wnJ%i&k;04o;ZYvE^J1zdT6"
+    "BLx1sI&W0&@U`f{{SR2raaDN&sz`vfP{#*5d>R|B@&LpqV9MxjsLB&|`~3M<bza~RjX<xt)(5eO$iq3$O$|(*-Eg;$nJPG6QhUK^OGK3??R_O4"
+    "B_1XoGC)9ar$~4uJz>hR#yi1PC$PL-dJSr`T^d;KlsMrap6pCG=#<ED;UUK>VL=;rW>jvlFaUTRu>`!wOx>siOT0g{bjDjK0%RP?*LnFvtU0!&"
+    "RuE;u>V^5y-dP2jPN2}_G0#fv-6cToYb|KqfnN)1xXSY};dJO>qJT5HCjyl1UA3g_YJQFz-Dz_DN9_g3E-!kf_LxCr7AS&`XaU~T95-wwcsh;1"
+    "x)}hAz|!W9Ubg$ZYhz1n@t&?l44$k#W=sl@W&=z&^h0bNt$^N3R|HpA0}RC%7TEMeJcjd*Y1V)8IWPEF@KN|Q=a0faVm{)1%$#T5@to%JmG~<L"
+    "^Wy<YabED1_&oEm081L}o+n5P7r9X`TYoo47c-(mkYK4Er5=@QjkfRejxzhi-;XP>sUP`IUamA(dYVz$<ye0|<_vS1`F<?6Sgx(YuG%Y?^lYI^"
+    "zL&@qvC~2e)nvMFfVseBK#6|N0eRuXD2vAoCa4+L`9bx-m8xY_yq!}d6CN}5JO#94ZZPp@M)X9~dE$;RH>v%2`|*NB36n~a)$*tMr+S^TB&%de"
+    "i@Xm|tCwJhxNNck_?xwItsGeZTMslSOXcmyDbBtA{WH60gxxD<DK7I9abE{$?6QuwXZ_dD3598C@JtGxwyq_4d3pKW(r(aD?&g(l+_@3Gw5?kV"
+    "vb+UC5%4e^K-~?DZ9&}5**3uE_%}B7_3KXPPPCt^IZ(9*bud0=K4MBh+W_?C=e##(-XwxL_k%S(pI{k8XNeZ)*>ki+fUshFq9n0&bLsme^35M2"
+    "8DM`~vpa9OpWlzhc2o`lwxPx*ZqJaOFG*}_!$_W*{S^J4=f>g8&7Ef_Pl`1ovw&;Z0&%7|5ZcAUdF7HMX{LDjTyrO@(8<!t;wjS5WJ`PsG#7^Y"
+    "2jTDIov$ul51P5(#E!T4ln-jT;;)&1F_j+o<Ngif>pn!coc6hfdGU9=ubE@smtr6<#r!_x<a50gbJ{z_mDcmT(3V5G=4F7=-4JtKb1bV;tlpFA"
+    "Zh%|`Q^~9sH0-9i3MSrtU-EU$QE3H}>OI0N)ni|>YIP*(k^c|yt3lH"
+)
+_PRINTS = None
+WORST, SURE = 23.0, 10.5                   # right names on real screens come in at 5 to 10
+PN = 6                                      # each print is 6 x 6 cells of red, green, blue and see-through
+
+
+def prints():
+    """[(emoji, width / height, 144 numbers)] measured once from Apple's emoji, so no emoji pictures are carried along."""
+    global _PRINTS
+    if _PRINTS is None:
+        try:
+            raw = zlib.decompress(base64.b85decode(PRINTS_B85))
+        except Exception:
+            _PRINTS = []
+            return _PRINTS
+        cut0 = raw.index(b"\0")
+        chars = raw[:cut0].decode("utf-8").split("\n")
+        n, size, at = len(chars), PN * PN * 2, cut0 + 1
+        body = raw[at + n:]
+        _PRINTS = []
+        for k, c in enumerate(chars):
+            v = []
+            for b in body[k * size:(k + 1) * size]:
+                v += [(b >> 4) * 17, (b & 15) * 17]
+            _PRINTS.append((c, raw[at + k] / 50.0, v))
+    return _PRINTS
+
+
+def tight_box(im, box, fill, thr=26):
+    """Shrinks a box to what stands out from the fill colour. None when nothing does."""
+    W, H = im.size
+    x0, y0, x1, y1 = max(0, int(box[0])), max(0, int(box[1])), min(W, int(box[2])), min(H, int(box[3]))
+    fill = tuple(int(c) for c in fill)
+    xs, ys = [], []
+    for y in range(y0, y1):
+        o = (y * W + x0) * 3
+        seg = im.data[o:o + (x1 - x0) * 3]
+        m = off_ground(seg, fill, thr)
+        if m.count(1) > 1:
+            ys.append(y)
+            xs += [m.find(1), m.rfind(1)]
+    if len(ys) < 6 or max(xs) - min(xs) < 6:
+        return None
+    return x0 + min(xs), ys[0], x0 + max(xs) + 1, ys[-1] + 1
+
+
+def area_grid(im, box, n=PN):
+    """Average colour of n x n equal cells, edges shared exactly."""
+    W = im.size[0]
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    cols = []
+    for gx in range(n):
+        a, b = gx * w / float(n), (gx + 1) * w / float(n)
+        cols.append([(x, min(b, x + 1) - max(a, x)) for x in range(int(a), min(w, int(b) + 1)) if min(b, x + 1) - max(a, x) > 1e-6])
+    acc = [[0.0, 0.0, 0.0] for _ in range(n * n)]
+    for gy in range(n):
+        a, b = gy * h / float(n), (gy + 1) * h / float(n)
+        for y in range(int(a), min(h, int(b) + 1)):
+            wy = min(b, y + 1) - max(a, y)
+            if wy <= 1e-6:
+                continue
+            o = ((y0 + y) * W + x0) * 3
+            seg = im.data[o:o + w * 3]
+            for gx in range(n):
+                r = g = q = 0.0
+                for x, wx in cols[gx]:
+                    r += seg[x * 3] * wx
+                    g += seg[x * 3 + 1] * wx
+                    q += seg[x * 3 + 2] * wx
+                c = acc[gy * n + gx]
+                c[0] += r * wy
+                c[1] += g * wy
+                c[2] += q * wy
+    k = w * h / float(n * n)
+    return [v / k for c in acc for v in c]
+
+
+def match_print(grid, aspect, fill):
+    """(emoji, distance, distance of the next different emoji) for a print laid on this fill colour."""
+    best, second, who = 1e9, 1e9, None
+    fr, fg, fb = fill
+    cells = PN * PN * 3.0
+    for c, asp, v in prints():
+        d = 40.0 * abs(math.log(asp / aspect))
+        if d >= second:
+            continue
+        lim = second * cells
+        t = d * cells
+        n = 0
+        for k in range(0, len(v), 4):
+            a = 1 - v[k + 3] / 255.0
+            t += abs(v[k] + a * fr - grid[n]) + abs(v[k + 1] + a * fg - grid[n + 1]) + abs(v[k + 2] + a * fb - grid[n + 2])
+            if t > lim:
+                break
+            n += 3
+        else:
+            t /= cells
+            if t < best:
+                if who is None or who[0] != c[0]:
+                    second = best
+                best, who = t, c
+            elif t < second and c[0] != who[0]:
+                second = t
+    return who, best, second
+
+
+def from_p3(v):
+    """iPhone screenshots are saved in Apple's wide colours; this turns such numbers into ordinary ones."""
+    out = []
+    lin = [(c / 255.0 / 12.92 if c <= 10.3 else ((c / 255.0 + 0.055) / 1.055) ** 2.4) for c in v]
+    for k in range(0, len(v), 3):
+        r, g, b = lin[k:k + 3]
+        for q in (1.2249 * r - 0.2247 * g, -0.0420 * r + 1.0419 * g, -0.0196 * r - 0.0786 * g + 1.0979 * b):
+            q = min(1.0, max(0.0, q))
+            out.append(255.0 * (12.92 * q if q <= 0.0031308 else 1.055 * q ** (1 / 2.4) - 0.055))
+    return out
+
+
+def best_print(grid, aspect, fill, worst=WORST, sure=SURE):
+    """(emoji or None, distance): tried in ordinary and in wide colours. A middling match counts only when nothing else is near."""
+    a = match_print(grid, aspect, fill)
+    b = match_print(from_p3(grid), aspect, tuple(from_p3(fill)))
+    who, d, nxt = a if a[1] <= b[1] else b
+    if d <= min(worst, sure) or d <= worst and nxt >= 1.3 * d:
+        return who, d
+    return None, d
+
+
+def split_box(im, box, fill):
+    """One box around several emoji -> one box each, cut at the empty columns between them."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    if w < 1.45 * h:
+        return [box]
+    W = im.size[0]
+    bits = 0
+    for y in range(y0, y1):
+        o = (y * W + x0) * 3
+        bits |= int.from_bytes(off_ground(im.data[o:o + w * 3], fill, 26), "little")
+    busy = [bool(v) for v in bits.to_bytes(w, "little")]
+    runs, start = [], None
+    for n in range(w + 1):
+        on = n < w and busy[n]
+        if on and start is None:
+            start = n
+        elif not on and start is not None:
+            runs.append([start, n])
+            start = None
+    out = []
+    for r in runs:                          # crumbs belong to the emoji beside them
+        if out and (r[1] - out[-1][0] <= 1.12 * h or r[1] - r[0] < 0.3 * h and r[0] - out[-1][1] < 0.12 * h):
+            out[-1][1] = r[1]
+        else:
+            out.append(list(r))
+    boxes = []
+    for a, b in out:
+        k = max(1, int(round((b - a) / (1.04 * h))))
+        for n in range(k):
+            boxes.append((x0 + a + n * (b - a) // k, y0, x0 + a + (n + 1) * (b - a) // k, y1))
+    return boxes
+
+
+def name_box(im, box, fill, worst=WORST, sure=SURE):
+    """The emoji in this box, or None when nothing is close enough."""
+    t = tight_box(im, box, fill)
+    if not t or t[2] - t[0] < 8 or t[3] - t[1] < 8:
+        return None
+    asp = (t[2] - t[0]) / float(t[3] - t[1])
+    if not 0.3 <= asp <= 3:
+        return None
+    return best_print(area_grid(im, t), asp, fill, worst, sure)[0]
+
+
+def _crumb(im, box, fill):
+    """A narrow colourless sliver beside an emoji: a full stop or the edge of a letter."""
+    x0, y0, x1, y1 = box
+    n = c = 0
+    for y in range(y0, y1, 2):
+        for x in range(x0, x1):
+            p = im.getpixel((x, y))
+            if max(abs(p[0] - fill[0]), abs(p[1] - fill[1]), abs(p[2] - fill[2])) > 60:
+                n += 1
+                q = [p[i] - fill[i] for i in range(3)]
+                c += max(q) - min(q) > 50 and max(p) - min(p) > 50
+    return c < 0.3 * max(1, n)
+
+
+def without_neighbours(im, box, fill):
+    """Cuts letters and full stops that touch the box off its left and right side."""
+    x0, y0, x1, y1 = box
+    h = y1 - y0
+    W = im.size[0]
+    bits = 0
+    for y in range(y0, y1, 2):
+        o = (y * W + x0) * 3
+        bits |= int.from_bytes(off_ground(im.data[o:o + (x1 - x0) * 3], fill, 30), "little")
+    busy = [bool(v) for v in bits.to_bytes(x1 - x0, "little")]
+    for flip in (False, True):
+        b = busy[::-1] if flip else busy
+        n = 0
+        while n < 0.45 * h and n < len(b) and b[n]:
+            n += 1
+        g = n
+        while g < len(b) and not b[g]:
+            g += 1
+        if g > n and len(b) - g > 0.5 * h:
+            piece = (x1 - n, y0, x1, y1) if flip else (x0, y0, x0 + n, y1)
+            if n == 0 or _crumb(im, piece, fill):
+                if flip:
+                    x1 -= g
+                    busy = busy[:len(busy) - g]
+                else:
+                    x0 += g
+                    busy = busy[g:]
+    return tight_box(im, (x0, y0, x1, y1), fill) or box
+
+
+def name_emoji(im, found, x0, y0, fill, size=None):
+    """Gives each [emoji] box of a piece its real name. Boxes are measured from (x0, y0). What has no name stays as it was."""
+    out = []
+    for e in found:
+        pad = max(3, int(5 * im.u))
+        a, b, c, d = x0 + e["x"] - pad, y0 + e["y"] - pad, x0 + e["x"] + e["w"] + pad, y0 + e["y"] + e["h"] + pad
+        if size:
+            a, b, c, d = max(a, x0), max(b, y0), min(c, x0 + size[0]), min(d, y0 + size[1])
+        t = tight_box(im, (a, b, c, d), fill)
+        got = []
+        if t:
+            for q in split_box(im, without_neighbours(im, t, fill), fill):
+                who = name_box(im, q, fill)
+                got.append({"text": who or "[emoji]", "x": q[0] - x0, "y": q[1] - y0, "w": q[2] - q[0], "h": q[3] - q[1], "conf": 96})
+        out += got if any(g["text"] != "[emoji]" for g in got) else [e]
+    return out
+
+
+# ---------------------------------------------------------------- general chat reader: any app, light or dark
+
+def screen_inside(im, ss):
+    """The phone screen inside a picture of a phone: (x0, y0, x1, y1), or None when the picture is the screen itself."""
+    W, H = im.size
+    for s in sorted(ss, key=lambda s: -s.n):
+        w = s.width()
+        if not 0.4 * W < w < 0.95 * W or s.height() < 0.9 * w or s.x0 < 0.024 * W or s.x1 > 0.976 * W or s.straight < 0.5 or s.fill < 0.35:
+            continue
+        if sum(t.width() > 0.05 * w and t.height() > 0.05 * w for t in s.inner) < 2 and s.fill > 0.75:
+            continue
+        ym = (s.y0 + s.y1) // 2             # the phone's body stands between the screen and the picture's edge
+        edge = [im.getpixel((x, y)) for y in (ym - s.height() // 5, ym, ym + s.height() // 5) for x in (max(0, s.x0 - int(0.016 * W)), min(W - 1, s.x1 + int(0.016 * W)))]
+        if sum(far(p, shape_colour(s)) > 40 for p in edge) >= 5:
+            return s.x0, max(0, int(s.y0 - 0.33 * w)), s.x1, min(H, int(s.y1 + 0.22 * w))
+    return None
+
+
+def crop(im, box):
+    W = im.size[0]
+    x0, y0, x1, y1 = box
+    return Pix(x1 - x0, y1 - y0, b"".join(im.data[(y * W + x0) * 3:(y * W + x1) * 3] for y in range(y0, y1)))
+
+
+def flat_end(s, top=True):
+    """True when a bubble has no rounded corner on that end: the screen edge or a header cut it."""
+    ys = sorted(s.rows)
+    d = max(2, int(0.022 * 240 / 2.4))
+    if len(ys) < 2 * d + 2:
+        return False
+    w = lambda y: s.rows[y][1] - s.rows[y][0]
+    edge = ys[:2] if top else ys[-2:]
+    body = ys[d:2 * d] if top else ys[-2 * d:-d]
+    return min(w(y) for y in edge) >= 0.985 * max(w(y) for y in body)
+
+
+def _votes(items, near):
+    """[(position, weight)] -> the position with the most weight around it."""
+    best, score = None, 0
+    for p, _ in items:
+        t = sum(w for q, w in items if abs(q - p) <= near)
+        if t > score + 1e-6:
+            best, score = p, t
+    return best, score
+
+
+def _main_colour(ss):
+    """The colour most of these shapes share."""
+    if not ss:
+        return None
+    cs = [(shape_colour(s), s.n) for s in ss]
+    return max(cs, key=lambda c: (sum(1 for q, n in cs if far(q, c[0]) <= 30), sum(n for q, n in cs if far(q, c[0]) <= 30)))[0]
+
+
+class Layout:
+    """Where everything on a chat screen is."""
+
+    def __init__(self):
+        self.bubbles, self.notices, self.composer, self.keyboard = [], [], None, None
+        self.me, self.her, self.her_x, self.me_x, self.top, self.bottom = None, None, 0, 0, 0, 0
+
+
+def filled(s):
+    """How much of a shape's box is taken, a quoted message or a card inside it included."""
+    if s.fill >= 0.35:
+        return s.fill
+    area = float(max(1, (s.width() // s.step) * (s.height() // s.step)))
+    big = [t for t in s.inner if t.width() > 0.75 * s.width()]
+    return min(1.1, s.fill + sum(t.n for t in big) / area)
+
+
+def page_colour(im, ss):
+    """The page's own colour. A sheet or a frame in the bubbles' colour can cover more of the picture than the page does, so ask what stands round the bubbles."""
+    W, H = im.size
+    votes = {}
+    d = int(0.012 * W)
+    for s in ss:
+        if not (0.12 * W < s.width() < 0.86 * W and 0.056 * W < s.height() < 0.6 * W and s.straight > 0.7 and s.fill > 0.75):
+            continue
+        ym = (s.y0 + s.y1) // 2
+        a, b = im.getpixel((max(0, s.x0 - d), ym)), im.getpixel((min(W - 1, s.x1 + d), ym))
+        if far(a, b) <= 6 and far(a, shape_colour(s)) >= 20:
+            k = next((k for k in votes if far(k, a) <= 6), a)
+            votes.setdefault(k, []).append(shape_colour(s))
+    if not votes:
+        return im.bg
+    k = max(votes, key=lambda k: len(votes[k]))
+    hidden = sum(far(c, im.bg) <= 6 for c in votes[k])
+    return k if len(votes[k]) >= 3 and hidden >= 2 and far(k, im.bg) >= 20 else im.bg
+
+
+def lay_out(im, ss):
+    """Sorts flat shapes into my bubbles, her bubbles, notices, the typing box and the keyboard. None when this is not a chat."""
+    W, H = im.size
+    L = Layout()
+    L.bottom = H
+    bg = page_colour(im, ss)
+    if bg is not im.bg:
+        im.bg, im.dark = bg, sum(bg) < 270
+    ss = [q for s in ss for q in split_stack(s, W)]
+    keys = [s for s in ss if 0.055 * W <= s.width() <= 0.15 * W and 0.07 * W <= s.height() <= 0.16 * W and s.y0 > 0.4 * H]
+    rows = [[t for t in keys if abs(t.y0 - s.y0) < 0.012 * W and abs(t.height() - s.height()) < 0.012 * W] for s in keys]
+    rows = [r for r in rows if len(r) >= 7]
+    if rows:
+        L.keyboard = min(t.y0 for r in rows for t in r)
+        L.bottom = L.keyboard
+        small = [s for s in ss if s.width() < 0.14 * W and s.height() > 0.03 * W and L.keyboard - 0.42 * W < s.y0 < L.keyboard]
+        for s in small:                     # the row of app buttons and the typing row above the keys: never three bubbles side by side
+            if sum(abs((t.y0 + t.y1) - (s.y0 + s.y1)) < 0.05 * W for t in small) >= 3:
+                L.bottom = min(L.bottom, s.y0)
+    cand = [s for s in ss if s.width() >= 0.055 * W and s.height() >= 0.056 * W and s.width() < 0.93 * W and s.straight >= 0.42 and s.x1 < W - 2 * s.step
+            and 0.35 <= filled(s) <= 1.12 and s.y0 < L.bottom and far(shape_colour(s), im.bg) >= 5]
+    cand = [s for s in cand if not any(s in t.inner for t in cand)]
+    # the typing box: the lowest wide pill that does not sit in anyone's column
+    wt = lambda s: (1.0 if s.width() > 1.35 * s.height() else 0.35) * min(1.0, s.fill + 0.2)
+    low = [s for s in cand if s.width() > 0.33 * W and s.y1 > L.bottom - 0.42 * W]
+    for _ in range(2):
+        body = [s for s in cand if s is not L.composer and (L.composer is None or s.y1 <= L.composer.y0 + 0.01 * W)]
+        hx, hv = _votes([(s.x0, wt(s)) for s in body if s.x0 < 0.24 * W and s.x1 < 0.93 * W], 0.02 * W)
+        mx, mv = _votes([(s.x1, wt(s)) for s in body if s.x1 > 0.86 * W and s.x0 > 0.12 * W], 0.02 * W)
+        hers = [s for s in body if hx is not None and abs(s.x0 - hx) <= 0.022 * W and wt(s) > 0.5 and not (mx and abs(s.x1 - mx) <= 0.022 * W)]
+        mine = [s for s in body if mx is not None and abs(s.x1 - mx) <= 0.022 * W and wt(s) > 0.5 and not (hx is not None and abs(s.x0 - hx) <= 0.022 * W)]
+        L.her, L.me = _main_colour(hers), _main_colour(mine)
+        if L.composer is not None or not low:
+            break
+        s = max(low, key=lambda s: s.y1)
+        c = shape_colour(s)
+        in_her = hx is not None and abs(s.x0 - hx) <= 0.022 * W and L.her and far(c, L.her) <= 12 and s.x1 < 0.86 * W
+        in_me = mx is not None and abs(s.x1 - mx) <= 0.022 * W and L.me and far(c, L.me) <= 40
+        if in_her or in_me:
+            break
+        L.composer = s
+    if hx is None and mx is None:
+        return None
+    L.her_x, L.me_x = hx if hx is not None else 0.05 * W, mx if mx is not None else 0.95 * W
+    if L.composer is not None:
+        L.bottom = min(L.bottom, L.composer.y0)
+    for s in sorted(body, key=lambda s: s.y0):
+        c = shape_colour(s)
+        l, r = hx is not None and abs(s.x0 - hx) <= 0.024 * W, mx is not None and abs(s.x1 - mx) <= 0.024 * W
+        a, b = far(c, L.her) if L.her else 999, far(c, L.me) if L.me else 999
+        if l and r:
+            r = b < a
+            l = not r
+        if not l and not r and L.her and a <= 7 and hx - 0.07 * W < s.x0 < hx and s.x1 < mx_or(mx, W) and s.fill > 0.6 and s.straight > 0.6:
+            l = True                        # her photo touches the bubble and they were found as one
+        if l and L.her and a > 34 and s.straight < 0.9:
+            l = False
+        if r and L.me and b > 70 and not (s.fill > 0.55 and s.straight >= 0.44 and max(c) - min(c) > 90):
+            r = False
+        own = (b if r else a) <= 10 and s.fill > 0.5 and s.straight > 0.55
+        if (l or r) and not own and not beside_page(im, s, r):
+            continue
+        if l or r:
+            L.bubbles.append((ME if r else HER, s))
+        elif abs((s.x0 + s.x1) / 2.0 - W / 2.0) < 0.05 * W and s.height() < 0.5 * W and s.width() < 0.86 * W:
+            L.notices.append(s)
+    if not L.bubbles:
+        return None
+    if len(L.bubbles) == 1 and L.bubbles[0][1].y0 < 0.3 * W:
+        return None
+    L.top = min(s.y0 for _, s in L.bubbles)
+    return L
+
+
+def beside_page(im, s, mine):
+    """A bubble has the page beside it on its open side. A piece of a photo has more photo."""
+    ys, off = sorted(s.rows)[1:-1], max(3 * s.step, int(0.014 * im.size[0]))
+    ok = n = 0
+    for y in ys[::max(1, len(ys) // 16)]:
+        x = s.rows[y][0] * s.step - off if mine else (s.rows[y][1] + 1) * s.step + off
+        if 0 <= x < im.size[0]:
+            n += 1
+            ok += far(im.getpixel((x, min(im.size[1] - 1, y * s.step + s.step // 2))), im.bg) <= 34
+    return ok >= 0.55 * max(1, n)
+
+
+def mx_or(mx, W):
+    return (mx if mx is not None else 0.95 * W) - 0.03 * W
+
+
+def split_stack(s, W):
+    """Two bubbles that touch are found as one shape: cut it at the waist between them."""
+    if s.height() < 0.15 * W or s.width() > 0.9 * W:
+        return [s]
+    ys = sorted(s.rows)
+    n, best = len(ys), None
+    for k in range(9, n - 9):
+        a, b = s.raw[ys[k]]
+        up, dn = [s.raw[y] for y in ys[k - 8:k - 2]], [s.raw[y] for y in ys[k + 3:k + 9]]
+        left = min(a - min(r[0] for r in up), a - min(r[0] for r in dn))
+        right = min(max(r[1] for r in up) - b, max(r[1] for r in dn) - b)
+        if left >= 1 and right >= 1 and left + right >= 5 and (best is None or left + right > best[0]):
+            best = (left + right, k)
+    if not best:
+        return [s]
+    out = []
+    for part in (ys[:best[1]], ys[best[1] + 1:]):
+        t = Shape()
+        t.step, t.raw, t.colour = s.step, {y: s.raw[y] for y in part}, {y: s.colour[y] for y in part}
+        a, b = _mode([r[0] for r in t.raw.values()]), _mode([r[1] for r in t.raw.values()])
+        t.rows = {y: (max(a, r[0]), min(b, r[1])) for y, r in t.raw.items()}
+        t.x0, t.x1, t.y0, t.y1 = a * s.step, (b + 1) * s.step, part[0] * s.step, (part[-1] + 1) * s.step
+        t.fill, t.n = s.fill, s.n * len(part) // n
+        t.straight = sum(1 for r in t.rows.values() if r[0] <= a + 2 and r[1] >= b - 2) / float(len(part))
+        t.inner = [q for q in s.inner if q.y0 >= t.y0 - 2 and q.y1 <= t.y1 + 2]
+        out += split_stack(t, W)
+    return out
+
+
+def _lum(c):
+    return (30 * c[0] + 59 * c[1] + 11 * c[2]) / 100.0
+
+
+def lift(im, box, fill, text=None, rows=None, wipe=(), inset=0):
+    """Lifts writing off a coloured ground: dark on white grey pixels, plus where the odd-coloured (emoji) pixels are.
+    fill = one colour, or a function of the picture row. text = the writing colour, or None to measure it."""
+    W, H = im.size
+    x0, y0, x1, y1 = max(0, int(box[0])), max(0, int(box[1])), min(W, int(box[2])), min(H, int(box[3]))
+    w, h = x1 - x0, y1 - y0
+    dist, tops = [], [0] * 256
+    for y in range(y0, y1):
+        fr, fg, fb = fill(y) if callable(fill) else fill
+        o = (y * W + x0) * 3
+        seg = im.data[o:o + w * 3]
+        R, G, B = seg[0::3], seg[1::3], seg[2::3]
+        if w and max(R) - fr <= 5 and fr - min(R) <= 5 and max(G) - fg <= 5 and fg - min(G) <= 5 and max(B) - fb <= 5 and fb - min(B) <= 5:
+            dist.append(bytearray(w))
+            continue
+        d = bytearray([max(r - fr if r > fr else fr - r, g - fg if g > fg else fg - g, b - fb if b > fb else fb - b)
+                       for r, g, b in zip(R, G, B)])
+        if rows is not None:
+            a, b = rows(y)
+            a, b = max(0, int(a - x0) + inset), min(w, int(b - x0) - inset)
+            if a > 0:
+                d[:a] = b"\0" * a
+            if b < w:
+                d[b:] = b"\0" * (w - b)
+        for bx in wipe:
+            if bx[1] <= y < bx[3]:
+                a, b = max(0, int(bx[0] - x0)), min(w, int(bx[2] - x0))
+                if b > a:
+                    d[a:b] = b"\0" * (b - a)
+        dist.append(d)
+    base = fill((y0 + y1) // 2) if callable(fill) else fill
+    if text is not None:
+        D = float(max(abs(t - c) for t, c in zip(text, base)))
+    else:
+        for d in dist:
+            for v in range(24, 256):
+                pass
+            break
+        for d in dist[::2]:
+            for v in d[::2]:
+                tops[v] += 1
+        n, D = sum(tops[24:]), 60.0
+        run = 0
+        for v in range(255, 23, -1):
+            run += tops[v]
+            if run >= max(3, 0.12 * n):
+                D = float(max(40, v))
+                break
+    lo, hi = 0.13 * D, 0.93 * D
+    table = bytes(255 if v <= lo else 0 if v >= hi else int(255 - (v - lo) * 255 / (hi - lo)) for v in range(256))
+    out = [d.translate(table) for d in dist]
+    return x0, y0, w, h, dist, out, D
+
+
+def odd_marks(im, x0, y0, w, dist, fill, text, D, u):
+    """Pixels whose colour is neither the ground, nor the writing, nor a mix of the two; and solid blobs too thick to be letters."""
+    W = im.size[0]
+    marks = []
+    need = 0.22 * D
+    cell = max(4, int(8 * u))
+    solid = {}
+    for n, d in enumerate(dist):
+        if max(d, default=0) < need:
+            continue
+        y = y0 + n
+        fr, fg, fb = fill(y) if callable(fill) else fill
+        tr, tg, tb = text[0] - fr, text[1] - fg, text[2] - fb
+        L2 = float(tr * tr + tg * tg + tb * tb) or 1.0
+        o = (y * W + x0) * 3
+        seg = im.data[o:o + w * 3]
+        for x, v in enumerate(d):
+            if v >= need:
+                r, g, b = seg[x * 3] - fr, seg[x * 3 + 1] - fg, seg[x * 3 + 2] - fb
+                t = (r * tr + g * tg + b * tb) / L2
+                t = 0.0 if t < 0 else 1.0 if t > 1 else t
+                if abs(r - t * tr) > 46 or abs(g - t * tg) > 46 or abs(b - t * tb) > 46:
+                    marks.append((x, n))
+                elif v > 0.75 * D:
+                    k = (x // cell, n // cell)
+                    solid[k] = solid.get(k, 0) + 1
+    full = [k for k, c in solid.items() if c >= 0.93 * cell * cell]
+    if len(full) >= 7:
+        marks += [(cx * cell + a, cy * cell + b) for cx, cy in full for a in range(0, cell, 2) for b in range(cell)]
+    return marks
+
+
+def keep_emoji(im, found, marks, x0, y0, fill, u):
+    """Real emoji only: named by their print, or a dense patch of odd colour. Coloured writing is left alone."""
+    have = set(marks)
+    out = []
+    for e in found:
+        for q in name_emoji(im, [e], x0, y0, fill):
+            n = sum((x, y) in have for x in range(q["x"], q["x"] + q["w"], 2) for y in range(q["y"], q["y"] + q["h"], 2))
+            if q["text"] != "[emoji]":
+                full = n / max(1.0, (q["w"] / 2.0) * (q["h"] / 2.0))
+                if full > 0.28 or full > 0.07 and name_box(im, (x0 + q["x"], y0 + q["y"], x0 + q["x"] + q["w"], y0 + q["y"] + q["h"]), fill, 10.5, 10.5):      # writing with colour fringes is never this full
+                    out.append(q)
+                continue
+            if n > 0.5 * (q["w"] / 2.0) * (q["h"] / 2.0) and q["h"] >= 28 * u and 0.4 < q["w"] / float(q["h"]) < 2.4:
+                out.append(q)
+    return out
+
+
+def _wipe(out, w, h, e, pad=3):
+    a, b = max(0, e["x"] - pad), min(w, e["x"] + e["w"] + pad)
+    for y in range(max(0, e["y"] - pad), min(h, e["y"] + e["h"] + pad)):
+        out[y] = out[y][:a] + b"\xff" * (b - a) + out[y][b:]
+
+
+def ground(s):
+    """The bubble's own colour at any picture row, so a slow change of colour is followed."""
+    cs = list(s.colour.values())
+    mid = shape_colour(s)
+    if max(far(c, mid) for c in cs) <= 7:
+        return lambda y: mid
+    ys = sorted(s.colour)
+    lo, hi = ys[0], ys[-1]
+    smooth = {}
+    for y in ys:
+        near = [s.colour[k] for k in range(y - 4, y + 5) if k in s.colour]
+        smooth[y] = tuple(sorted(c[i] for c in near)[len(near) // 2] for i in range(3))
+    return lambda y: smooth.get(min(hi, max(lo, y // s.step)), mid)
+
+
+def writing_colour(im, s):
+    """White or black, by what is really written in the bubble."""
+    c = shape_colour(s)
+    L = _lum(c)
+    if L < 105:
+        return (255, 255, 255)
+    if L > 215:
+        return (0, 0, 0)
+    light = dark = 0
+    for y in range(s.y0 + 4, s.y1 - 4, 3):
+        a, b = s.rows.get(y // s.step, (0, 0))
+        for x in range((a + 2) * s.step, (b - 1) * s.step, 3):
+            p = im.getpixel((min(x, im.size[0] - 1), y))
+            if min(p) > 225 and far(p, c) >= 16:
+                light += 1
+            elif max(p) < 70 or _lum(p) < L - 90:
+                dark += 1
+    return (255, 255, 255) if light > dark or (light == dark and L <= 200) else (0, 0, 0)
+
+
+def bubble_pieces(im, side, s, clocks=False, **info):
+    """A bubble -> its writing, and apart from it the quoted message and the faint clock that some apps print inside."""
+    W = im.size[0]
+    u, step = im.u, s.step
+    fill, text = ground(s), writing_colour(im, s)
+    lo, hi = min(s.rows), max(s.rows)
+    a0, b0 = s.x0 // step, s.x1 // step - 1
+
+    def rows(y):
+        if y < s.y0 + 3 or y >= s.y1 - 3:   # the soft edge of the bubble is not writing
+            return s.x1, s.x1
+        r = s.rows.get(min(hi, max(lo, y // step)), (a0, b0))
+        return r[0] * step, (r[1] + 1) * step
+    quotes = [t for t in s.inner if t.width() >= 0.45 * s.width() and t.height() >= 0.055 * W and t.straight >= 0.5 and t.fill >= 0.4
+              and t.height() < 0.8 * s.height() and far(shape_colour(t), shape_colour(s)) >= 4]
+    quotes = [t for t in quotes if not any(t in q.inner for q in quotes)]
+    if clocks and not quotes:
+        q = quote_rows(s, W)
+        if q:
+            quotes = [q]
+    wipe = [(t.x0 - 3 * step, t.y0 - step, t.x1 + 2 * step, t.y1 + step) for t in quotes]
+    x0, y0, w, h, dist, out, D = lift(im, (s.x0, s.y0, s.x1, s.y1), fill, text, rows, wipe, inset=step)
+    marks = odd_marks(im, x0, y0, w, dist, fill, text, D, u)
+    found = keep_emoji(im, _emoji_boxes(marks, u), marks, x0, y0, shape_colour(s), u) if len(marks) > 150 * u * u else []
+    for e in found:
+        _wipe(out, w, h, e)
+    more = []
+    if clocks:                              # the clock is printed fainter than the message, at the end of the last line
+        ya, yb = h, 0
+        blank = 0
+        for y in range(h - 1, 0, -1):
+            if max(dist[y]) > 0.35 * D:
+                ya, yb, blank = y, max(yb, y), 0
+            elif ya < h:
+                blank += 1
+                if blank > 7 * u:
+                    break
+        ya = max(0, ya - 3)
+        if 0 < yb - ya < 78 * u:
+            tall_ = [max(dist[y][x] for y in range(ya, h)) for x in range(w)]
+            odd = set(x for x, y in marks if y >= ya)
+            last, x = -1, 0
+            gapw = max(3, int(0.011 * W))
+            while x < w:                    # word by word: a word is the message when most of it is printed at full strength
+                if tall_[x] <= 0.3 * D:
+                    x += 1
+                    continue
+                e_, miss = x, 0
+                while e_ < w and miss < gapw:
+                    miss = miss + 1 if tall_[e_] <= 0.3 * D else 0
+                    e_ += 1
+                word = sorted(tall_[k] for k in range(x, e_) if tall_[k] > 0.3 * D and k not in odd)
+                if word and word[int(0.6 * (len(word) - 1))] > 0.84 * D and x < w - 0.03 * W:
+                    last = e_ - miss
+                x = e_
+            for e in found:
+                if e["y"] + e["h"] > ya and e["x"] + e["w"] < w - 0.1 * W:
+                    last = max(last, e["x"] + e["w"])
+            cut_x = max(last + 4, w - int(0.36 * W))
+            if w - cut_x > 0.06 * W and sum(1 for y in range(ya, h) if max(dist[y][cut_x:]) > 0.3 * D) > 7 * u:
+                cy = [d[cut_x:] for d in dist[ya:h]]
+                tab = bytes(255 if v < 0.16 * D else 0 if v > 0.55 * D else int(255 - (v - 0.16 * D) * 255 / (0.39 * D)) for v in range(256))
+                more.append(Piece("clock", w - cut_x, h - ya, b"".join(bytes(r.translate(tab)) for r in cy), x0=x0 + cut_x, y0=y0 + ya, y=s.y1))
+                found = [e for e in found if not (e["y"] + e["h"] > ya and e["x"] > cut_x)]
+                for y in range(ya, h):
+                    out[y] = out[y][:cut_x] + b"\xff" * (w - cut_x)
+    p = Piece("bubble", w, h, b"".join(bytes(r) for r in out), found, side=side, x0=x0, y0=y0, y=(s.y0 + s.y1) / 2.0, **info)
+    for t in quotes:
+        tx = writing_colour(im, t)
+        qx, qy, qw, qh, _, qo, _ = lift(im, (t.x0, t.y0, t.x1, t.y1), ground(t), None, None, (), inset=0)
+        more.append(Piece("quote", qw, qh, b"".join(bytes(r) for r in qo), x0=qx, y0=qy, y=p.info["y"]))
+    return [p] + more
+
+
+def quote_rows(s, W):
+    """The quoted message at the top of a bubble, told apart by a slightly different ground colour. None when there is none."""
+    ys = sorted(s.colour)
+    if len(ys) * s.step < 0.15 * W:
+        return None
+    tail = [s.colour[y] for y in ys[-max(4, len(ys) // 4):]]
+    base = tuple(sorted(c[i] for c in tail)[len(tail) // 2] for i in range(3))
+    off = [y for y in ys if far(s.colour[y], base) >= 5]
+    if not off or off[0] > ys[0] + 0.05 * W / s.step:
+        return None
+    run = [off[0]]
+    for y in off[1:]:
+        if y - run[-1] > 3:
+            break
+        run.append(y)
+    if not 0.05 * W < len(run) * s.step < 0.8 * s.height():
+        return None
+    q = Shape()
+    q.step, q.x0, q.x1, q.y0, q.y1 = s.step, s.x0 + 3 * s.step, s.x1 - 2 * s.step, run[0] * s.step, (run[-1] + 1) * s.step
+    q.raw = q.rows = {y: s.rows[y] for y in run}
+    q.colour = {y: s.colour[y] for y in run}
+    q.fill, q.straight, q.n, q.inner = 1.0, 1.0, s.n, []
+    return q
+
+
+def row_ground(im, y, x0, x1):
+    """The commonest colour of a picture row: the page, or a header bar."""
+    W = im.size[0]
+    o = y * W * 3
+    n = {}
+    st = max(1, int(5 * im.u))
+    for x in range(int(x0), int(x1), st):
+        i = o + x * 3
+        k = (im.data[i] >> 3, im.data[i + 1] >> 3, im.data[i + 2] >> 3)
+        n.setdefault(k, []).append(i)
+    v = max(n.values(), key=len)
+    i = v[len(v) // 2]
+    return im.data[i], im.data[i + 1], im.data[i + 2]
+
+
+def lines_on_page(im, x0, x1, y0, y1, own_ground=False, gap=0.034, depth=0, tone=None):
+    """Every separate line of writing in an area: [(x0, y0, x1, y1, ground colour, share of ink)]. Works beside photos and icons."""
+    W, H = im.size
+    u = im.u
+    c = max(2, int(round(4 * u)))
+    x0, x1, y0, y1 = max(0, int(x0)), min(W, int(x1)), max(0, int(y0)), min(H, int(y1))
+    if x1 - x0 < 10 * c or y1 - y0 < 3 * c:
+        return []
+    gx = max(2, int(gap * W / c))
+    grid = []
+    tones = []
+    for y in range(y0, y1 - c + 1, c):
+        if own_ground:                      # a header can be blurred and change colour from left to right
+            cutw = (x1 - x0) // 6 + 1
+            f = row_ground(im, y, x0, x1)
+            parts = []
+            for a in range(x0, x1, cutw):
+                g = row_ground(im, y, a, min(x1, a + cutw))
+                parts.append((a, min(x1, a + cutw), g if far(g, f) < 64 else f))
+        else:
+            parts = [(x0, x1, tone or im.bg)]
+        tones.append(parts)
+        hit, solid_row = set(), 0
+        for yy in (y, y + c // 2):
+            full = 0
+            sx = max(1, c // 2)
+            for a, b, f in parts:
+                o = (yy * W + a) * 3
+                m = off_ground(im.data[o:o + (b - a) * 3], f, 34, sx)
+                full += m.count(1) * sx
+                i = m.find(1)
+                while i >= 0:
+                    k = (i * sx + a - x0) // c
+                    hit.add(k)
+                    i = m.find(1, max(i + 1, -(-((k + 1) * c - a + x0) // sx)))
+            solid_row = max(solid_row, full)
+        runs = []
+        if solid_row >= 0.88 * (x1 - x0):               # a ruled line or the edge of a bar runs through the whole width: it joins nothing
+            hit = set()
+        for x in sorted(hit):
+            if runs and x - runs[-1][1] <= gx:
+                runs[-1][1] = x
+                runs[-1][2] += 1
+            else:
+                runs.append([x, x, 1])
+        grid.append(runs)
+    done, live = [], []
+    for y, runs in enumerate(grid):
+        nxt = []
+        for r in runs:
+            touch = [b for b in live if b["x0"] <= r[1] + 1 and b["x1"] >= r[0] - 1]
+            if touch:
+                b = touch[0]
+                for t in touch[1:]:
+                    b["x0"], b["x1"], b["y0"], b["n"] = min(b["x0"], t["x0"]), max(b["x1"], t["x1"]), min(b["y0"], t["y0"]), b["n"] + t["n"]
+                    live.remove(t)
+                    if t in nxt:
+                        nxt.remove(t)
+                b["x0"], b["x1"], b["y1"], b["n"] = min(b["x0"], r[0]), max(b["x1"], r[1]), y, b["n"] + r[2]
+            else:
+                b = {"x0": r[0], "x1": r[1], "y0": y, "y1": y, "n": r[2]}
+                live.append(b)
+            if b not in nxt:
+                nxt.append(b)
+        for b in list(live):
+            if b not in nxt and y - b["y1"] >= 1:
+                live.remove(b)
+                done.append(b)
+    done += live
+    out = []
+    for b in done:
+        w, h = (b["x1"] - b["x0"] + 1) * c, (b["y1"] - b["y0"] + 1) * c
+        if w > 0.3 * W and h > 0.085 * W and b["n"] * c * c < 0.24 * w * h and depth < 2:      # someone drew a frame around this part: look inside it
+            out += lines_on_page(im, x0 + b["x0"] * c + 4 * c, x0 + (b["x1"] + 1) * c - 4 * c, y0 + b["y0"] * c + 3 * c, y0 + (b["y1"] + 1) * c - 3 * c, own_ground, gap, depth + 1)
+            continue
+        xm = x0 + (b["x0"] + b["x1"] + 1) * c // 2
+        shade = next((f for a, z, f in tones[(b["y0"] + b["y1"]) // 2] if a <= xm < z), im.bg)
+        out.append((x0 + b["x0"] * c, y0 + b["y0"] * c, x0 + (b["x1"] + 1) * c, y0 + (b["y1"] + 1) * c, shade, b["n"] * c * c / float(w * h)))
+    out.sort(key=lambda b: (b[1], b[0]))
+    keep = []
+    for b in out:                           # the inside of a frame can be found twice
+        area = (b[2] - b[0]) * (b[3] - b[1])
+        if not any(max(0, min(b[2], q[2]) - max(b[0], q[0])) * max(0, min(b[3], q[3]) - max(b[1], q[1])) > 0.6 * min(area, (q[2] - q[0]) * (q[3] - q[1])) for q in keep
+                   if not (q[2] - q[0] > 0.3 * W and q[3] - q[1] > 0.085 * W)):
+            keep.append(b)
+    return keep
+
+
+def join_words(bl, W, u):
+    """Words of one line that a narrow gap split -> one box. Photos and icons beside them are not touched."""
+    out = []
+    for b in sorted(bl, key=lambda b: b[0]):
+        h = b[3] - b[1]
+        for k, q in enumerate(out):
+            g = q[3] - q[1]
+            if is_writing(b, u) and is_writing(q, u) and 0 <= b[0] - q[2] < 0.03 * W and min(b[3], q[3]) - max(b[1], q[1]) > 0.55 * min(h, g) and max(h, g) < 1.9 * min(h, g) and far(b[4], q[4]) < 40:
+                out[k] = (q[0], min(q[1], b[1]), b[2], max(q[3], b[3]), q[4], (q[5] + b[5]) / 2.0)
+                break
+        else:
+            out.append(b)
+    return sorted(out, key=lambda b: (b[1], b[0]))
+
+
+def split_tall(im, b):
+    """Two lines that an emoji joined -> two boxes, cut where the least ink is."""
+    u = im.u
+    h = b[3] - b[1]
+    if not 74 * u < h < 170 * u or b[2] - b[0] < 0.8 * h or b[5] > 0.8:
+        return [b]
+    W = im.size[0]
+    n = [off_ground(im.data[(y * W + b[0]) * 3:(y * W + b[2]) * 3], b[4], 60).count(1) for y in range(b[1], b[3])]
+    lo, hi = int(0.28 * h), int(0.75 * h)
+    k = min(range(lo, hi), key=lambda y: (n[y], abs(y - h / 2)))
+    if n[k] > 0.4 * sum(n) / len(n):
+        return [b]
+    out = []
+    for a, z in ((0, k), (k + 1, h)):
+        xs = [x for y in range(a, z, 2) for m in [off_ground(im.data[((b[1] + y) * W + b[0]) * 3:((b[1] + y) * W + b[2]) * 3], b[4], 60)] if 1 in m for x in (m.find(1), m.rfind(1))]
+        ys = [y for y in range(a, z) if n[y]]
+        if xs and ys:
+            out.append((b[0] + min(xs), b[1] + ys[0], b[0] + max(xs) + 1, b[1] + ys[-1] + 1, b[4], b[5]))
+    return out
+
+
+def is_writing(b, u, tall=74, low=12):
+    w, h = b[2] - b[0], b[3] - b[1]
+    return 12 * u <= h <= tall * u and w >= 10 * u and b[5] < 0.86 and w > 0.35 * h
+
+
+def line_piece(im, role, b, **info):
+    pad = 7 * im.u
+    x0, y0, w, h, dist, out, D = lift(im, (b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad), b[4])
+    found = []
+    if role in ("name", "preview", "gap", "head"):
+        tx = (255, 255, 255) if _lum(b[4]) < 128 else (0, 0, 0)
+        marks = odd_marks(im, x0, y0, w, dist, b[4], tx, float(far(tx, b[4])), im.u)
+        if len(marks) > 150 * im.u * im.u:
+            found = keep_emoji(im, _emoji_boxes(marks, im.u), marks, x0, y0, b[4], im.u)
+            for e in found:
+                _wipe(out, w, h, e, 2)
+    return Piece(role, w, h, b"".join(bytes(r) for r in out), found, x0=x0, y0=y0, box=b, y=(b[1] + b[3]) / 2.0, **info)
+
+
+def badges_on(im, s, her_x):
+    """Emoji reactions hanging on a bubble's top or bottom edge: [emoji]."""
+    W, H = im.size
+    u, d = im.u, im.data
+    x0, x1 = int(max(her_x - 0.02 * W, s.x0 - 0.075 * W, 0)), int(min(W, s.x1 + 0.06 * W))
+    out = []
+    own = shape_colour(s)
+    for ya, yb in ((s.y0 - 0.095 * W, s.y0 + 0.014 * W), (s.y1 - 0.014 * W, s.y1 + 0.08 * W)):
+        ya, yb = max(0, int(ya)), min(H, int(yb))
+        hits = []
+        for y in range(ya, yb, 4):
+            o = y * W * 3
+            for x in range(x0, x1, 4):
+                r, g, b = d[o + x * 3:o + x * 3 + 3]
+                if max(r, g, b) - min(r, g, b) > 70 and (abs(r - own[0]) > 60 or abs(g - own[1]) > 60 or abs(b - own[2]) > 60):
+                    hits.append((x, y))
+        if not 14 * u * u <= len(hits) * u * u or len(hits) > 700:
+            continue
+        a, b = min(x for x, _ in hits) - 4, max(x for x, _ in hits) + 5
+        c, e = max(ya, min(y for _, y in hits) - 4), min(yb, max(y for _, y in hits) + 5)
+        marks = []
+        for y in range(c, e):
+            o = y * W * 3
+            for x in range(max(0, a), min(W, b)):
+                r, g, q = d[o + x * 3:o + x * 3 + 3]
+                if max(r, g, q) - min(r, g, q) > 60 and (abs(r - own[0]) > 60 or abs(g - own[1]) > 60 or abs(q - own[2]) > 60):
+                    marks.append((x, y))
+        for m in _emoji_boxes(marks, u):
+            if not (24 * u <= m["w"] <= 90 * u and 24 * u <= m["h"] <= 90 * u):
+                continue
+            p = int(6 * u) + 1
+            rim = [(x, y) for x in range(m["x"] - p, m["x"] + m["w"] + p, 3) for y in (m["y"] - p, m["y"] + m["h"] + p - 1)]
+            rim += [(x, y) for y in range(m["y"] - p, m["y"] + m["h"] + p, 3) for x in (m["x"] - p, m["x"] + m["w"] + p - 1)]
+            rim = [im.getpixel(q) for q in rim if 0 <= q[0] < W and 0 <= q[1] < H]
+            if len(rim) < 8:
+                continue
+            fill = tuple(sorted(q[i] for q in rim)[len(rim) // 2] for i in range(3))
+            if sum(far(q, fill) < 16 for q in rim) < 0.5 * len(rim):
+                continue
+            mx = [q for q in marks if m["x"] - 5 <= q[0] < m["x"] + m["w"] + 5 and m["y"] - 5 <= q[1] < m["y"] + m["h"] + 5]
+            bx = (min(q[0] for q in mx) - 1, min(q[1] for q in mx) - 1, max(q[0] for q in mx) + 2, max(q[1] for q in mx) + 2)
+            who = name_box(im, bx, fill, sure=15.5)
+            if who and who not in out:
+                out.append(who)
+    return out
+
+
+def big_emoji(im, b):
+    """Emoji sent with no bubble around them: [boxes with names], or [] when this is a photo or writing."""
+    u = im.u
+    t = tight_box(im, b[:4], b[4])
+    if not t or t[3] - t[1] < 34 * u or t[3] - t[1] > 260 * u or t[2] - t[0] < 34 * u:
+        return []
+    boxes = split_box(im, t, b[4])
+    names = [name_box(im, q, b[4]) for q in boxes]
+    if names and all(names):
+        return names
+    # a round, richly coloured picture on my side is an emoji this list does not know; on her side it could be her photo
+    if len(boxes) == 1 and b[0] > 0.6 * im.size[0] and 0.8 < (t[2] - t[0]) / float(t[3] - t[1]) < 1.35 and t[3] - t[1] > 70 * u:
+        px = [im.getpixel((x, y)) for y in range(t[1], t[3], 4) for x in range(t[0], t[2], 4)]
+        corners = [im.getpixel((x, y)) for x in (t[0] + 2, t[2] - 3) for y in (t[1] + 2, t[3] - 3)]
+        if sum(max(p) - min(p) > 80 for p in px) > 0.45 * len(px) and all(far(p, b[4]) < 30 for p in corners):
+            return ["[emoji]"]
+    return []
+
+
+def is_wa_colour(c):
+    """WhatsApp's own green, light or dark."""
+    r, g, b = c
+    return (g >= 225 and g - r >= 12 and g - b >= 12) or (g - r > 45 and g < 140 and g >= b and b > 50)
+
+
+# ---------------------------------------------------------------- general chat reader: from pieces to messages
+
+CLOCK_ONLY_RE = re.compile(r"^\W{0,3}(\d{1,2})[:.](\d{2})\s?([AP])?\.?\s?M?\.?\b\W*(?:[vVwWJ/\\|<>\u2713\u2714]{1,3})?\W*$", re.I)
+END_CLOCK_RE = re.compile(r"[\s,]*(?:\bEdited\b\s*)?(?<!\d)(\d{1,2})[:.](\d{2})(?:\s?([AP])\.?M\.?)?\s*(?:[vVwWJ/\\|<>=\u2713\u2714#4]{1,4})?\W*$", re.I)
+PRESENCE_RE = re.compile(r"^(?:online|offline|typing|active|last seen\b.*|active (?:now|today|\d.*)|tap here for .*|click here for .*|seen .*|recently active|new here|\d+ (?:members|people|participants|others?)\b.*)$", re.I)
+HEAD_WORDS = {"edit", "back", "done", "cancel", "details", "chats", "messages", "message", "chat", "profile", "info", "contact", "call", "video", "audio",
+              "search", "mute", "facetime", "new", "home", "inbox", "matches", "report", "unmatch", "options", "menu", "today", "yesterday", "delivered",
+              "add", "block", "carrier", "verizon", "lte", "wifi", "wi-fi", "imessage", "sms", "mms", "hide", "leave", "live", "voice", "directions", "website", "safety", "all", "primary"}
+MATCH_RE = re.compile(r"\byou (?:and (?P<a>[A-Z][\w'\-]+) matched|matched with (?P<b>[A-Z][\w'\-]+)(?: on (?P<d>\d{1,2}/\d{1,2}/\d{2,4}))?|(?:both )?liked each other)", re.I)
+GROUP_RE = re.compile(r"\b(?:named the conversation|added .+ to the (?:conversation|group)|left the (?:conversation|group|chat)|removed .+ from|changed the (?:group|subject)|created (?:this )?group|joined using|you were added|messages (?:and calls )?are end-to-end encrypted|this (?:chat|business) is|security code changed|no one outside of this chat|started a (?:video|audio) chat|turned (?:on|off) disappearing)", re.I)
+
+
+def clock_only(text):
+    """'10:33', '2:41 PM' -> (hour, minute), else None."""
+    m = CLOCK_ONLY_RE.match(text.strip())
+    if not m:
+        return None
+    h, mi = int(m.group(1)), int(m.group(2))
+    if m.group(3):
+        if not 1 <= h <= 12:
+            return None
+        h = h % 12 + (12 if m.group(3).upper() == "P" else 0)
+    return (h, mi) if h < 24 and mi < 60 else None
+
+
+def at_clock(hm, day, ref):
+    """A clock time with the last day line seen -> ISO text."""
+    d = when_dt(day) if day else ref
+    if d is None:
+        return None
+    d = d.replace(hour=hm[0], minute=hm[1], second=0, microsecond=0)
+    if not day and ref is not None and d > ref + datetime.timedelta(minutes=2):
+        d -= datetime.timedelta(days=1)
+    return d.isoformat(timespec="minutes")
+
+
+def general_steps(im, src, opts, mode, L):
+    """Generator: reads any chat app's screen from its shapes."""
+    W, H = im.size
+    u = im.u
+    clocks = bool(L.me and is_wa_colour(L.me)) or bool(opts.get("clocks"))
+    pieces = []
+    for b in join_words(lines_on_page(im, 0, W, 0, L.top - 2 * u, own_ground=True, gap=0.016), W, u):
+        if is_writing(b, u) and not any(n.y0 <= (b[1] + b[3]) / 2 <= n.y1 and n.x0 <= (b[0] + b[2]) / 2 <= n.x1 for n in L.notices):
+            pieces.append(line_piece(im, "head", b))
+        else:
+            for who in big_emoji(im, b) if b[1] > 0.35 * W else []:
+                pieces.append(_loose(who, b, W))
+            if b[1] < 0.35 * W and b[2] - b[0] > 0.1 * W and b[3] - b[1] > 74 * u:       # the name touches the photo or a drawing beside it
+                pieces += [line_piece(im, "head", q, sub=True) for q in join_words(lines_on_page(im, b[0], b[2], b[1], b[3], gap=0.0055, tone=b[4]), W, u)
+                           if is_writing(q, u) and q[2] - q[0] > 0.05 * W and q[2] - q[0] > 1.3 * (q[3] - q[1])]
+    spans = []
+    for side, s in L.bubbles:
+        if spans and s.y0 <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], s.y1)
+        else:
+            spans.append([s.y0, s.y1])
+    spans.append([L.bottom, L.bottom])
+    left = max(0, L.her_x - 0.03 * W)
+    for (a, b), (c, _) in zip(spans, spans[1:]):
+        if c - b > 14 * u:
+            for q in lines_on_page(im, left, 0.985 * W, b + 1, c - 1):
+                if any(n.y0 <= (q[1] + q[3]) / 2 <= n.y1 for n in L.notices):
+                    continue
+                if is_writing(q, u):
+                    pieces.append(line_piece(im, "gap", q))
+                else:
+                    for who in big_emoji(im, q):
+                        pieces.append(_loose(who, q, W))
+    for n in L.notices:
+        c = shape_colour(n)
+        x0, y0, w, h, _, out, _ = lift(im, (n.x0, n.y0, n.x1, n.y1), ground(n), None, None, (), 0)
+        edge = int(5 * u)
+        out = [b"\xff" * edge + bytes(r[edge:w - edge]) + b"\xff" * edge for r in out]
+        pieces.append(Piece("head" if n.y1 < L.top else "gap", w, h, b"".join(out), x0=x0, y0=y0, box=(n.x0, n.y0, n.x1, n.y1, c, 0), y=(n.y0 + n.y1) / 2.0, pill=True))
+    last = L.bubbles[-1][1]
+    for side, s in L.bubbles:
+        clip = (s.y0 < 0.36 * W and flat_end(s)) or (s is last and s.y1 > L.bottom - 0.03 * W and flat_end(s, False))
+        pieces += bubble_pieces(im, side, s, clocks, clip=clip, top=s.y0, bot=s.y1)
+        zone = (s.x1 + 0.008 * W, 0.985 * W) if side == HER else (left, s.x0 - 0.008 * W)
+        if zone[1] - zone[0] > 0.07 * W and s.height() < 0.6 * W:
+            for q in lines_on_page(im, zone[0], zone[1], s.y0, s.y1):
+                if is_writing(q, u, 40) and 0.04 * W < q[2] - q[0] < 0.24 * W and q[3] - q[1] > 14 * u:
+                    pieces.append(line_piece(im, "beside", q, bot=s.y1))
+    if L.composer is not None:
+        c = L.composer
+        g = shape_colour(c)
+        for q in lines_on_page(im, c.x0 + 6 * u, c.x1 - 6 * u, c.y0 + 6 * u, c.y1 - 6 * u, own_ground=True):
+            if is_writing(q, u):
+                pieces.append(line_piece(im, "foot", q))
+    order = {"head": 0, "foot": 2}
+    pieces.sort(key=lambda p: (order.get(p.role, 1), p.info.get("y", 0)))
+    yield from read_pieces(pieces, mode)
+    return general_chat(im, src, pieces, L, dict(opts, clocks=clocks, hung=[(s.y0, w) for _, s in L.bubbles for w in badges_on(im, s, L.her_x)]))
+
+
+def general_screen(im, src, opts, mode, L):
+    """Generator: reads the screen, and once more with the clocks cut out when the app turns out to print one inside each bubble."""
+    first = yield from general_steps(im, src, opts, mode, L)
+    if opts.get("clocks") or L.me and is_wa_colour(L.me):
+        return first
+    texts = [m["text"] for m in first["messages"] if m["kind"] == "text"]
+    if len(texts) < 3 or not any(END_CLOCK_RE.search(t) and END_CLOCK_RE.search(t).start() > 0 for t in texts):
+        return first
+    again = yield from general_steps(im, src, dict(opts, clocks=True), mode, L)
+    if len(again["messages"]) >= len(first["messages"]) - 1 and sum(bool(m.get("clocked")) for m in again["messages"]) >= max(2, 0.5 * len(texts)):
+        return again
+    return first
+
+
+def _loose(who, b, W):
+    p = Piece("loose", 1, 1, b"\xff", y=(b[1] + b[3]) / 2.0, side=ME if (b[0] + b[2]) / 2 > W / 2 else HER, box=b)
+    p.lines = [(who, 96)]
+    return p
+
+
+def head_name(pieces, opts, W):
+    """The person's or the group's name from the lines above the first message."""
+    best, score = "", 0
+    known = opts.get("names", ())
+    each = [(t, conf, p.h / float(max(1, len(p.lines))), p.info["box"]) for p in pieces for t, conf in p.lines if not p.info.get("sub") or not 0 <= conf < 85]
+    tall = max([h for _, _, h, _ in each] or [1])
+    for raw, conf, h, box in each:
+        if raw.count("[emoji]") >= 2 or box[2] - box[0] > 0.9 * W:
+            continue
+        t = clean_text(raw, split=False, guess=False)[0]
+        t = re.sub(r"\[emoji\]|[<>\u2039\u203a]", " ", EMOJI_RE.sub(" ", t)).strip()
+        t = re.sub(r"^\W*\d{1,3}\W+(?=[A-Z])|\s+[>)\]|\u00bb]+\s*$", "", t).strip(" -.,")
+        if not t or chrome_kind(t) or screen_word(t) or STATUS_RE.match(t) or clock_only(t) or parse_ts(t) or PRESENCE_RE.match(t) or RECEIPT_RE.match(t) \
+                or MATCH_RE.search(t) or GROUP_RE.search(t) or len(t) > 34 or re.search(r"\d{1,2}:\d{2}", t) or 0 <= conf < 60 or box[0] > 0.62 * W:
+            continue
+        ws = t.split()
+        if all(w.lower().strip(".,") in HEAD_WORDS for w in ws) or len(re.sub(r"[^A-Za-z]", "", t)) < 2:
+            continue
+        plain = conf >= 85 and h >= 0.5 * tall and 0.12 * W < box[0] < 0.4 * W and len(ws) <= 3 and all(re.match(r"^[a-z][\w.'-]+$", w) for w in ws)      # saved in small letters
+        if not plain and not all(re.match(r"[A-Z\d&+(\"']", w) or w in ("and", "of", "the", "de", "la", "van", "von") for w in ws) or not plain and not re.match(r"[A-Z\"'(]", t):
+            continue
+        first = ws[0].lower().strip("\"'(),")
+        if first not in first_names() and first not in words()[0] and (0 <= conf < 80 or len(first) < 3):
+            continue
+        name = t if plain or len(ws) > 1 and not known else clean_name(t, known) or t
+        mid = abs((box[0] + box[2]) / 2.0 - W / 2.0) < 0.12 * W
+        s = h / float(tall) + (0.5 if first in first_names() else 0) + (0.3 if mid else 0) + (0.2 if box[0] < 0.35 * W else 0)
+        if s > score:
+            best, score = name, s
+    return best
+
+
+def general_app(L, foot, heads, wa, centred):
+    """Which app, from its colours and its wording. Empty when unsure."""
+    d, h = despace(foot), " ".join(heads).lower()
+    me = L.me or (0, 0, 0)
+    r, g, b = me
+    if wa:
+        return "WhatsApp"
+    if "imessage" in d or "textmessage" in d or "rcsmessage" in d or "smsmessage" in d or "mmsmessage" in d:
+        return "Messages"
+    hinge = min(far(me, c) for c in ((97, 62, 226), (103, 41, 94), (71, 27, 64), (130, 60, 120))) < 34
+    if hinge and ("sendamessage" in d or re.search(r"\bprofile\b", h) or not d):
+        return "Hinge"
+    if far(me, (233, 221, 221)) < 9 or far(me, (33, 184, 252)) < 14:
+        return "Tinder"
+    if "typeamessage" in d or "gif" in d and "send" in d:
+        if far(me, (255, 198, 41)) < 60 or far(me, (255, 212, 96)) < 40:
+            return "Bumble"
+        return "Tinder"
+    if far(me, (255, 198, 41)) < 40:
+        return "Bumble"
+    if d in ("message", "messages") or d.startswith("message"):
+        if 60 < r < 200 and b > 180 and g < 110:
+            return "Instagram"
+    if d == "aa":
+        return "Messenger"
+    if centred or g > 180 and r < 90 and b < 130 or far(me, (0, 122, 255)) < 26 or far(me, (10, 132, 255)) < 16:
+        return "Messages"
+    if hinge:
+        return "Hinge"
+    if g > 120 and r < 60 and 90 < b < 170:
+        return "Messages"
+    return app_from(foot, me)
+
+
+def general_chat(im, src, pieces, L, opts):
+    W = im.size[0]
+    ref, year = opts.get("shot"), opts.get("year")
+    heads = [p for p in pieces if p.role == "head"]
+    foot = " ".join(" ".join(t for t, _ in p.lines) for p in pieces if p.role == "foot")
+    first_her = min((s.y0 for sd, s in L.bubbles if sd == HER), default=None)
+    above = lambda b: first_her is not None and b[1] > 0.3 * W and 0 <= first_her - b[3] < 0.05 * W and abs(b[0] - L.her_x) < 0.075 * W       # the sender's name over her bubble
+    name = head_name([p for p in heads if p.info["y"] < L.top and not above(p.info["box"])], opts, W)
+    msgs, day, ts, town, alt, group, sender, notes = [], None, None, "", "", False, None, []
+    stop = False
+    span = {}
+    for p in pieces:
+        if p.role == "foot" or stop:
+            continue
+        parts = _parts(p)
+        text = " ".join(x["clean"] for x in parts)
+        if p.role in ("head", "gap"):
+            box = p.info["box"]
+            for x in parts:
+                c = x["clean"]
+                hm = clock_only(c)
+                if hm and p.role == "gap" and msgs:
+                    mid = (box[0] + box[2]) / 2.0
+                    near = abs(mid - W / 2.0) > 0.1 * W and p.info["y"] - span[len(msgs) - 1][1] < 0.09 * W
+                    if near:                # printed under the message it belongs to
+                        msgs[-1]["ts"] = at_clock(hm, day, ref) or msgs[-1]["ts"]
+                        continue
+                    ts = at_clock(hm, day, ref)
+                    continue
+                t = parse_ts(c, year, ref) or parse_ts(re.sub(r"^(?:text message|imessage|sms|rcs)\W*", "", c, flags=re.I), year, ref)
+                if t:
+                    ts = day = t["iso"] or t["text"]
+                    continue
+                if DAY_ONLY_RE.match(c):
+                    d = resolve_when(c, ref)
+                    if d:
+                        ts = day = d
+                    continue
+                m = MATCH_RE.search(c)
+                if m:
+                    alt = alt or clean_name(m.group("a") or m.group("b") or "", opts.get("names", ()))
+                    continue
+                if GROUP_RE.search(c):
+                    group = group or bool(re.search(r"conversation|group|subject", c, re.I))
+                    continue
+                if p.role == "gap" and not msgs == [] and (chrome_kind(c) == "composer" or screen_word(c) == "composer") and p.info["y"] > L.bubbles[-1][1].y1:
+                    foot, stop = c, True
+                    break
+                if RECEIPT_RE.match(c) or chrome_kind(c) or screen_word(c):
+                    if msgs and p.role == "gap" and re.match(r"(?:read|seen|delivered)", c, re.I) and msgs[-1]["side"] == ME:
+                        msgs[-1]["receipt"] = re.match(r"\w+", c).group(0).lower()
+                    continue
+                nxt = min((s.y0 for sd, s in L.bubbles if sd == HER and s.y0 >= p.info["y"]), default=None)
+                if nxt is not None and nxt - box[3] < 0.05 * W and abs(box[0] - L.her_x) < 0.075 * W and p.info["y"] > 0.3 * W \
+                        and re.match(r"^[A-Z][\w'.\-]*(?: [A-Z&][\w'.\-]*){0,3}(?: \([\w ]+\))?$", c) and not chrome_kind(c):
+                    sender = (c, nxt)
+            continue
+        if p.role == "clock":
+            m = re.search(r"(\d{1,2})[:.](\d{2})\s?([AP])?", text or " ".join(t for t, _ in p.lines), re.I)
+            if m and msgs:
+                hm = clock_only("%s:%s%s" % (m.group(1), m.group(2), " %sM" % m.group(3) if m.group(3) else ""))
+                if hm:
+                    msgs[-1]["ts"] = at_clock(hm, day, ref) or msgs[-1]["ts"]
+                    msgs[-1]["clocked"] = True
+            continue
+        if p.role == "quote":
+            if msgs and text and len(despace(text)) > 2:
+                msgs[-1]["reply_to"] = text
+            continue
+        if p.role == "beside":
+            hm = clock_only(text)
+            if hm and msgs:
+                msgs[-1]["ts"] = at_clock(hm, day, ref) or msgs[-1]["ts"]
+            continue
+        if not parts:
+            if p.role == "bubble" and p.emoji:
+                parts = [{"raw": "", "clean": " ".join(e["text"] for e in p.emoji), "conf": -1, "flags": set()}]
+            else:
+                continue
+        who = None
+        if p.role == "bubble" and p.info["side"] == HER:
+            if sender and abs(sender[1] - p.info["top"]) < 3:
+                who = sender[0]
+            elif msgs and msgs[-1]["side"] == HER and msgs[-1].get("from") and p.info["top"] - span[len(msgs) - 1][1] < 0.03 * W:
+                who = msgs[-1]["from"]
+        m = make_msg(p.info["side"], parts, src, len(msgs), ts)
+        if who:
+            m["from"] = who
+        if p.info.get("clip"):
+            m["clipped"] = m["needs_review"] = True
+        badges = [who for y, who in opts.get("hung", ()) if p.role == "bubble" and y == p.info["top"]]
+        if badges:
+            m["reactions"] = badges
+        span[len(msgs)] = (p.info.get("top", p.info["y"]), p.info.get("bot", p.info["y"]))
+        msgs.append(m)
+    # some apps print the time inside every bubble; strip it only when most bubbles have one
+    real = [m for m in msgs if m["kind"] == "text"]
+    if opts.get("clocks"):                  # a clock that could not be cut out by its faint colour
+        for m in real:
+            m["text"] = re.sub(r"^\W*\w{1,2}\s+(?=(?:missed )?(?:voice|video) call\b)", "", m["text"], flags=re.I)
+            e = END_CLOCK_RE.search(m["text"])
+            hm = clock_only("%s:%s%s" % (e.group(1), e.group(2), " %sM" % e.group(3) if e.group(3) else "")) if e else None
+            if hm and e.start() > 0 and (not m["ts"] or m["ts"] == ts or m["ts"] == day or at_clock(hm, day, ref) != m["ts"]) and not m.get("clocked"):
+                m["text"], m["ts"] = m["text"][:e.start()].strip(), at_clock(hm, day, ref) or m["ts"]
+    ends = [END_CLOCK_RE.search(m["text"]) for m in real]
+    if len(real) >= 2 and sum(1 for e in ends if e) >= max(2, 0.7 * len(real)):
+        for m, e in zip(real, ends):
+            if e:
+                hm = clock_only("%s:%s%s" % (e.group(1), e.group(2), " %sM" % e.group(3) if e.group(3) else ""))
+                m["text"] = m["text"][:e.start()].strip() or m["text"]
+                if hm:
+                    m["ts"] = at_clock(hm, day, ref) or m["ts"]
+    froms = {m["from"] for m in msgs if m.get("from")}
+    if len(froms) == 1 and not group and similar(next(iter(froms)), name) > 0.8:
+        for m in msgs:
+            m.pop("from", None)
+        froms = set()
+    group = group or bool(froms)
+    if not name:
+        name = alt
+    for m in msgs:
+        tag_kind(m)
+        annotate(m, opts.get("my_number", ""), when_dt(m["ts"]) or ref)
+    centred = any(abs((p.info["box"][0] + p.info["box"][2]) / 2.0 - W / 2.0) < 0.05 * W and name and similar(name, " ".join(t for t, _ in p.lines)) > 0.6 for p in heads)
+    out = {"type": "chat", "file": src, "name": name, "messages": msgs, "notes": notes, "town": town,
+           "app": general_app(L, foot, [" ".join(t for t, _ in p.lines) for p in heads], opts.get("clocks") and is_wa_colour(L.me or (0, 0, 0)), centred),
+           "photo": None, "shot": opts.get("shot_iso")}
+    if group:
+        out["group"] = True
+        out["people"] = sorted(froms)
+    if im.dark:
+        out["dark"] = True
+    return out
+
+
+DAY_ONLY_RE = re.compile(r"^(?:today|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:%s,?\s+)?%s \d{1,2}(?:,? \d{4})?|\d{1,2}/\d{1,2}/\d{2,4}|\d{1,2} %s \d{4})$" % (DAY, MON, MON), re.I) if "MON" in globals() else None
+
+
+def fb_dating(L):
+    """Facebook Dating keeps its own, longer tuned reader: its purple, or its bluish grey with its typing box."""
+    if L is None:
+        return True
+    cs = [shape_colour(s) for _, s in L.bubbles]
+    if any(far(c, (142, 101, 242)) <= 16 for c in cs):
+        return True
+    her = any(far(c, (243, 244, 248)) <= 3 and c[2] - c[0] >= 3 for c in cs)
+    box = shape_colour(L.composer) if L.composer is not None else None
+    return her and (L.me is None or box is not None and far(box, (242, 243, 247)) <= 4)
+
+
+# ---------------------------------------------------------------- general inbox reader: any app's list of chats
+
+MEDIA_RE = re.compile(r"^\W*(?:\w{1,2}\W+)?(Photo|Video|GIF|Sticker|Audio|Voice (?:message|call)|Video call|Missed voice call|Missed video call|Document|Contact card|Location|Live location|Poll)\W*(\(?\d{1,2}:\d{2}\)?)?$", re.I)
+TICK_RE = re.compile(r"^(?:[^\w\s\"'(#@$]{1,4}|[vVwWJYyI/\\]{1,3}[/\\]?|\w?[/\\]{1,2}\w?|SV|VW|WV|Vv|W/|Wf|Y/|of|SF|Sf|S/)\s+(?=\S)")
+WHEN_ONLY_RE = re.compile(r"^\W*((?:%s|\d{1,2}:\d{2}|%s \d{1,2}(?:, \d{4})?|\d{1,2} %s|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|%s|Yesterday|Now|Just now|\d{1,2}\s?(?:m|h|d|w|min|hr|hrs|mo|y)))\W*\w?\W*$" % (CLOCK, MON, MON, DAY), re.I)
+
+
+def strength(im, b):
+    """How strongly a line stands out from its ground: names are bold and black, previews are grey."""
+    v = []
+    f = b[4]
+    for y in range(b[1], b[3], 2):
+        for x in range(b[0], b[2], 2):
+            v.append(far(im.getpixel((x, y)), f))
+    v.sort()
+    return v[int(len(v) * 0.965)] if v else 0
+
+
+def accent(im, x0, x1, y0, y1):
+    """How many richly coloured pixels are in an area: unread dots and badges."""
+    W, H = im.size
+    n = 0
+    for y in range(max(0, int(y0)), min(H, int(y1)), 2):
+        for x in range(max(0, int(x0)), min(W, int(x1)), 2):
+            p = im.getpixel((x, y))
+            n += max(p) - min(p) > 95 and max(p) > 120
+    return n * 4 / (im.u * im.u)
+
+
+def on_page(im, b):
+    """True when a line stands on the bare page and not inside a bubble."""
+    y = max(0, int(b[1] - 7 * im.u))
+    xs = range(b[0], b[2], max(1, (b[2] - b[0]) // 12))
+    return sum(far(im.getpixel((x, y)), im.bg) <= 4 for x in xs) >= 0.6 * len(xs)
+
+
+def list_rows(im):
+    """[{name, whens, previews}] boxes of a chat list in any app, or [] when the screen is not one."""
+    W, H = im.size
+    u = im.u
+    if H < 1.2 * W:
+        return []
+    bl = [b for q in lines_on_page(im, 0.10 * W, 0.995 * W, 0.12 * W, H, gap=0.024) for b in split_tall(im, q) if is_writing(b, u)]
+    X, n = _votes([(b[0], 1) for b in bl if 0.14 * W <= b[0] <= 0.34 * W], 0.013 * W)
+    if n < 5:
+        return []
+    col = sorted((b for b in bl if abs(b[0] - X) <= 0.016 * W), key=lambda b: b[1])
+    right = [b for b in bl if b[2] > 0.82 * W and b[0] > 0.52 * W and 0.03 * W < b[2] - b[0] < 0.34 * W and b[2] - b[0] > 1.25 * (b[3] - b[1]) and b[0] > X + 0.2 * W]
+    mid = lambda b: (b[1] + b[3]) / 2.0
+    dated = {id(b): next((r for r in right if abs(mid(r) - mid(b)) < 0.022 * W and r[0] > b[2] - 0.01 * W), None) for b in col}
+    power = {id(b): strength(im, b) for b in col}
+    top = max(power.values())
+    names = [b for b in col if dated[id(b)] is not None and power[id(b)] > 0.8 * top]
+    bold = [b for b in col if power[id(b)] > 0.86 * top]
+    up = down = 0
+    for b in names:                         # in Facebook Dating the day follows the preview, not the name: that list has its own reader
+        above = [mid(b) - mid(q) for q in col if mid(q) < mid(b) - 0.02 * W]
+        below = [mid(q) - mid(b) for q in col if mid(q) > mid(b) + 0.02 * W]
+        if above and below:
+            if min(above) < min(below):
+                up += 1
+            else:
+                down += 1
+    if up > down:
+        return []
+    if len(names) < 3:                      # the time is printed after the preview: names are the bold lines
+        names = []
+        for b in bold:
+            if not names or mid(b) - mid(names[-1]) > 0.11 * W:
+                names.append(b)
+    names = [b for b in names if b[2] - b[0] > 1.25 * (b[3] - b[1])]
+    if len(names) < 3 or sum(on_page(im, b) for b in names) < 0.7 * len(names):
+        return []
+    gaps = sorted(mid(b) - mid(a) for a, b in zip(names, names[1:]))
+    pitch = gaps[len(gaps) // 2]
+    if not 0.10 * W < pitch < 0.30 * W or sum(abs(g / pitch - round(g / pitch)) < 0.16 for g in gaps) < 0.7 * len(gaps):
+        return []
+    for b in bold:                          # a very long name leaves no room for the date
+        if b not in names and all(abs(mid(b) - mid(a)) > 0.75 * pitch for a in names) and mid(b) > mid(names[0]):
+            names.append(b)
+    names.sort(key=mid)
+    for a, b in list(zip(names, names[1:])):    # a row lost between two others: her photo's ring or a sticker touches the name
+        if 1.7 < (mid(b) - mid(a)) / pitch < 2.3:
+            c = (mid(a) + mid(b)) / 2.0
+            sub = [t for q in lines_on_page(im, X - 0.008 * W, 0.82 * W, c - 0.24 * pitch, c + 0.62 * pitch, gap=0.024) for t in split_tall(im, q) if is_writing(t, u) and t[0] < X + 0.09 * W]
+            if sub and abs(mid(sub[0]) - c) < 0.2 * pitch:
+                sub = [(int(X),) + t[1:] if abs(t[0] - X) < 0.09 * W else t for t in sub]
+                names.append(sub[0])
+                dated.setdefault(id(sub[0]), next((r for r in right if abs(mid(r) - mid(sub[0])) < 0.022 * W), None))
+                bl += [t for t in sub[1:] if not any(abs(mid(t) - mid(q)) < 0.01 * W and abs(q[0] - X) <= 0.016 * W for q in bl)]
+    for r in right:                         # a row whose name is blank or painted over still has its date
+        if all(abs(mid(r) - mid(a)) > 0.6 * pitch for a in names) and mid(r) > mid(names[0]) and mid(r) < H - 0.2 * W and abs(r[2] - max(q[2] for q in right)) < 0.06 * W:
+            names.append((int(X), r[1], int(X) + 4, r[3], r[4], 0))
+            dated[id(names[-1])] = r
+    names.sort(key=mid)
+    out = []
+    for n, a in enumerate(names):
+        lim = mid(names[n + 1]) - 0.02 * W if n + 1 < len(names) else mid(a) + pitch - 0.02 * W
+        pv = [b for b in bl if mid(a) + 0.025 * W < mid(b) < lim and abs(b[0] - X) <= 0.016 * W]
+        if pv:                              # the rest of a preview line that a wide gap split off
+            for q in bl:
+                if q not in pv and q[0] > X + 0.03 * W and any(abs(mid(q) - mid(b)) < 0.012 * W and 0 < q[0] - b[2] < 0.09 * W for b in pv) and q[2] < 0.985 * W:
+                    k = next(i for i, b in enumerate(pv) if abs(mid(q) - mid(b)) < 0.012 * W)
+                    b = pv[k]
+                    pv[k] = (b[0], min(b[1], q[1]), q[2], max(b[3], q[3]), b[4], b[5])
+        out.append({"name": a, "when": dated.get(id(a)), "preview": pv[:3], "top": mid(a) - 0.3 * pitch, "bottom": mid(a) + 0.7 * pitch, "x": X})
+    return out
+
+
+def list_steps(im, src, opts, mode, rows):
+    """Generator: reads a chat list found by list_rows."""
+    W = im.size[0]
+    pieces = [line_piece(im, "title", b) for b in lines_on_page(im, 0, W, 0.09 * W, rows[0]["name"][1] - 0.02 * W, gap=0.03) if is_writing(b, im.u, 110)][:14]
+    for n, r in enumerate(rows):
+        if r["name"][2] - r["name"][0] > 6:
+            pieces.append(line_piece(im, "name", r["name"], row=n))
+        if r["when"]:
+            pieces.append(line_piece(im, "when", r["when"], row=n))
+        for b in r["preview"]:
+            pieces.append(line_piece(im, "preview", b, row=n))
+    yield from read_pieces(pieces, mode)
+    title = " ".join(" ".join(t for t, _ in p.lines) for p in pieces if p.role == "title")
+    out = []
+    green = accent(im, 0, W, 0.09 * W, rows[0]["name"][1]) if im.size[1] else 0
+    tone = _accent_tone(im, 0.09 * W, rows[0]["name"][1])
+    app = list_app(title, tone, rows, W)
+    for n, r in enumerate(rows):
+        mine = [p for p in pieces if p.info.get("row") == n]
+        raw = " ".join(t for p in mine if p.role == "name" for t, _ in p.lines)
+        nm = clean_text(raw, split=False, guess=False)[0]
+        nm = re.sub(r"\[emoji\]", " ", EMOJI_RE.sub(" ", nm))
+        nm = re.sub(r"\s*(?:\.\.\.|\u2026)\s*$", "", re.sub(r"\s+", " ", nm)).strip(" -")
+        if len(nm.split()) == 1 and nm[:1].isupper():
+            nm = clean_name(nm, opts.get("names", ())) or nm
+        if re.fullmatch(r"(?:archived|pinned|locked chats|unread|requests|hidden requests)", nm, re.I) and not r["when"]:
+            continue                        # a heading, not a person
+        row = new_row(nm or "?", src, raw)
+        row["shot"], row["row"], row["app"] = opts.get("shot_iso"), n + 1, app
+        text = ""
+        for p in mine:
+            if p.role == "preview":
+                for t, _ in p.lines:
+                    text += t if text.endswith("/") else " " + t
+        text = text.strip()
+        row["raw"] = (raw + " / " + text).strip(" /")
+        ticks = False
+        if app == "WhatsApp":
+            m = TICK_RE.match(text) or re.match(r"\w{1,2}\s+(?=\S)", text)
+            if m and has_ticks(im, r["preview"][0]):
+                text, ticks = text[m.end():], True
+        m = MEDIA_RE.match(text)
+        if m:
+            text = m.group(1)
+        fill_preview(row, clean_text(text, guess=False)[0])
+        if ticks:
+            row["from_me"] = True
+        for p in mine:
+            if p.role == "when":
+                w = " ".join(t for t, _ in p.lines)
+                m = WHEN_ONLY_RE.match(straighten(norm_unicode(w)).strip())
+                if m:
+                    row["when"] = re.sub(r"(\d)\s?([ap])\.?m\.?$", lambda k: k.group(1) + " " + k.group(2).upper() + "M", m.group(1).strip(), flags=re.I)
+        dot_l = accent(im, 0.004 * W, min(0.06 * W, rows[0]["x"] * 0.2), r["top"], r["bottom"])
+        dot_r = accent(im, 0.86 * W, 0.99 * W, (r["name"][3] + 2), r["bottom"])
+        row["unread"] = bool(dot_l > 200 or dot_r > 420)
+        # Messages does not show who wrote last, so only an unread row is surely waiting on him
+        snap = re.match(r"(?:\[emoji\]\s*)?(?:\W*\w?\s)?\W*(new snap|new chat|received|delivered|opened|screenshot|tap to (?:chat|view)|typing|missed call)\b", row["preview"], re.I)
+        if snap and app in ("", "Snapchat"):    # Snapchat shows a state instead of the words
+            k = snap.group(1).lower()
+            row.update(app="Snapchat", preview=snap.group(1), kind="photo" if "snap" in k else "text", from_me=k in ("delivered", "opened", "screenshot"), unread=k.startswith("new"), sender_unknown=k == "received")
+            out.append(row)
+            continue
+        row["sender_unknown"] = app == "Messages" and not row["from_me"] and not row["unread"]
+        if GROUP_RE.search(row["preview"]) or re.search(r",| & |\bgroup\b", row["name"]):
+            row["group"] = True
+        out.append(row)
+    if sum(r["app"] == "Snapchat" for r in out) > 0.6 * max(1, len(out)):
+        app = "Snapchat"
+        out = [r for r in out if r["app"] == "Snapchat"]
+    label_rows(out)
+    s = {"type": "inbox", "file": src, "rows": out, "notes": [], "shot": opts.get("shot_iso"), "app": app}
+    if im.dark:
+        s["dark"] = True
+    return s
+
+
+def has_ticks(im, b):
+    """WhatsApp prints one or two ticks before the words when you wrote last."""
+    p = line_piece(im, "x", b)
+    ink = piece_ink(p)
+    if not ink:
+        return False
+    a, z = ink[0][0], ink[0][1]
+    cols = [any(p.data[y * p.w + x] < 150 for y in range(a, z + 1)) for x in range(p.w)]
+    x0 = next((x for x, c in enumerate(cols) if c), 0)
+    x1 = x0
+    while x1 < len(cols) and any(cols[x1:x1 + max(2, int(3 * im.u))]):
+        x1 += 1
+    w = x1 - x0
+    if not 0.6 * (z - a) <= w <= 2.6 * (z - a):
+        return False
+    # a tick has no ink in its upper left corner and slants up to the right
+    ys = range(a, z + 1)
+    left = [y for y in ys for x in range(x0, x0 + max(2, w // 5)) if p.data[y * p.w + x] < 150]
+    right = [y for y in ys for x in range(max(x0, x1 - max(2, w // 5)), x1) if p.data[y * p.w + x] < 150]
+    return bool(left and right) and sum(left) / len(left) - sum(right) / len(right) > 0.12 * (z - a)
+
+
+def _accent_tone(im, y0, y1):
+    """The app's own colour, from the buttons above a chat list."""
+    W, H = im.size
+    n = {}
+    for y in range(int(y0), min(H, int(y1)), 3):
+        for x in range(0, W, 3):
+            p = im.getpixel((x, y))
+            if max(p) - min(p) > 110:
+                k = "red" if p[0] == max(p) else "green" if p[1] == max(p) else "blue"
+                n[k] = n.get(k, 0) + 1
+    return max(n, key=n.get) if n else ""
+
+
+def list_app(title, tone, rows, W):
+    d = title.lower()
+    if re.search(r"broadcast|new group|archived|communities|ask meta ai", d) or "chats" in d and tone == "green":
+        return "WhatsApp"
+    if re.search(r"\bmessages\b", d) and not re.search(r"requests|likes|match", d) or re.search(r"\bfilters?\b.*\bedit\b|\bpinned\b", d):
+        return "Messages"
+    if re.search(r"requests|your note", d):
+        return "Instagram"
+    if re.search(r"likes you|discover|your turn|hidden", d):
+        return "Hinge"
+    if "chats" in d or "stories" in d or "people" in d:
+        return "Messenger"
+    if re.search(r"new matches", d):
+        return "Tinder"
+    return ""
+
+
+# ---------------------------------------------------------------- recognition lists: every line is checked by the self-test
+
+LEX_SCAM = """3|asks for money|can you help me with some money;lend me some money;send me some money;i need money for;help me pay my rent;help me pay my bills;pay my phone bill;can you cash app me;can you zelle me;can you venmo me;my cash app is;my cashapp is;send it to my cash app;send it through zelle;wire me the money;western union;moneygram;i will pay you back;ill pay you back;i promise to pay you back;can i borrow some money;help me with gas money;need gas money to come see you;pay for my ticket;buy me a plane ticket;help with my flight ticket;my account is frozen;my bank account is locked;my card is not working;i cant access my bank account;help me with data
+3|gift cards|send me a gift card;get me a gift card;buy a gift card;steam card;apple gift card;itunes card;google play card;razer gold;sephora gift card;vanilla gift card;scratch the back of the card;send me a picture of the card;send me the code on the back
+3|crypto or investing pitch|i trade crypto;crypto trading;i invest in crypto;bitcoin investment;my uncle taught me trading;my aunt is a trading expert;i can teach you to invest;i can teach you how to trade;guaranteed profit;guaranteed return;double your money;passive income opportunity;short term trading;gold trading;forex trading;trading signals;trading platform;download metatrader;usdt wallet;trust wallet;coinbase wallet;binance account;liquidity mining;investment platform
+3|asks for a code|send me the code;tell me the code;what is the code you received;i sent a code to your phone;send you a verification code;google voice code;6 digit code;six digit code;verify you are real;verify that you are real;verify you are not a scammer;read me the code
+3|blackmail|i have your pictures;i will send this to your family;i will post your video;i recorded you;pay me or i will;i have all your contacts;i will expose you;delete the video if you pay
+3|customs, fee or inheritance story|customs fee;clearance fee;package is held at customs;delivery fee for the package;my inheritance;next of kin;unclaimed funds;box of gold;consignment box;release my funds;processing fee;lawyer fees to release
+2|far-away job story|oil rig;offshore engineer;deployed overseas;deployed in syria;deployed in yemen;peacekeeping mission;un doctor;im a military doctor;army general;on a ship right now;marine engineer working offshore;working on a contract overseas;im stuck at the airport;im stranded
+2|paid meetup or adult site|age verification link;hookup id;hookup verification;safety id;meetup id;dating id card;my rates are;roses for;donation for my time;half hour session;outcall only;incall only;deposit before we meet;deposit first;pay deposit;my onlyfans;subscribe to my;check my link in bio;private content;premium snap;fanfix;click my link
+2|sugar money offer|sugar daddy;sugar mama;sugar baby;weekly allowance;spoil you with;i will pay your bills;i will send you money every week;mobile deposit a check;deposit the check
+1|too much, too soon|god brought us together;god sent you to me;you are my soulmate;i want to spend the rest of my life with you;i fell in love with you already;i love you already;my future husband;are you ready for marriage;i am an honest and loyal woman;i am a god fearing woman;looking for a serious relationship that leads to marriage;distance does not matter;age is just a number;trust is the key
+1|moves off the app early|im not always on here;i am not always on here;i am hardly on here;im deleting this app;my subscription is ending;text me on google chat;message me on telegram;add me on telegram;add me on signal;write me on whatsapp;chat me on whatsapp;hit me up on zangi;do you have google chat;do you have telegram;do you have signal;do you have zangi;email me at my gmail;lets talk on google chat
+1|avoids being seen|my camera is broken;my camera is bad;i cant video call;my phone camera does not work;i dont do video calls;bad network here;my network is bad"""
+LEX_ASKS = """wyd;wyd tonight;wyd later;wyd today;wya;hbu;wbu;hru;hry;what about you;how about you;and you;what about yourself;how about yourself;how are you;how are u;how are ya;how you doing;how are you doing;how you doin;hows it going;hows it goin;hows your day;hows your day going;how was your day;how was your night;how was your weekend;how was work;how was your week;hows your week going;hows your weekend;hows life;how you been;how have you been;how did you sleep;did you sleep well;whats up;wassup;whats up with you;whats new;whats good;what are you up to;what you up to;what are you doing;what you doing;what u doing;what are you doing tonight;what are you doing this weekend;what are your plans;got any plans;any plans this weekend;any plans tonight;what do you do;what do you do for work;what do you do for a living;what do you do for fun;what kind of work do you do;where do you work;where are you from;where you from;where do you live;what part of town;what part of baton rouge are you in;how far are you;how old are you;how tall are you;whats your name;what should i call you;whats your sign;when is your birthday;are you single;are you married;have you ever been married;how long have you been single;how long have you been divorced;do you have kids;how many kids do you have;you have any kids;do you want kids;do you smoke;do you drink;do you dance;do you like to dance;do you fish;do you cook;do you like seafood;do you like crawfish;whats your favorite food;whats your favorite movie;whats your favorite color;what kind of music do you like;what are you looking for;what you looking for on here;what brings you here;what brings you to this app;why are you single;have you met anyone on here;how long have you been on here;tell me about yourself;tell me about you;tell me more;tell me something about you;can i call you;can i text you;can we talk on the phone;can you talk;you want to talk on the phone;when can i call you;are you busy;you busy;you up;you awake;you there;are you there;are you home;did you eat;have you eaten;you hungry;want to meet;wanna meet;wanna hang out;want to hang out;want to get together;when are you free;when are you off;are you free tonight;are you free this weekend;what time;what time works for you;what days are you off;where do you want to meet;where should we meet;where are you taking me;can i see you;can i get your number;whats your number;send me a pic;send me a picture;can i see more pictures;you got more pics;do you have snap;do you have facebook;do you have instagram;is this really you;are you real;you real;still there;did i lose you;did i scare you off;you forgot about me;you mad at me;did you get my message;you ghosting me"""
+LEX_HANDOVER = """my number is;heres my number;here is my number;this is my number;this is my cell;my cell is;text me at;text me on;just text me;shoot me a text;hit me up at;hmu at;call me at;call me on;give me a call at;reach me at;you can reach me at;you can text me;save my number;add my number;my digits;its easier to text;easier to reach me by text;message me at"""
+LEX_STOP = """please stop messaging me;stop messaging me;stop texting me;stop contacting me;stop calling me;quit texting me;quit messaging me;dont text me again;dont message me again;dont contact me again;do not contact me;do not text me;do not message me;leave me alone;lose my number;im not interested;i am not interested;not interested sorry;im blocking you;im going to block you;i will block you;i will report you;im reporting you;never contact me again;go away;i dont want to talk to you;i dont want to talk anymore;you are harassing me;take me off your list;wrong number stop;im seeing someone now;i met someone;im in a relationship now;i have a boyfriend;im back with my ex;i dont think we are a match;i dont think were a good match;youre not my type;i wish you the best;good luck in your search;good luck with your search;im going to pass"""
+LEX_SCREEN = """composer|send a message;message;messages…;message...;write a message;write a message...;type a message;type a message...;type a message here;type message;enter message;send message;send a chat;chat;aa;imessage;text message;text message • rcs;text message · sms;rcs message;sms message;new message;start a message;start a chat;reply;reply...;write a reply;write something;write something...;type something;type something...;say something nice;say hello;say hi;start typing;your message;add a comment...;message…
+receipt|delivered;read;seen;sent;sending;sending…;sent just now;not delivered;tap to retry;failed to send;opened;received;edited;delivered quietly;sent as text message;sent via satellite;seen just now;seen by everyone;seen yesterday;read yesterday;read just now;delivered just now;message not sent;couldn't send;waiting for this message;kept message;pinned message;forwarded;liked
+presence|online;offline;typing;typing…;typing...;active now;active today;active recently;recently active;last seen recently;last seen today;last seen yesterday;new here;tap here for contact info;tap here for group info;click here for contact info;nearby;recording audio…;available;away
+button|edit;back;done;cancel;close;details;info;call;video;audio;facetime;search;mute;unmute;mark as unread;mark as read;delete;archive;block;report;unmatch;block and report;view profile;see profile;add contact;add to contacts;create new contact;share my location;send my current location;hide alerts;leave chat;leave group;see all;show more;see translation;translate;undo;copy;forward;more options;notifications off;turn on notifications;get verified;upgrade;see who likes you;boost;date from home;we met;did you meet;your turn;their turn;start the chat;gif;send
+notice|messages and calls are end-to-end encrypted;no one outside of this chat can read them;you matched;it's a match;you're now connected on messenger;say hi to your new match;you can now call each other;missed voice call;missed video call;missed call;incoming call;call ended;video chat ended;you missed a call;voice call;video call;this message was deleted;you deleted this message;message unsent;messages are now disappearing;the sender is not in your contact list;report junk;this conversation is not encrypted;today;yesterday;unread messages;new messages;1 unread message;chat here until you're ready to exchange numbers"""
+LEX_PLANS = """today|2026-12-22|
+tonight|2026-12-22|
+tonight at 7|2026-12-22|19:00
+tonight around 8|2026-12-22|20:00
+this evening|2026-12-22|
+later tonight|2026-12-22|
+after work today|2026-12-22|
+tomorrow|2026-12-23|
+tomorrow night|2026-12-23|
+tomorrow night at 7|2026-12-23|19:00
+tomorrow at noon|2026-12-23|12:00
+tomorrow at 6:30|2026-12-23|18:30
+tomorrow morning at 9|2026-12-23|09:00
+tomorrow morning at 10:30|2026-12-23|10:30
+tomorrow evening|2026-12-23|
+after work tomorrow|2026-12-23|
+tmrw|2026-12-23|
+tmrw at 6|2026-12-23|18:00
+tomm night|2026-12-23|
+2morrow|2026-12-23|
+day after tomorrow|2026-12-24|
+in 2 days|2026-12-24|
+in two days|2026-12-24|
+in 3 days|2026-12-25|
+in a week|2026-12-29|
+a week from today|2026-12-29|
+in 2 weeks|2027-01-05|
+wednesday|2026-12-23|
+wed night|2026-12-23|
+thursday|2026-12-24|
+thurs at 6|2026-12-24|18:00
+friday|2026-12-25|
+friday night|2026-12-25|
+friday at 7|2026-12-25|19:00
+fri at 7:30|2026-12-25|19:30
+friday around 6ish|2026-12-25|18:00
+this friday|2026-12-25|
+saturday|2026-12-26|
+saturday at noon|2026-12-26|12:00
+saturday morning at 10|2026-12-26|10:00
+sat night|2026-12-26|
+sat at 8pm|2026-12-26|20:00
+this saturday|2026-12-26|
+sunday|2026-12-27|
+sunday afternoon|2026-12-27|
+sunday at 2|2026-12-27|14:00
+sunday brunch|2026-12-27|
+monday|2026-12-28|
+monday after work|2026-12-28|
+tuesday|2026-12-29|
+next tuesday|2026-12-29|
+next wednesday|2026-12-30|
+next thursday|2026-12-31|
+next friday|2027-01-01|
+next saturday|2027-01-02|
+next sunday|2027-01-03|
+next monday|2026-12-28|
+a week from friday|2027-01-01|
+friday after next|2027-01-01|
+this weekend|2026-12-26|
+next weekend|2027-01-02|
+the weekend after next|2027-01-09|
+the 27th|2026-12-27|
+on the 30th|2026-12-30|
+the 5th|2027-01-05|
+the 23rd at 7|2026-12-23|19:00
+dec 27|2026-12-27|
+december 27th|2026-12-27|
+dec 28 at 6|2026-12-28|18:00
+january 3|2027-01-03|
+jan 9th at 7pm|2027-01-09|19:00
+12/27|2026-12-27|
+12/28 at 7|2026-12-28|19:00
+1/3|2027-01-03|
+1/10 at noon|2027-01-10|12:00
+christmas eve|2026-12-24|
+christmas day|2026-12-25|
+the day after christmas|2026-12-26|
+new year's eve|2026-12-31|
+new years eve|2026-12-31|
+nye|2026-12-31|
+new year's day|2027-01-01|
+valentine's day|2027-02-14|
+valentines day|2027-02-14|
+mardi gras day|2027-02-09|
+fat tuesday|2027-02-09|
+lundi gras|2027-02-08|
+ash wednesday|2027-02-10|
+st patrick's day|2027-03-17|
+easter sunday|2027-03-28|
+good friday|2027-03-26|
+cinco de mayo|2027-05-05|
+mother's day|2027-05-09|
+memorial day|2027-05-31|
+father's day|2027-06-20|
+juneteenth|2027-06-19|
+fourth of july|2027-07-04|
+4th of july|2027-07-04|
+labor day|2027-09-06|
+halloween|2027-10-31|
+veterans day|2027-11-11|
+thanksgiving|2027-11-25|
+mlk day|2027-01-18|
+martin luther king day|2027-01-18|
+twelfth night|2027-01-06|
+half past 7 tomorrow|2026-12-23|19:30
+quarter to 8 friday|2026-12-25|19:45
+quarter after 6 saturday|2026-12-26|18:15
+7ish tomorrow|2026-12-23|19:00
+tomorrow 6-ish|2026-12-23|18:00
+friday 7 to 9|2026-12-25|19:00
+saturday between 5 and 6|2026-12-26|17:00
+sunday 11am|2026-12-27|11:00
+sunday 11:30 am|2026-12-27|11:30
+wednesday 5:45pm|2026-12-23|17:45
+midnight on new year's eve|2026-12-31|23:59
+in an hour|2026-12-22|15:55
+in 2 hours|2026-12-22|16:55
+in half an hour|2026-12-22|15:25
+in 30 minutes|2026-12-22|15:25
+in 45 min|2026-12-22|15:40"""
+LEX_TOWNS = """Abbeville|LA|65
+Abita Springs|LA|68
+Addis|LA|8
+Albany|LA|36
+Aldine|TX|253
+Alexandria|LA|95
+Alief|TX|269
+Alvin|TX|253
+Ama|LA|63
+Amelia|LA|54
+Amite|LA|45
+Angleton|TX|269
+Arabi|LA|78
+Arcadia|LA|177
+Arnaudville|LA|45
+Atascocita|TX|240
+Atmore|AL|223
+Avondale|LA|70
+Baker|LA|10
+Baldwin|LA|47
+Ball|LA|99
+Banks Springs|LA|125
+Barataria|LA|81
+Basile|LA|84
+Bastrop|LA|166
+Baton Rouge|LA|1
+Bawcomville|LA|151
+Bay Minette|AL|205
+Bay Saint Louis|MS|111
+Bayou Cane|LA|63
+Bayou Gauche|LA|65
+Bayou Vista|LA|53
+Baytown|TX|232
+Beaumont|TX|176
+Bellaire|TX|261
+Belle Chasse|LA|83
+Belle Rose|LA|29
+Bellview|FL|231
+Benton|LA|216
+Bernice|LA|185
+Berwick|LA|52
+Biloxi|MS|137
+Blanchard|LA|217
+Bogalusa|LA|83
+Bossier City|LA|207
+Bourg|LA|71
+Boutte|LA|61
+Brandon|MS|144
+Breaux Bridge|LA|44
+Brent|FL|235
+Bridge City|LA|71
+Brookhaven|MS|90
+Broussard|LA|51
+Brownsfield|LA|8
+Brownsville|LA|152
+Brusly|LA|6
+Bunkie|LA|69
+Byram|MS|132
+Cade|LA|50
+Camden|AR|237
+Cameron|LA|136
+Campti|LA|152
+Canton|MS|164
+Cantonment|FL|229
+Carencro|LA|52
+Carlyss|LA|132
+Carriere|MS|92
+Carville|LA|17
+Catahoula|LA|35
+Cecilia|LA|40
+Central|LA|11
+Chackbay|LA|46
+Chalmette|LA|81
+Channelview|TX|239
+Charenton|LA|44
+Chauvin|LA|78
+Church Point|LA|61
+Claiborne|LA|154
+Clarks|LA|122
+Clarksdale|MS|261
+Cleveland|MS|229
+Clinton|LA|30
+Clinton|MS|140
+Cloverleaf|TX|243
+Colfax|LA|116
+Columbia|LA|126
+Columbus|MS|265
+Conroe|TX|255
+Convent|LA|37
+Cottonport|LA|63
+Coushatta|LA|167
+Covington|LA|65
+Crowley|LA|73
+Cullen|LA|219
+Cut Off|LA|81
+D'Iberville|MS|137
+Daphne|AL|196
+DeQuincy|LA|134
+DeRidder|LA|128
+Deer Park|TX|241
+Delcambre|LA|59
+Delhi|LA|140
+Denham Springs|LA|14
+Des Allemands|LA|61
+Destrehan|LA|61
+Deville|LA|85
+Dickinson|TX|241
+Donaldsonville|LA|27
+Dulac|LA|79
+Duson|LA|61
+East Milton|FL|248
+East Pensacola Heights|FL|239
+Eastwood|LA|202
+Eden Isle|LA|84
+Edgard|LA|47
+El Dorado|AR|209
+Elmwood|LA|69
+Elton|LA|90
+Ensley|FL|233
+Erath|LA|61
+Erwinville|LA|14
+Estelle|LA|77
+Eunice|LA|73
+Fairhope|AL|196
+Farmerville|LA|176
+Ferriday|LA|84
+Ferry Pass|FL|237
+Foley|AL|209
+Fort Polk North|LA|127
+Fort Polk South|LA|127
+Franklin|LA|49
+Franklinton|LA|67
+French Settlement|LA|26
+Fresno|TX|263
+Friendswood|TX|248
+Galena Park|TX|247
+Galliano|LA|88
+Galveston|TX|230
+Gardere|LA|8
+Garyville|LA|44
+Gautier|MS|154
+Glenmora|LA|91
+Golden Meadow|LA|93
+Gonzales|LA|22
+Gonzalez|FL|232
+Grambling|LA|169
+Gramercy|LA|41
+Grand Isle|LA|111
+Grand Point|LA|37
+Gray|LA|57
+Greensburg|LA|40
+Greenville|MS|204
+Greenwood|LA|214
+Greenwood|MS|220
+Grenada|MS|243
+Gretna|LA|77
+Groves|TX|167
+Gueydan|LA|84
+Gulf Shores|AL|208
+Gulfport|MS|125
+Hackberry|LA|132
+Hahnville|LA|57
+Hammond|LA|43
+Harahan|LA|69
+Harrisonburg|LA|99
+Harvey|LA|76
+Hattiesburg|MS|128
+Haughton|LA|198
+Haynesville|LA|208
+Henderson|LA|37
+Henderson|TX|243
+Homer|LA|196
+Hope|AR|263
+Houma|LA|65
+Houston|TX|254
+Humble|TX|245
+Huntsville|TX|260
+Independence|LA|43
+Indianola|MS|210
+Inniswold|LA|7
+Iota|LA|78
+Iowa|LA|110
+Jacinto City|TX|246
+Jackson|LA|27
+Jackson|MS|141
+Jacksonville|TX|263
+Jean Lafitte|LA|80
+Jeanerette|LA|47
+Jefferson|LA|70
+Jena|LA|102
+Jennings|LA|89
+Jonesboro|LA|153
+Jonesville|LA|89
+Kaplan|LA|73
+Kenner|LA|65
+Kentwood|LA|52
+Kilgore|TX|255
+Killian|LA|36
+Kinder|LA|99
+Krotz Springs|LA|34
+La Marque|TX|239
+La Porte|TX|236
+Labadieville|LA|45
+Lacombe|LA|75
+Lafayette|LA|52
+Lake Arthur|LA|92
+Lake Charles|LA|121
+Lake Providence|LA|163
+Lakeshore|LA|152
+Laplace|LA|50
+Larose|LA|78
+Laurel|MS|149
+Lawtell|LA|60
+League City|TX|243
+Lecompte|LA|85
+Leesville|LA|132
+Leonville|LA|47
+Liberty|TX|217
+Livingston|LA|26
+Livonia|LA|23
+Lockport|LA|68
+Lockport Heights|LA|67
+Logansport|LA|197
+Long Beach|MS|121
+Longview|TX|253
+Lufkin|TX|219
+Luling|LA|61
+Lumberton|TX|180
+Lutcher|LA|41
+Madison|MS|153
+Magnolia|AR|229
+Mamou|LA|74
+Mandeville|LA|67
+Mansfield|LA|185
+Mansura|LA|66
+Many|LA|156
+Maringouin|LA|20
+Marksville|LA|70
+Marrero|LA|75
+Marshall|TX|237
+Mathews|LA|65
+Maurice|LA|61
+McComb|MS|70
+Melville|LA|37
+Meraux|LA|84
+Meridian|MS|197
+Merrydale|LA|6
+Merryville|LA|142
+Metairie|LA|70
+Metairie Terrace|LA|69
+Midway|FL|249
+Midway|LA|103
+Milton|FL|247
+Milton|LA|58
+Minden|LA|194
+Minorca|LA|80
+Missouri City|TX|267
+Mobile|AL|188
+Monroe|LA|152
+Montegut|LA|49
+Monticello|AR|222
+Monticello|LA|9
+Montz|LA|53
+Morgan City|LA|52
+Moss Bluff|LA|120
+Moss Point|MS|158
+Myrtle Grove|FL|231
+Nacogdoches|TX|220
+Napoleonville|LA|37
+Natalbany|LA|42
+Natchez|MS|78
+Natchitoches|LA|144
+Navarre|FL|258
+Nederland|TX|171
+New Iberia|LA|49
+New Llano|LA|132
+New Orleans|LA|75
+New Roads|LA|23
+New Sarpy|LA|58
+Newellton|LA|112
+Norco|LA|56
+North Vacherie|LA|43
+Oak Grove|LA|167
+Oak Hills Place|LA|9
+Oakdale|LA|91
+Oberlin|LA|94
+Ocean Springs|MS|141
+Old Jefferson|LA|11
+Olla|LA|118
+Opelousas|LA|54
+Orange|TX|154
+Ossun|LA|56
+Pace|FL|240
+Paradis|LA|60
+Pasadena|TX|246
+Pascagoula|MS|157
+Patterson|LA|53
+Paulina|LA|41
+Pearl|MS|141
+Pearl River|LA|86
+Pearland|TX|253
+Pensacola|FL|237
+Petal|MS|130
+Picayune|MS|90
+Pierre Part|LA|34
+Pine Bluff|AR|265
+Pine Prairie|LA|77
+Pineville|LA|95
+Plaquemine|LA|12
+Ponchatoula|LA|44
+Port Allen|LA|1
+Port Arthur|TX|169
+Port Barre|LA|46
+Port Neches|TX|168
+Port Sulphur|LA|112
+Poydras|LA|87
+Prairieville|LA|16
+Presquille|LA|69
+Prichard|AL|186
+Prien|LA|126
+Raceland|LA|61
+Rayne|LA|66
+Rayville|LA|144
+Red Chute|LA|204
+Reserve|LA|47
+Richwood|LA|148
+Ridgeland|MS|150
+Ringgold|LA|179
+River Ridge|LA|67
+Roseland|LA|46
+Rosepine|LA|129
+Ruston|LA|167
+Saint Francisville|LA|25
+Saint Gabriel|LA|14
+Saint Joseph|LA|101
+Saint Martinville|LA|45
+Saint Rose|LA|62
+Santa Fe|TX|246
+Saraland|AL|187
+Schriever|LA|54
+Scott|LA|56
+Seabrook|TX|238
+Shenandoah|LA|12
+Shreveport|LA|208
+Sibley|LA|190
+Sienna Plantation|TX|267
+Simmesport|LA|52
+Slidell|LA|85
+Sorrento|LA|27
+South Houston|TX|248
+South Vacherie|LA|46
+Spring|TX|254
+Springhill|LA|222
+Stafford|TX|268
+Starkville|MS|249
+Sterlington|LA|164
+Stonewall|LA|200
+Sulphur|LA|131
+Sunset|LA|53
+Supreme|LA|43
+Swartz|LA|154
+Tallulah|LA|135
+Terrytown|LA|78
+Texarkana|AR|266
+Texarkana|TX|265
+Texas City|TX|234
+The Woodlands|TX|257
+Thibodaux|LA|50
+Tillmans Corner|AL|180
+Timberlane|LA|80
+Tomball|TX|265
+Urania|LA|118
+Vicksburg|MS|133
+Vidalia|LA|78
+Vidor|TX|170
+Vienna Bend|LA|141
+Village Saint George|LA|9
+Ville Platte|LA|67
+Vinton|LA|144
+Violet|LA|86
+Vivian|LA|235
+Waggaman|LA|69
+Walker|LA|20
+Warrington|FL|233
+Watson|LA|16
+Webster|TX|244
+Welsh|LA|99
+West Ferriday|LA|85
+West Gulfport|MS|125
+West Monroe|LA|154
+West Pensacola|FL|233
+West Point|MS|264
+West University Place|TX|259
+Westlake|LA|124
+Westminster|LA|6
+Westwego|LA|73
+White Castle|LA|20
+Winnfield|LA|133
+Winnsboro|LA|122
+Woodmere|LA|78
+Woodworth|LA|91
+Yazoo City|MS|172
+Youngsville|LA|54
+Zachary|LA|14
+Zwolle|LA|167"""
+_LEX = {}
+
+
+def flat_words(s):
+    """'I'm  NOT Interested!' -> 'im not interested': how phrases are compared."""
+    s = straighten(norm_unicode(s)).lower().replace("'", "")
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s?/$#.]", " ", s)).strip()
+
+
+def _phrase(p):
+    return flat_words(p).rstrip("?. ")
+
+
+def lex(kind):
+    """The parsed list: scam -> (pattern, {phrase: (weight, label)}), asks, handover and stop -> (pattern, set), and so on."""
+    if kind in _LEX:
+        return _LEX[kind]
+    def any_of(ps):
+        return re.compile(r"(?<!\w)(?:%s)(?!\w)" % "|".join(re.escape(p) for p in sorted(ps, key=len, reverse=True)))
+    if kind == "scam":
+        d = {}
+        for line in LEX_SCAM.strip().split("\n"):
+            w, label, ps = line.split("|", 2)
+            for p in ps.split(";"):
+                d[_phrase(p)] = (int(w), label)
+        out = (any_of(d), d)
+    elif kind in ("asks", "handover", "stop"):
+        ps = {_phrase(p) for p in {"asks": LEX_ASKS, "handover": LEX_HANDOVER, "stop": LEX_STOP}[kind].strip().split(";")}
+        out = (any_of(ps), ps)
+    elif kind == "screen":
+        d = {}
+        for line in LEX_SCREEN.strip().split("\n"):
+            k, ps = line.split("|", 1)
+            for p in ps.split(";"):
+                d[despace(p)] = k
+        out = (None, d)
+    elif kind == "plans":
+        out = (None, [tuple(line.split("|")) for line in LEX_PLANS.strip().split("\n")])
+    else:
+        d = {}
+        for line in LEX_TOWNS.strip().split("\n"):
+            n, st, mi = line.split("|")
+            d.setdefault(n.lower(), []).append((n, st, int(mi)))
+        names = "|".join(re.escape(n) for n in sorted(d, key=len, reverse=True))
+        out = (re.compile(r"(?:\b(?P<c>live|living|lives|from|in|near|outside|by|around|stay|staying|stays|moved|out of|over|down|up|located|relocating|to)\s+(?:\w+\s+){0,2}?)?(?<!\w)(?P<t>%s)(?!\w)(?P<s>,?\s*(?:LA|La|Louisiana|MS|Mississippi|TX|Texas|AL|Alabama|FL|Florida|AR|Arkansas)\b)?" % names, re.I), d)
+    _LEX[kind] = out
+    return out
+
+
+STATE_NAMES = {"LA": "Louisiana", "MS": "Mississippi", "TX": "Texas", "AL": "Alabama", "FL": "Florida", "AR": "Arkansas"}
+
+
+def lex_scam(text):
+    """[(weight, label)] for the pressure and scam phrases in a message, each label once."""
+    rx, d = lex("scam")
+    t = flat_words(text)
+    out = {}
+    for m in rx.finditer(t):
+        if re.search(r"\b(?:dont|do not|never|not|no|wont|hate|if they|if she|if he|anyone who|people who)\b[^.?!]{0,30}$", t[:m.start()]):
+            continue
+        w, label = d[m.group(0)]
+        out[label] = max(w, out.get(label, 0))
+    return [(w, k) for k, w in out.items()]
+
+
+def asks_unmarked(text):
+    """Questions written without a question mark: 'wyd', 'how was your day'."""
+    rx, ps = lex("asks")
+    out = []
+    for part in re.split(r"(?<=[.!?])\s+|\n", text):
+        t = flat_words(part)
+        if "?" in part or not t:
+            continue
+        t = t.rstrip(". ")
+        for m in rx.finditer(t):
+            before, after = t[:m.start()].strip(), t[m.end():].strip()
+            p = m.group(0)
+            loose = len(p.split()) >= 4 or p.split()[0] in ("wyd", "hbu", "wbu", "hru", "hry", "wya")
+            if (not before or loose or re.fullmatch(r"(?:(?:hey|hi|hello|so|well|good|ok|okay|lol|haha|and|but|im good|doing good|pretty good|not much|nm|just chillin|good morning|good evening|morning|ryan|babe|handsome|thanks|thank you)\W*)+", before + " ")) \
+                    and len(after.split()) <= (3 if loose else 2) and not re.search(r"\b(?:tell|told|know|wonder|asked|remember|see)\b[^.]*$", before):
+                out.append(part.strip())
+                break
+    return out
+
+
+def says_stop(text):
+    """She is ending it. Short phrases only count when they are the whole sentence."""
+    rx, ps = lex("stop")
+    for part in re.split(r"(?<=[.!?])\s+|\n", text):
+        t = flat_words(part).rstrip("?. ")
+        for m in rx.finditer(t):
+            p = m.group(0)
+            if len(p.split()) <= 2 and t != p or re.match(r"\s+in\s", t[m.end():]) or re.search(r"\b(?:if|unless|why did you|did he|did she|told him to|thought you would|dont)\b[^.]*$", t[:m.start()]):
+                continue
+            return True
+    return False
+
+
+def offers_number(text):
+    """She says her number is coming or is in this message."""
+    return bool(lex("handover")[0].search(flat_words(text)))
+
+
+def screen_word(text):
+    """composer, receipt, presence, button or notice when a line is only app wording, else None."""
+    return lex("screen")[1].get(despace(text))
+
+
+def towns_in(text):
+    """[{'town', 'state', 'miles', 'lives'}] for towns named in a message, with straight-line miles from Baton Rouge."""
+    rx, d = lex("towns")
+    out = []
+    for m in rx.finditer(text):
+        if not (m.group("c") or m.group("s")):
+            continue
+        if not m.group("s") and not m.group("t")[:1].isupper():
+            continue
+        st = re.sub(r"[^A-Za-z]", "", m.group("s") or "")
+        st = st.upper() if len(st) == 2 else next((k for k, v in STATE_NAMES.items() if v.lower() == st.lower()), "")
+        opts = d[m.group("t").lower()]
+        hit = next((o for o in opts if o[1] == st), None) if st else next((o for o in opts if o[1] == "LA"), opts[0])
+        if not hit:
+            continue
+        lives = bool(re.search(r"\b(?:i|we)(?:'m| am|'re| are)?\s+(?:\w+\s+){0,2}?(?:live|living|stay|staying|from|in|near|outside|over|down|out|moved)\b[^.?!]*$", text[:m.start("t")], re.I))
+        out.append({"town": hit[0], "state": STATE_NAMES[hit[1]], "miles": hit[2], "lives": lives})
+    return out
+
+
+def town_miles(place):
+    """'Denham Springs, Louisiana' -> 14, or None."""
+    n, _, st = (place or "").partition(",")
+    for o in lex("towns")[1].get(n.strip().lower(), []):
+        if not st.strip() or STATE_NAMES[o[1]].lower() == st.strip().lower() or o[1].lower() == st.strip().lower():
+            return o[2]
+    return None
+
+
+SAID_NAME_RE = re.compile(r"(?:^|[.!?,]\s*|\b(?:hey|hi|hello)\W+(?:\w+\W+)?)(?:my name is|my name's|i'm|i am|it's|its|this is|name's)\s+([A-Z][a-z]{2,14})\b(?!\s+(?:and|not|so|very|from|at|in)\s+(?:not|so|very|a)\b)|^([A-Z][a-z]{2,14}) here\b|(?:^|\s)-\s?([A-Z][a-z]{2,14})$")
+
+
+def name_said(text):
+    """'Hey its Nora' -> 'Nora', only for real first names."""
+    for m in SAID_NAME_RE.finditer(re.sub(r"\b(I'm|I am|It's|Its|My|This|Name's|Hey|Hi|Hello)\b", lambda k: k.group(0).lower(), straighten(text))):
+        n = next(g for g in m.groups() if g)
+        if n.lower() in first_names() and n.lower() not in ("christian", "early", "sunny", "honey", "happy", "ready", "busy", "sorry", "april", "summer", "chat"):
+            return n
+    return ""
+
+
+NUDGE_RE = re.compile(r"^(?:brighten .{1,24}'?s? day\b|say (?:hi|hello|something)\b.{0,30}$|start (?:a|the) (?:chat|conversation)|send .{1,24} a (?:message|heart|like)\b|break the ice|don'?t (?:leave|keep) .{1,24} (?:hanging|waiting)|you (?:both )?matched|you'?ve matched|new match|it'?s your (?:turn|move)|make the first move|be the first to|tap to (?:chat|say)|ask .{1,24} about\b.{0,30}$|.{1,24} is waiting (?:for|to))", re.I)
+
+
+def is_nudge(text):
+    """The app's own prompt in an inbox row, not something she wrote."""
+    return bool(NUDGE_RE.search(text.strip()))
+
+
+# ---------------------------------------------------------------- plans: days, dates, holidays and clock times
+
+def _easter(y):
+    a, b, c = y % 19, y // 100, y % 100
+    d, e = b // 4, b % 4
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    j, k = c // 4, c % 4
+    m = (a + 11 * h) // 319
+    r = (2 * e + 2 * j - k - h + m + 32) % 7
+    n = (h - m + r + 90) // 25
+    return datetime.date(y, n, (h - m + r + n + 19) % 32)
+
+
+def _nth(y, mo, wd, n):
+    """The n-th weekday of a month; n = -1 is the last one."""
+    if n > 0:
+        d = datetime.date(y, mo, 1)
+        return d + datetime.timedelta(days=(wd - d.weekday()) % 7 + 7 * (n - 1))
+    d = datetime.date(y + (mo == 12), mo % 12 + 1, 1) - datetime.timedelta(days=1)
+    return d - datetime.timedelta(days=(d.weekday() - wd) % 7)
+
+
+_D = datetime.timedelta
+HOLIDAYS = [
+    (r"(?:the )?day after christmas|boxing day", lambda y: datetime.date(y, 12, 26)), (r"christmas eve", lambda y: datetime.date(y, 12, 24)),
+    (r"christmas(?: day)?|xmas", lambda y: datetime.date(y, 12, 25)), (r"new years? eve|nye", lambda y: datetime.date(y, 12, 31)),
+    (r"new years? day|new years", lambda y: datetime.date(y, 1, 1)), (r"valentines? day|valentines", lambda y: datetime.date(y, 2, 14)),
+    (r"mardi gras(?: day)?|fat tuesday", lambda y: _easter(y) - _D(47)), (r"lundi gras", lambda y: _easter(y) - _D(48)),
+    (r"ash wednesday", lambda y: _easter(y) - _D(46)), (r"good friday", lambda y: _easter(y) - _D(2)), (r"easter(?: sunday)?", _easter),
+    (r"(?:st|saint) (?:patricks?|pattys?|paddys?) day", lambda y: datetime.date(y, 3, 17)), (r"cinco de mayo", lambda y: datetime.date(y, 5, 5)),
+    (r"mothers day", lambda y: _nth(y, 5, 6, 2)), (r"memorial day", lambda y: _nth(y, 5, 0, -1)), (r"fathers day", lambda y: _nth(y, 6, 6, 3)),
+    (r"juneteenth", lambda y: datetime.date(y, 6, 19)), (r"(?:the )?(?:fourth|4th) of july|independence day", lambda y: datetime.date(y, 7, 4)),
+    (r"labor day", lambda y: _nth(y, 9, 0, 1)), (r"halloween", lambda y: datetime.date(y, 10, 31)), (r"veterans day", lambda y: datetime.date(y, 11, 11)),
+    (r"thanksgiving(?: day)?", lambda y: _nth(y, 11, 3, 4)), (r"mlk day|martin luther king(?: jr)? day", lambda y: _nth(y, 1, 0, 3)),
+    (r"twelfth night", lambda y: datetime.date(y, 1, 6)),
+]
+_WD = r"(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)"
+_NUM = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "couple": 2, "few": 3}
+_TOM = r"(?:tomorrow|tomorow|tommorow|tommorrow|tmrw|tmrow|tmw|tomm|2morrow|2moro)"
+
+
+def _wd(s):
+    return "mon tue wed thu fri sat sun".split().index(s[:3])
+
+
+def _roll(ref, f):
+    d = f(ref.year)
+    return d if d >= ref.date() else f(ref.year + 1)
+
+
+def _month_day(ref, mo, d, y=None):
+    if y:
+        return datetime.date(y + 2000 if y < 100 else y, mo, d)
+    x = datetime.date(ref.year, mo, d)
+    return x if x >= ref.date() - _D(30) else datetime.date(ref.year + 1, mo, d)
+
+
+def _day_of_month(ref, n):
+    d = ref.date()
+    for _ in range(70):
+        if d.day == n:
+            return d
+        d += _D(1)
+    raise ValueError
+
+
+def _coming(ref, k):
+    return ref.date() + _D((k - ref.weekday()) % 7 or 7)
+
+
+def _next_week(ref, k):
+    return ref.date() + _D(7 - ref.weekday() + k)
+
+
+def _weekend(ref, more=0):
+    k = ref.weekday()
+    return ref.date() + _D((0 if k == 6 else 5 - k) + 7 * more)
+
+
+def _n(s):
+    return _NUM.get(s) or int(s)
+
+
+DAY_RULES = [
+    (r"(?:the )?day after tomorrow", lambda r, m: r.date() + _D(2)),
+    (r"(?:the )?weekend after next", lambda r, m: _weekend(r, 2)), (r"next weekend", lambda r, m: _weekend(r, 1)), (r"(?:this|the) weekend", lambda r, m: _weekend(r)),
+    (r"a week from (?:today|now)|(?:in )a week\b", lambda r, m: r.date() + _D(7)),
+    (r"a week from (?:this )?(?P<w>%s)" % _WD, lambda r, m: _coming(r, _wd(m.group("w"))) + _D(7)),
+    (r"(?P<w>%s) after next" % _WD, lambda r, m: _coming(r, _wd(m.group("w"))) + _D(7)),
+    (r"in (?:a )?(?P<n>\d{1,2}|two|three|four|five|six|seven|couple|few)(?: of)? days", lambda r, m: r.date() + _D(_n(m.group("n")))),
+    (r"in (?P<n>\d|two|three|four) weeks", lambda r, m: r.date() + _D(7 * _n(m.group("n")))),
+    (r"next (?P<w>%s)" % _WD, lambda r, m: _next_week(r, _wd(m.group("w")))),
+] + [(p, (lambda f: lambda r, m: _roll(r, f))(f)) for p, f in HOLIDAYS] + [
+    (r"(?P<mo>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.? (?P<d>\d{1,2})(?:st|nd|rd|th)?(?!\d|:|\s?[ap]m)",
+     lambda r, m: _month_day(r, MONTHS.index(m.group("mo")[:3]) + 1, int(m.group("d")))),
+    (r"(?<![\d/$.])(?P<mo>1[0-2]|0?[1-9])/(?P<d>3[01]|[12]\d|0?[1-9])(?:/(?P<y>\d{4}|\d{2}))?(?![\d/])", lambda r, m: _month_day(r, int(m.group("mo")), int(m.group("d")), int(m.group("y") or 0) or None)),
+    (r"(?:on )?the (?P<d>\d{1,2})(?:st|nd|rd|th)\b(?! (?:grade|floor|street|st|ave|time|one|place|birthday|anniversary|date|of))", lambda r, m: _day_of_month(r, int(m.group("d")))),
+    (_TOM, lambda r, m: r.date() + _D(1)), (r"today|tonight|tonite|this (?:evening|afternoon|morning)", lambda r, m: r.date()),
+    (r"(?:this |on |coming )?(?P<w>%s)" % _WD, lambda r, m: _coming(r, _wd(m.group("w")))),
+]
+_DAY_RX = [(re.compile(r"(?<![\w'])(?:%s)(?!\w)" % p, re.I), f) for p, f in DAY_RULES]
+_SOON_RX = re.compile(r"\bin (?:about )?(?:(?P<h>an|\d{1,2}|two|three|four|a couple(?: of)?) ?(?:hours?|hrs?)|(?P<half>half an hour)|(?P<m>\d{1,2}) ?min(?:ute)?s?)\b", re.I)
+_CLOCK_RX = [
+    ("frac", re.compile(r"\b(?P<k>half|quarter) (?P<w>past|after|to|till|til|of) (?P<h>\d{1,2})\b", re.I)),
+    ("word", re.compile(r"\b(?P<w>noon|midnight)\b", re.I)),
+    ("num", re.compile(r"(?<![\d/$#:.])(?P<h>\d{1,2})(?:[:.](?P<m>\d{2}))?\s?(?P<ap>a\.?m\.?|p\.?m\.?|a|p)?(?P<ish>\s?-?ish)?(?![\w/:%$]|\.\d| (?:hours?|hrs?|days?|weeks?|min|minutes?|kids|years?|miles?|of us|people|months?|times|or \d+ (?:people|of us)|blocks?|bucks|dollars))", re.I)),
+]
+NOT_PLAN_RE = re.compile(r"\b(?:last|this past|since|every|ago|on a|been)\s*$", re.I)
+
+
+def plans_in(text, ref, sure=False):
+    """[{'text', 'date', 'time'}] for every meeting day or time in a message, read as someone writing at `ref`."""
+    if ref is None:
+        ref, dated = datetime.datetime(2026, 1, 1, 12, 0), False
+    else:
+        dated = True
+    s = straighten(norm_unicode(text)).replace("'", "")
+    low = s.lower()
+    if not sure and GREET_RE.search(low) and not re.search(r"\b(free|meet|available|how about|what about|plans?)\b", low):
+        return []
+    talk = sure or bool(PLAN_RE.search(low))
+    used, days = [False] * (len(low) + 1), []
+    for rx, f in _DAY_RX:
+        for m in rx.finditer(low):
+            if any(used[m.start():m.end()]) or NOT_PLAN_RE.search(low[:m.start()]):
+                continue
+            try:
+                d = f(ref, m)
+            except (ValueError, IndexError):
+                continue
+            for i in range(m.start(), m.end()):
+                used[i] = True
+            days.append([m.start(), m.end(), d])
+    days.sort()
+    clocks = []
+    for kind, rx in _CLOCK_RX:
+        for m in rx.finditer(low):
+            if any(used[m.start():m.end()]):
+                continue
+            lead = re.search(r"(?:\b(?:at|around|round|about|by|like|say|maybe|after|before|between|from|for|till|until)|@|,)\s*$", low[:m.start()])
+            g = m.groupdict()
+            if kind == "num":
+                h, mi = int(g["h"]), int(g["m"] or 0)
+                near = any(0 <= m.start() - b <= 22 or 0 <= a - m.end() <= 16 for a, b, _ in days)
+                after_day = any(0 <= m.start() - b and re.fullmatch(r"[\s,]*(?:night|morning|evening|afternoon|eve)?[\s,]*", low[b:m.start()]) for a, b, _ in days)
+                if not (1 <= h <= 12 or g["m"] and h < 24) or mi > 59 or not (g["m"] or g["ap"] or g["ish"] or lead or after_day):
+                    continue
+                if not (g["m"] or g["ap"] or near or lead and talk):
+                    continue
+                ap = (g["ap"] or "")[:1]
+                around = low[max(0, m.start() - 26):m.end() + 14]
+                if h > 12:
+                    pass
+                elif ap == "p" or not ap and (re.search(r"night|evening|dinner|supper|tonite|drinks|after work", around) and h != 12 and h < 12 or not re.search(r"morning|breakfast", around) and (h < 9 or h == 12)):
+                    h = h % 12 + 12
+                else:
+                    h = h % 12
+            elif kind == "word":
+                h, mi = (12, 0) if g["w"] == "noon" else (23, 59)
+            else:
+                h, mi = int(g["h"]), 30 if g["k"] == "half" else 15
+                if g["k"] == "quarter" and g["w"] in ("to", "till", "til", "of"):
+                    h, mi = h - 1, 45
+                h = h + 12 if h < 9 else h
+            if h > 23:
+                continue
+            for i in range(m.start(), m.end()):
+                used[i] = True
+            clocks.append([lead.start() if lead else m.start(), m.end(), "%02d:%02d" % (h, mi)])
+    clocks.sort()
+    out, taken = [], set()
+    for a, b, d in days:
+        best = None
+        for k, (x, y, c) in enumerate(clocks):
+            gap = x - b if x >= b else a - y
+            if k in taken or not -8 <= gap <= 26 or any(o[0] != a and (b <= o[0] < x or y <= o[0] < a) for o in days):
+                continue
+            if re.search(r"[.!?]\s", low[min(b, y):max(a, x)]):
+                continue
+            gap += 0 if x >= b else 3
+            if best is None or gap < best[0]:
+                best = (gap, k)
+        if best:
+            taken.add(best[1])
+            x, y, c = clocks[best[1]]
+            out.append({"text": s[min(a, x):max(b, y)].strip(" ,"), "date": d.isoformat() if dated else "", "time": c})
+        elif talk:
+            out.append({"text": s[a:b].strip(), "date": d.isoformat() if dated else "", "time": ""})
+    for m in _SOON_RX.finditer(low):
+        if dated and (talk or sure):
+            if m.group("half"):
+                n = 30
+            elif m.group("m"):
+                n = int(m.group("m"))
+            else:
+                h = m.group("h")
+                n = 60 * (2 if h.startswith("a couple") else _n(h))
+            t = ref + _D(minutes=n)
+            out.append({"text": s[m.start():m.end()], "date": t.date().isoformat(), "time": t.strftime("%H:%M")})
+    seen, uniq = set(), []
+    for p in out:
+        if (p["date"], p["time"]) not in seen or not dated:
+            seen.add((p["date"], p["time"]))
+            uniq.append(p)
+    return uniq
+
+
 # ---------------------------------------------------------------- lines
 
 def tokens_to_lines(tokens, min_conf=40):
@@ -2678,7 +6506,7 @@ EMAIL_RE = re.compile(r"\b[\w.+\-]+@[\w\-]+\.[\w.\-]+\b")
 APPS_RE = re.compile(r"\b(whats\s?app|telegram|signal|zangi|google\s?chat|hangouts|snap\s?chat|snap|instagram|insta|kik|wechat|viber|skype|line app|tiktok)\b", re.I)
 NEG_RE = re.compile(r"\b(don'?t|do not|not on|no|never|won'?t|hate|scam\?|is this)\b[^.?!]{0,24}$", re.I)
 SCAM = [
-    (3, "asks for money", r"\b(send|wire|loan|lend|cash\s?app|zelle|venmo|paypal|western union)\b[^.?!]{0,30}\b(me|money|\$\d+|fee|funds)\b"),
+    (3, "asks for money", r"\b(?:send|wire|loan|lend|give|borrow|spot|help me with|transfer)\b[^.?!]{0,30}(?:\b(?:money|cash|funds|bucks|dollars)\b|\$\s?\d+)|\b(?:cash\s?app|zelle|venmo|paypal|apple\s?pay|western union|money\s?gram)\b[^.?!]{0,24}(?:\bme\b|\$\s?\d+)|\$\s?\d+[^.?!]{0,24}\b(?:cash\s?app|zelle|venmo|paypal)\b|\bsend (?:a |the |me a |me the )?fee\b|\bneed (?:some |a little |a bit of |your )?(?:money|cash|financial help)\b(?! in)"),
     (3, "crypto or investing pitch", r"\b(crypto|bitcoin|btc|usdt|forex|trading platform|investment (plan|platform|opportunity))\b"),
     (3, "gift cards", r"\b(gift\s?cards?|steam\s?cards?|itunes\s?cards?|google play cards?)\b"),
     (3, "asks for a code", r"\b(verification|6[- ]?digit|security)\s?code\b|\bsend me the code\b"),
@@ -2779,36 +6607,8 @@ def questions(text):
 
 
 def plan_times(text, ref=None):
-    """Meet-up days with times: [{'text', 'date', 'time'}]. A day alone only counts when plan_days would count it."""
-    out = []
-    for m in WHEN_RE.finditer(text):
-        day, tm = m.group(1).lower(), (m.group(2) or "").lower().strip()
-        if tm.isdigit() and not 1 <= int(tm) <= 12:
-            tm = ""
-        if not tm and not PLAN_RE.search(text):
-            continue
-        if not tm and GREET_RE.search(text) and not re.search(r"\b(free|meet|available|how about|what about)\b", text, re.I):
-            continue
-        clock = ""
-        if tm == "noon":
-            clock = "12:00"
-        elif tm:
-            h, _, rest = tm.partition(":")
-            h = int(re.match(r"\d+", h).group(0))
-            mi = rest[:2] if rest[:2].isdigit() else "00"
-            pm = "pm" in tm or ("am" not in tm and "morning" not in day and (h < 9 or h == 12))
-            if h <= 23:
-                clock = "%02d:%s" % (h % 12 + 12 if pm and h <= 12 else h % 24, mi)
-        date = ""
-        if ref:
-            w = re.search(r"mon|tue|wed|thu|fri|sat|sun", day)
-            n = 0 if re.match("to(day|night)", day) else 1 if day.startswith("tomorrow") else None
-            if n is None and w:
-                n = ("mon tue wed thu fri sat sun".split().index(w.group(0)) - ref.weekday()) % 7 or 7
-            if n is not None:
-                date = (ref.date() + datetime.timedelta(days=n)).isoformat()
-        out.append({"text": m.group(0).strip(), "date": date, "time": clock})
-    return out
+    """Meet-up days with times: [{'text', 'date', 'time'}]. A day alone only counts when the message talks about meeting."""
+    return plans_in(text, ref)
 
 
 def scam_signals(text):
@@ -2820,6 +6620,11 @@ def scam_signals(text):
             score += w
             why.append(label)
             break
+    if not re.search(r"\bscam(?:mer|mers)?\b[^.?!]*\?", text, re.I):
+        for w, label in lex_scam(text):
+            if label not in why:
+                score += w
+                why.append(label)
     return score, why
 
 
@@ -2859,8 +6664,11 @@ def annotate(msg, my_number="", ref=None):
         msg["scam_why"].append("crypto wallet address")
     msg["money"] = [m.strip() for m in MONEY_RE.findall(t)]
     msg["handles"] = handles(t)
-    msg["stop"] = bool(STOP_RE.search(t))
-    msg["questions"] = questions(t)
+    msg["stop"] = bool(STOP_RE.search(t)) or says_stop(t)
+    msg["questions"] = questions(t) + asks_unmarked(t)
+    msg["towns"] = towns_in(t)
+    msg["said_name"] = name_said(t)
+    msg["number_coming"] = offers_number(t) and not msg["phones"]
     msg["days"] = plan_days(t)
     msg["plans"] = plan_times(t, ref)
     return msg
@@ -3384,7 +7192,7 @@ def merge(screens, app=APP_DEFAULT, opts=None):
             who = {"name": s["name"], "app": where, "photo": s.get("photo")}
             c = next((c for c in chats if same_person(c, who)), None)
             if c is None:
-                c = {"name": s["name"] or "Unknown", "app": where, "photo": s.get("photo"), "town": "", "messages": [], "files": [], "notes": [], "shot": None}
+                c = {"name": s["name"] or "Unknown", "app": where, "photo": s.get("photo"), "town": "", "messages": [], "files": [], "notes": [], "shot": None, "group": bool(s.get("group")), "people": s.get("people", []), "number": s.get("number", "")}
                 chats.append(c)
             had, new = len(c["messages"]), stitch(c["messages"], [dict(m) for m in s["messages"]])
             if had and new == len(s["messages"]) and new:
@@ -3399,8 +7207,10 @@ def merge(screens, app=APP_DEFAULT, opts=None):
             c["notes"] += [n for n in s["notes"] if n not in c["notes"]]
         else:
             for r in s["rows"]:
-                r = dict(r, app=where)
+                r = dict(r, app=r.get("app") or where)
                 r["when_iso"] = resolve_when(r["when"], when_dt(r["shot"]))
+                r["nudge"] = is_nudge(r["preview"]) and not r["from_me"]
+                r["says_name"] = name_said(r["preview"]) if r["hidden_name"] or r["name_missing"] else ""
                 dup = next((o for o in rows if same_row(o, r)), None)
                 if dup is None:
                     rows.append(r)
@@ -3486,6 +7296,16 @@ def finish_chat(c, opts):
         c["scam_why"].append("moves off the app early")
     c["scam_level"] = scam_level(c["scam"])
     c["days"] = sorted({d for m in ms for d in m["days"]})
+    if not c.get("town"):                   # she said where she lives
+        home = next((t for m in hers for t in m.get("towns", []) if t["lives"]), None)
+        if home:
+            c["town"] = "%s, %s" % (home["town"], home["state"])
+    c["miles"] = town_miles(c.get("town"))
+    c["says_name"] = next((m["said_name"] for m in hers if m.get("said_name")), "")
+    c["number_coming"] = any(m.get("number_coming") for m in open_) and not c["numbers"]
+    if c["name"] in ("Unknown", "Chat", "") and c["says_name"]:
+        c["name"] = c["says_name"]
+    c["reactions"] = [{"side": m["side"], "text": m["text"], "with": m["reactions"]} for m in ms if m.get("reactions")]
     stamps = [m["ts"] for m in ms if when_dt(m["ts"])]
     c["last_ts"] = max(stamps, key=when_dt) if stamps else None
     c["unsure"] = sum(1 for m in real if m["needs_review"])
@@ -3549,7 +7369,7 @@ def waited(days):
     return "day not known" if days is None else "today" if days == 0 else "1 day" if days == 1 else "%d days" % days
 
 
-def waiting(res, now, ignore=()):
+def waiting(res, now, ignore=(), me_names=()):
     """(waiting on you, oldest first; gone quiet after you wrote; leave alone)."""
     skip = {x.lower() for x in ignore}
     wait, quiet, alone = [], [], []
@@ -3570,6 +7390,8 @@ def waiting(res, now, ignore=()):
         if r["person"] and (r["person"] not in fresh or (r["when_iso"] or "") > (fresh[r["person"]]["when_iso"] or "")):
             fresh[r["person"]] = r
     for c in res["chats"]:
+        if c.get("group") and not (me_names and any(re.search(r"@?\b%s\b" % re.escape(n), c["last_text"], re.I) for n in me_names)):
+            continue                        # a group chat waits on nobody in particular
         marks, turn, text, since, src = [], c["turn"], c["last_text"], c["since"], c["files"][0]
         r = fresh.get(c["label"])
         if r and r["when_iso"] and (c["last_ts"] or "")[:10] < r["when_iso"][:10] and not r["partial"] and r["kind"] != "reaction":
@@ -3586,9 +7408,15 @@ def waiting(res, now, ignore=()):
             marks.append("asked you something")
         if c["stop"]:
             marks.append("asked you to stop")
+        if c.get("number_coming") and turn == "yours":
+            marks.append("says her number is here: look at the picture")
+        if c.get("miles") is not None and turn == "yours" and c["miles"] >= 90:
+            marks.append("about %d miles away" % c["miles"])
         add(c["label"], c["app"], text, since or c["shot"], turn, marks, src, c["photo"], rough, c["open_questions"], c["town"])
     for r in res["inbox"]:
-        if r["person"] or r.get("assistant") or r["kind"] == "reaction" or (r["partial"] and not r["preview"]):
+        if r["person"] or r.get("assistant") or r["kind"] == "reaction" or (r["partial"] and not r["preview"]) or r.get("nudge") or r.get("sender_unknown"):
+            continue
+        if r.get("group") and not (me_names and any(re.search(r"@?\b%s\b" % re.escape(n), r["preview"], re.I) for n in me_names)):
             continue
         marks = []
         if r["your_turn"]:
@@ -3599,6 +7427,8 @@ def waiting(res, now, ignore=()):
             marks.append("asked you something")
         if r["truncated"]:
             marks.append("message cut short")
+        if r.get("says_name"):
+            marks.append("says she is " + r["says_name"])
         if find_phones(r["preview"]):
             marks.append("gave you her number: no draft")
         add(r["label"], r["app"], r["preview"], r["when_iso"] or r["shot"], "hers" if r["from_me"] else "yours", marks, r["file"], r["photo"],
@@ -3636,6 +7466,9 @@ def remember(hist, wait, quiet, alone, now, keep_days=30):
                 people.append(p)
             elif it.get("hidden") and not p.get("hidden"):
                 it["name"], it["hidden"] = p["name"], False
+            it["nudged"] = p.get("nudged", 0) if state == "waiting" and p.get("state") == "waiting" else 0
+            if state != "waiting" or p.get("state") != "waiting":
+                p["nudged"] = 0
             if state == "waiting" and p.get("state") == "waiting" and p.get("since") and (it["since"] or "9") > p["since"]:
                 it["since"], it["days"] = p["since"], _days(p["since"], now)        # still the same unanswered stretch
             p.update({k: it[k] for k in ("name", "app", "last", "since", "photo", "marks", "hidden")}, state=state, seen=stamp)
@@ -3644,7 +7477,7 @@ def remember(hist, wait, quiet, alone, now, keep_days=30):
         if id(p) not in today and p.get("state") == "waiting":
             wait.append({"name": p["name"], "app": p["app"], "last": p["last"], "since": p["since"], "days": _days(p["since"], now),
                          "marks": p.get("marks", []) + ["from an earlier run"], "file": "", "photo": p.get("photo"), "rough": False,
-                         "questions": [], "town": "", "hidden": p.get("hidden", False), "new": False})
+                         "questions": [], "town": "", "hidden": p.get("hidden", False), "new": False, "nudged": p.get("nudged", 0)})
     wait.sort(key=lambda it: (it["since"] is None, it["since"] or "", it["name"]))
     return wait, {"people": people, "saved": stamp}
 
@@ -3655,6 +7488,498 @@ def mark_done(hist, name):
     for p in hit:
         p["state"] = "answered"
     return len(hit)
+
+
+# ---------------------------------------------------------------- text messages, one timeline per person, reminders
+
+def local_time(v):
+    """Any time stamp (ISO with or without a zone, seconds, milliseconds) -> local ISO text."""
+    if v in (None, ""):
+        return None
+    try:
+        if isinstance(v, (int, float)) or re.fullmatch(r"\d{10,13}(?:\.\d+)?", str(v)):
+            n = float(v)
+            return datetime.datetime.fromtimestamp(n / 1000 if n > 1e11 else n).isoformat(timespec="minutes")
+        d = datetime.datetime.fromisoformat(str(v).strip().replace("Z", "+00:00"))
+        return (d.astimezone().replace(tzinfo=None) if d.tzinfo else d).isoformat(timespec="minutes")
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def _records(data):
+    """[(is mine, record)] from any of the layouts the text mailbox can be saved in."""
+    out = []
+    if isinstance(data, dict):
+        for k, mine in (("in", False), ("texts", False), ("messages", False), ("sent", True)):
+            v = data.get(k)
+            v = list(v.values()) if isinstance(v, dict) else v
+            if isinstance(v, list):
+                out += [(mine, r) for r in v if isinstance(r, dict)]
+        for k, r in data.items():           # {"in:123": {...}, "sent:124": {...}}
+            if isinstance(r, dict) and ":" in k and k.split(":")[0] in ("in", "sent"):
+                out.append((k.startswith("sent:"), r))
+    elif isinstance(data, list):
+        out = [(str(r.get("kind") or r.get("direction") or r.get("type") or "").lower() in ("sent", "out", "outgoing", "me"), r) for r in data if isinstance(r, dict)]
+    return out
+
+
+def read_texts(path, opts=None):
+    """Saved text messages -> one chat per person, in the same form as a screenshot. Reads the file only."""
+    opts = opts or {}
+    raw = read_text(path)
+    if len(raw.encode("utf-8")) > 1 << 25:
+        raise ValueError("this file of texts is too big")
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = [json.loads(x) for x in raw.splitlines() if x.strip().startswith("{")]
+    people, order, by_id = {}, [], {}
+    recs = []
+    for mine, r in _records(data):
+        when = local_time(r.get("at") or r.get("date") or r.get("time") or r.get("ts"))
+        recs.append((when or "", mine, r))
+    recs.sort(key=lambda x: x[0])
+    for when, mine, r in recs:
+        if r.get("test") or r.get("withheld"):
+            continue
+        num = digits_only(str(r.get("number") or r.get("to") or r.get("from") or ""))[-10:]
+        who = str(r.get("sender") or r.get("name") or "").strip()
+        if mine and not num and not who and r.get("to") in by_id:
+            num, who = by_id[r["to"]]
+        key = num or who.lower()
+        if not key:
+            continue
+        if not mine and r.get("id"):
+            by_id[r["id"]] = (num, who)
+        p = people.get(key)
+        if p is None:
+            p = people[key] = {"name": "", "num": num, "messages": []}
+            order.append(key)
+        if who and not digits_only(who)[-7:] and not p["name"]:
+            p["name"] = who
+        text = str(r.get("text") or r.get("body") or ("(you answered)" if mine else "")).strip()
+        if not text:
+            continue
+        m = make_msg(ME if mine else HER, [{"raw": text, "clean": re.sub(r"\s+", " ", text), "conf": -1, "flags": set()}], os.path.basename(path), len(p["messages"]), when or None)
+        m["app"] = str(r.get("app") or "Texts")
+        tag_kind(m)
+        annotate(m, opts.get("my_number", ""), when_dt(when) or opts.get("shot"))
+        if r.get("scam"):
+            m["scam"] = max(3, m["scam"])
+            m["scam_why"] = m["scam_why"] + ["your text mailbox marked it as a scam"]
+        p["messages"].append(m)
+    out = []
+    book = opts.get("contact_numbers") or {}
+    for key in order:
+        p = people[key]
+        if not p["messages"]:
+            continue
+        nice = "(%s) %s-%s" % (p["num"][:3], p["num"][3:6], p["num"][6:]) if len(p["num"]) == 10 else p["num"]
+        out.append({"type": "chat", "file": os.path.basename(path), "name": p["name"] or book.get(p["num"]) or nice or key, "messages": p["messages"],
+                    "notes": [], "town": AREA.get(p["num"][:3], "") if len(p["num"]) == 10 else "", "app": "Texts", "photo": None,
+                    "shot": p["messages"][-1]["ts"], "number": "+1" + p["num"] if len(p["num"]) == 10 else ""})
+    return out
+
+
+def person_keys(c, aliases):
+    """Everything that can show two chats are the same woman: a name you linked, her phone number, her photo."""
+    keys = set()
+    n = c["name"].lower()
+    for main, others in (aliases or {}).items():
+        if n == main.lower() or n in [str(o).lower() for o in (others if isinstance(others, list) else [others])]:
+            keys.add("alias:" + main.lower())
+    for m in c["messages"]:
+        if m["side"] == HER:
+            keys |= {"tel:" + p["e164"] for p in m["phones"]}
+    if c.get("number"):
+        keys.add("tel:" + c["number"])
+    return keys
+
+
+def same_people(chats, aliases=None):
+    """Groups chats of one person across apps: [[chat, ...]]. Two people who only share a first name stay apart."""
+    groups = []
+    for c in chats:
+        keys = person_keys(c, aliases)
+        hit = [g for g in groups if g["keys"] & keys or any(o["app"] != c["app"] and photo_gap(o.get("photo"), c.get("photo")) is not None
+                                                             and photo_gap(o["photo"], c["photo"]) <= PHOTO_SAME for o in g["chats"])]
+        g = {"keys": set(keys), "chats": [c]}
+        for h in hit:
+            g["keys"] |= h["keys"]
+            g["chats"] = h["chats"] + g["chats"]
+            groups.remove(h)
+        groups.append(g)
+    return [g["chats"] for g in groups]
+
+
+def timelines(result, aliases=None):
+    """[{'name', 'apps', 'events': [{'when', 'app', 'side', 'text'}]}]: every person's messages from every app in time order."""
+    out = []
+    for g in same_people(result["chats"], aliases):
+        ev, last = [], None
+        for c in g:
+            last = None
+            for m in c["messages"]:
+                if m["side"] == SYS:
+                    continue
+                last = m["ts"] if when_dt(m["ts"]) else last       # a message without its own time follows the one before it
+                ev.append((last or "", len(ev), {"when": m["ts"] if when_dt(m["ts"]) else "", "app": m.get("app") or c["app"], "side": m["side"], "text": m["text"]}))
+        ev.sort(key=lambda e: (e[0], e[1]))
+        names = [c["name"] for c in g if not re.match(r"[\d(+]", c["name"]) and c["name"].lower() not in ("unknown", "chat")]
+        out.append({"name": names[0] if names else g[0]["name"], "also": sorted({n for n in names[1:] if n != names[0]}) if names else [],
+                    "apps": list(dict.fromkeys(e["app"] for _, _, e in ev)) or [g[0]["app"]], "events": [e for _, _, e in ev]})
+    out.sort(key=lambda t: max([e["when"] for e in t["events"]] or [""]), reverse=True)
+    return out
+
+
+def timeline_lines(result, aliases=None, me="YOU"):
+    L = []
+    for t in timelines(result, aliases):
+        L.append("%s (%s)%s" % (t["name"], " + ".join(t["apps"]), ", also " + ", ".join(t["also"]) if t["also"] else ""))
+        day = None
+        for e in t["events"]:
+            if e["when"][:10] != (day or "") and e["when"]:
+                day = e["when"][:10]
+                L.append("  " + when_dt(day).strftime("%a %b ") + str(int(day[8:10])) + when_dt(day).strftime(", %Y"))
+            clock = when_dt(e["when"]).strftime("%I:%M %p").lstrip("0") if e["when"] and "T" in e["when"] else ""
+            L.append("    %-8s %-5s %s%s" % (clock, {ME: me, HER: "HER"}.get(e["side"], "?"), e["text"], "  [%s]" % e["app"] if len(t["apps"]) > 1 else ""))
+        L.append("")
+    return L
+
+
+MILESTONES = (3, 7, 14, 30)
+
+
+def due(wait, first=3):
+    """People whose wait has reached a reminder day they were not reminded at yet."""
+    steps = sorted({first} | {m for m in MILESTONES if m > first})
+    out = []
+    for it in wait:
+        hit = [s for s in steps if it["days"] is not None and it["days"] >= s]
+        if hit and hit[-1] > (it.get("nudged") or 0):
+            out.append(dict(it, step=hit[-1]))
+    return out
+
+
+def mark_nudged(hist, items):
+    for it in items:
+        p = hist_match(hist.get("people", []), it)
+        if p is not None:
+            p["nudged"] = it["step"]
+
+
+def reminder_ics(items, now, hour=18, minute=30):
+    """One calendar reminder with everyone who has waited long enough, at the next half past six, with an alert."""
+    if not items:
+        return ""
+    t = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if t <= now:
+        t += datetime.timedelta(days=1)
+    names = [i["name"] for i in items]
+    head = "Answer %s" % (names[0] if len(names) == 1 else "%s and %d more" % (names[0], len(names) - 1) if len(names) > 3 else ", ".join(names))
+    body = "\\n".join(_vc("%s, %s, %s: %s" % (i["name"], i["app"], waited(i["days"]), i["last"] or "preview not read")) for i in items[:25])
+    uid = hashlib.sha256(("%s%s" % (t.date(), ",".join(names))).encode()).hexdigest()[:20]
+    return "\r\n".join(["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//OCR Plus//EN", "BEGIN:VEVENT", "UID:%s@ocrplus-wait" % uid, "DTSTAMP:" + now.strftime("%Y%m%dT%H%M%S"),
+                        "DTSTART:" + t.strftime("%Y%m%dT%H%M%S"), "DTEND:" + (t + datetime.timedelta(minutes=30)).strftime("%Y%m%dT%H%M%S"),
+                        "SUMMARY:" + _vc(head), "DESCRIPTION:" + body, "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + _vc(head), "TRIGGER:PT0M", "END:VALARM",
+                        "END:VEVENT", "END:VCALENDAR", ""])
+
+
+def entry_lines():
+    """Every single thing on the recognition lists, one a line."""
+    L = ["EMOJI IT CAN NAME (%d)" % len({c for c, _, _ in prints()})] + [" ".join(dict.fromkeys(c for c, _, _ in prints()))]
+    L += ["", "SCAM AND PRESSURE PHRASES (%d)" % len(lex("scam")[1])] + ["%s: %s" % (label, p) for p, (w, label) in lex("scam")[1].items()]
+    for kind, title in (("asks", "QUESTIONS WITHOUT A QUESTION MARK"), ("handover", "PHONE NUMBER PHRASES"), ("stop", "SHE IS ENDING IT")):
+        L += ["", "%s (%d)" % (title, len(lex(kind)[1]))] + sorted(lex(kind)[1])
+    L += ["", "PLAN WORDING (%d), shown as read on Tuesday, December 22, 2026" % len(lex("plans")[1])] + ["%s = %s %s" % (p, d, t) for p, d, t in lex("plans")[1]]
+    L += ["", "APP WORDING THAT IS NOT A MESSAGE (%d)" % len(lex("screen")[1])] + ["%s: %s" % (k, p) for line in LEX_SCREEN.strip().split("\n") for k, ps in [line.split("|", 1)] for p in ps.split(";")]
+    ts = [o for v in lex("towns")[1].values() for o in v]
+    L += ["", "TOWNS WITH STRAIGHT-LINE MILES FROM BATON ROUGE (%d)" % len(ts)] + ["%s, %s: %d" % (n, STATE_NAMES[st], mi) for n, st, mi in ts]
+    return L
+
+
+# ---------------------------------------------------------------- pictures that are not chats: the document reader
+
+DOC_B85 = (
+    "c-qB%dt(|$mhb<3icTlm&=Fuj58EV)qu6rd9mn>y?8(d`Mn<BMh!L<fSkf5nXTQJSIaSrw4<vaed++SVqPy!|r%s*s`TDB|%VhrGWHfmYPd){+"
+    ">&5wWvQ-JgaCEwukL%OZc_*01{XwuekAp>gwFpL&V1|#&d7RXOH_x6YL4Ps`rW2GHCBf(o8i>D5g5-1_$CE~-65xNXv0!#ST}&IZ$yt#9pWi{>"
+    "c9E++?k9_&^na{9i7#V(H&xlrv+3#bBAzUgvUawDdOcZ;7N_T#b};N<`YE1|`?J{y<J5^H7&m5`V4^zAT#F~8@whP?4AJIdy6BJbchFzNNf7+8"
+    "L|-yFdC$e-lYA{3R=s{Yoh<sNiy+*eOoD@}{>5w@hb-9-?5ETId=L!h(~IEpypJVY1jEr}kZ(_ijutT$RJ~~6?>KI}na9I;9#2j=JhY1Sp3U5r"
+    "1=Z2hcW++?^W|g`&!c>kaes~lL+$)V#8|UyxA+1xC-HEK-wO`$9BUV{T9|8b821I3ihJ50kAqgT=}Ods$@1a^BOm0NsMpWq@vICibWqdTVl<sp"
+    "D(}v9VBA)~>VSJGfEydQ4Nk6ueXbE!Ltt?ppH9yvBUY~wHm1w7^Gd&di2lYXGrgPyA25OsT-^(9ZPk1X+Kuf-s}|VDi_v6+cRP({Fy%%su(XZJ"
+    "8*`9?{+!^8!3L-2{mEH85IC7kai(;v2^YLSxxPHd{2RgVT+&M{sjM@;e~f2~iVyJ*ygi%h7I2<P{~}ILNHY0$VUG9Z=rop2Kj;>Js9a9xACvE~"
+    "xU>1_69$Yv;#pz`RSQ0NdpMn+#fuNYARfmA`q83698#%_E@sm?20lNV_2)@!p9#iT-tp+fy-7aVpFA0h(S<8K7!8MBNdVHh|G2mq+ux(9{q;wJ"
+    "{Wia+iTyQqZ34Jw*Y+VfUoJ+jkt9ifE>C9jDUOM2A-Q%x7xBexI2yYq{UI+Wqtodi#!UL|)qIRmH{$txI?uh!ERA_LkN<lKWM<#~bEJLAksrjT"
+    "qYI!C^X-{FRw{ozczgKb^{Zen2wRP2Sb6sP=^-AbNdvfjG@niy*raOsg2(&#@ZjD1H^(dzMg&Qen)MgwjX$QNN!32YS2KXbGKuHa@PERn7K9GI"
+    "!l?4=>)#Hv{j??<L@@^%D0aC2*Mn#Ia;#e;LXgv#G`L|X`<H_^?@)9Hr@r)mU)%Gm5MQ%6e>j?Bv1DeqjR-xwegEp!!CP6Q_QOUK|JUj~YB#Z5"
+    "`-i_CynK25f@2N$lk@m5%afQWvtbT#7;FaBu+F0#2BTqNVfWv>dA0xB0oHR5EtpECcsx$xAVmLfFv$0B54bVakQZTy!8QJv*}t*=IFCoC_Qz0u"
+    "oSDBT7c=?0Fwgj_KQ7}F{eo)<9UZ*-<;AOm<HHxvxJld1$GiEZ^zaz5#QA(Q`Iw}4FRqp;20fkvAK~+8K!g!o7>us>J*IQ;6dU;(u=jHR4LaIt"
+    "Hk&nc*R;I=`}70cd}B016g#p=i*!WHJ7_vo+5rfZ7swUXs^(w8mCEyjeY<ExE5HAG@b(~h_bdK8_}jbSDPZX^c>ebFZ<Us#O@iv1SHIMP|9o?R"
+    "e}6rA@l=o-M;~>{=#fgB#7w|bhThF()<26oC6|0<3-}l%a0aD(0OUHwbz0-3h-Ihq0cLwP`V>zp+nD}vI>w7m?v6y^5kOdm(6*PQJhhsY9a0cL"
+    "xE*Ow8vtUR=sp15OsADyp%^-M5<d?O!ILQ|ln&Mz4Z8#Mh$PVnGYQ(~9ZYF_ovx>#9@dw(+QIpBi2+qFYQZ`2#~`Xa#!MT)RNPQot<q{rrSruC"
+    "cSnCPz&qLTl*DVbg46NHOjK@Nb0_od$rO}MrPXHBi>rmKH*Vr7KE{B-siR0n-u-sjzpk`E-US_PZ#J660&p^iK5sDIw0dP%THA*5(GeIbXfnM_"
+    "Z|~6}iO0j>as={txiAD(j!tUrWa+J+-@khH@}U0W85VK|0#ff_e5nciC$je#1D5urfBLb~+D+>d@DlEq{uq$XAoyxUTy1X;p1%I&)r)sP_m$Q|"
+    ")EI+m2;xaCPC90jCTB~jjI{z9k53ns7PogO5cA*5(dox{UJJ(Dj`*t2&yVr>B<5%BhwWH+8UmKNu1f7ICBW}2Z*g*^-E<_&aJrlfFqHX-$K$Mz"
+    "#pmi}+LSHC#w@WUAiQ*uEA7_Zgi58|<|?z<j$2LB4T&V|e|syXTsm3O#UUIw?rlL(T>mL<-#pQ8$ytZ7YD8+u1*-^rCCm9ItWQ#D@9?k#M0K-I"
+    "`yBR3?5MN}CN*#@z?^G$HsyXkeR;6|>cy*Hg7<F(ubEo{<Rn03cKyA<Dx<T}gcpC3B^IMfdl$1kn{(cThS3CHv5(`?+4;hqsX>4KvC@8IIE*;}"
+    "q0;7_C+Gb+Ahfd8Bmj)gi0<1RLlVkfjQ$x1)fPc%JF0B8SnLv)bSF3&19W9Vm*=BJEGPr3GaGX|7AUe&*=h@)HScpQJY;>vaUht+3#<lqemP^)"
+    "k3ra+VcC<))|Mc@$#j%p?-Bs-$1z`T<MkX|6gqm`tZWfQV#j8|-)eua{a*W3H;C6qWouVX5y`UYY;`hSET$K$aXehC<{ZZAVl)_loZ8}IO{Vn|"
+    "P+*<lbh#jE8tR<U&5}oR?)K{(hm|iXTU^5vLGqlAPCXu+0W$%I>v}82Jzbuj$B9|Q0XpP*4?+H$l}O^aZrBRJ0%voc8-R==25Gsn&3z#R1D<0{"
+    "D#pP|`kzd@_7vH(f|VRkr`VK50jhXgR<>KgbTGiG_IdYmZh)3iGCBd&0-okT1-xkhmsPBG|1v%77g1%q9gwI(cOdkoT!I;rFFrb24o{jbGjtq+"
+    "%J!DG@m$?Gu9N>>P8X(I5*C2TgbQS9&Bi>zpc0bGHaDAnb%M(|uqL}i$7xZF6aYUvN6{U{En2=7fN=prP#^?!^@H>4**Wkk5AqD?n+uI)0?meN"
+    "pt8Lyz&2RUV(th#!O5I~=R}tREkS>XsoG0`j3a;!1FCEr@Hrh%Pd|3#b&>-f5LfaQhhlU#G5r4t_kVs}*?y$;wY$W&a1Lz2rDf6KbSlfN_(TB^"
+    "qu&yC15<yjE%2VGD|eh!b_g%S(UpDC30~`hTk^rYw@cZSudT{X%hVf_5bSWRP-Z^;h_wT8DW&52MSnE57rD8+(#722VF$&_yGtjdn+8le=Nby("
+    "xaGlFWrt95vIKd^1yBO%<A@TaVW6+wX$b2<SlQWjVw=udIgOc^mDSXQIt$`HK$YXE>=1Qajs^gl-KGLql9C@dLA%Y&7zrY1tS*(Gzj*bGhw9z0"
+    "`1i1~Lm-%)3()RxLu0NGesgPNB`dp4D-HrlF(yHr1np*fx87>kag$Z~@wzS~m>`gL`$4N6Rd%@_vd><%R%g3a*_G?>0=NRy-R_nZI(0lb)09#)"
+    "h%e&NY(X-Kv}<Ko7H@gc;RYteySm`oRApB%Di~Mn1i=;eNFa}uU9Ld7>DBj#7#=5%<9&+lI_m((fX#Y;_~uaH<as<exN?A|oCHuIU}b<yY$03#"
+    "&sJrZO9rR_I!3QQ@rG2$|9a6sL&sc2$gA)TXlgnlk$u`v@NfV0l!I33qtM$H{vRs*$K!#6sPJX~B*yxD>W`OkSb4~m{e;udp(HK%>x);nj`3kz"
+    "E}ly+i;`%1?ei=F!N}jK;4J~K8aIkO4^V35q3+IL+A-j)v$K*cb3UYk^gSNoT7JlVl93C+(h*UZP%UvHwEa|(6b@D8@L>P#Q-WgU;f~B3trO83"
+    "`dx@Y=|gbj2#s?uC!m@;BDW#o0`XKLG>XOQ)%ipq5!8KCe!Pw<4<E`_oW)li<-110EDA20R32Kof-57`!_>}A?=+si%0tChi}fQUeT_jrYD#n1"
+    ";12HHOW_T{Dq)vJ4)Ul4q7_?Y5N%WG&05eRjb|S??n5FTx!Aet*gYJFr1Ge3*#;d)y41elGACVlv_%BW`#0DRe(tE`)r#v*;>D!^2Bz(JpGVt5"
+    "QR|m*KMca3LyyhL)Hw$|hAO}Rx^EfU*YDp|9&t-WnDvOeMk(1NZo|c(@<<L2q+cC@2HpU~T;w%`Edu(&I&r<Zq|aZxJm?szky!I`J`!|<HMED+"
+    "@P=%y^0=v7Ow6N<s+Gqr*^k+Ehn-}(v&TFh>A|h1_l~fxBN3<adoA7TZ{2BqtYm`Re{yrzEZm?iZoP7P3r}`S`UVvRnf0%Yf}%g3E-{uJPk>Ho"
+    "OeZfjPuUQ`+1{;|DBx5c?+Ty~P(>(QN=3AA&6cc5TljN$_)42lJo)UkcQZVG2pllev$B>ajL8xziK&-R-w^CM_VV!~uwNrRIJi8D4f1PZNNIde"
+    "a0NmmAcsK21?&efUwQnP(tC1O+}J~0^SGy{#Ok_*sa64l19IzMQwDr3Y^aEKD<YE@iEqbAd=<@-Djhhs3ZfdwF+tOv#?{c!hZInmUs0t}IfXDG"
+    "2@XM|R}ZdEW0BKG9TD%N_8~5DJ(XN1iXq8T2@N+_qB7}^1{NPG>NOal-4OY6We^WJg({bH5Aru{8+_qpQB~4lI9?{_d++AUI5OpdLSp$?RvOT}"
+    "2PtqPS>Vc<msQ6)A9E?IrusYvHkdepVDN9q53L{)J$;Q$`8WRO3IB{7B+=2Erz%AD0B=gL_g+o8up~r)N%kP%OLyosH7LW9#yUY&cLKE6a)BMg"
+    "(V^%&i5l2$*&@ha1w#mbk40DYiyQzhpKPG0<mT7fpDZRsfT>u%fzx3|I+~!9J&u=Wb4CPwtUb%-q~kY#Rk0Nd&;`}!*w$Cm#dDtj1CA4_&3KMm"
+    "F#$lzi^v;;ZYahNxkVVtKbh8EADTA2ksi9A+8nR^xY(v?5o}X6jsPA+D^;U}8wT@+mg8IHBtm!Jg**py1DEoV3)5}(Tq}hFC*gxoE==!3`84J0"
+    "l)Grl`Jn9&tF)|wmT-5+l+0K8k1%Q<Q&{@Immg}pyj1Ez$O7sTgxxp1At9sV<Z`pVkfRppC`l2;Vd5bK(U_sWaGu)u35nL&XqvtI2@NgByvr>;"
+    "<Y16P^ArpHlf+FU-JG~F1ci6e2WwKDhux#g#)Eoq6T7Li#rOTgr!QU<A&KARoy<C?zu+QKe=(_V3^tN5*a)iQSX4A56$hial!&05vDJk01-8=R"
+    "bz8m0czOvHP88`_Ro~TMXPms*3_eEwuJVQ1xp)G>lPw5sYLf2SJ4d~xNFc8|RpoR>vCoZwyxlD@VHGp)hSV8hy7h6WJvAuF>{0X54OMy>_5^wI"
+    "8y^)lc6$-Zu!vdjo=!EzL4ttLg^%Fe-kDnic$Ziy-Jd=rP<lOKqQFuci72usQ&E{%rSCOw!sUz{9s$-U0iZ}`)p>k02`eSKtnf>8#X>qwhznKB"
+    "*&raKH;qn2)_sqYZ9qrJGaoJ&!}_C8G;MMbhq)=IbG<w#=!H~55$v#7w=|+KX8ScQhRaE^oRKLZUt<K&f|k&BC$j{Zh0Q~Y99R+?l%9TsAU-3}"
+    "4vxZ&g#XDBR0}JMz8Z5KUf98)TT!=;BLIv#npLU7<bVt$l>icGgebTF2Ax-NfPv6)wErPyG1VuX4cv3l6OIGl;sp1O9ujsF67^h*ZZ#a`WWizP"
+    "pmjy&L_$q|jFi39C6=Q_)IF4sb{f5ZmjXzc6h+PYbWBOF&cGe;s>n&8<%vmhMMj4bK)Xi8;aoIq#uP#YSAxMwGnC)pg3d|(8gvrQPeQp3hglF|"
+    "V*toug9}z|??#!gSPvHHb{_S3YEQzWt4EJ9rla}M<mjr^$C*<Gf`wY`PHWecd-3bDw_&FMHD)V7=ruUO<CAMpwN<UX+i5p@7$`*J)Pa|kX*WCV"
+    "ZC9pzr0rhtm5y{cJh~b@T0aUdUgq1d0YUM{YCGF9%f?)z=a3F%D?o4zaV`m;VkZ|+19%G?6$%j6ustjn1wTO5M?nA{Kud52&8z3nJ7oxM?eI;b"
+    "(nd@6VSO8Bs`VC6ZfOZ}bEC<!*oCMm_VWAV=2^NsW@yc;r_JDpJvYQ3IK-#VRcCD88A7Rw58E|<ekA`sjmjr-G96r}%e+%QmrH6-3qxkr?p9}K"
+    "J<v&sR%ffXc2eGcR7q+H3Na8Ph_1@Mi}kX@mL;tR<v^0z&x4kdlpI*c9=3z4(eS8w)C|j)$N?~9Im2Up(y8rsdQmw^{Z~rx)==aEc!px}TBL<U"
+    "iqC#O7g4p!FmQR!p&x*#Fr%5IL{F5R)q}sicuvI|^yq!LoOZ}cKZ+b~Q_&+XP9W<A?ew_J=upnPVw@M2edA6kwX-O0x>VW*KC5Y)I)7o`g+8a8"
+    "sajU2zv!U7&7kdSdMkr*&$*wbB#Yrc=+nOoMp_N(Z~LO>-{!flq#;hqcB0$fYyr7eN`P*MXQ;G|N1awPZ3U$s`In*MGTv^_0A6CKFjX~UP1Tv^"
+    "m8ixV*m9`jC(}8Uu>jQ$$uEeDDAJ_VOARfh88q15;FUar)K7%tA~BQOXb7p7Dvc=8bfQ*$*Qgx6dwcNi>90bbI@KvPTQMkol0~o~+PUIC8)2{V"
+    "X8-Lw8mfE_LES*yR|ShUUr0F!PByNf6WwfXHpQAs6_ZjZ!FbCHQEe$jD2rqXe7s^QQzBjcP^2PKHtv^}4MNp?N|{saM?5d~d1LuC(KZU$S4kz+"
+    "1jD8$>BR+B@VEXMObNcFnD<Q0O;iU;eYJ>lDBS)SQ<F8XS&r)}HZuDH{ok|Xsgh+zQ|hKD#WrOlQgtb3AmAX3Lw`Iw?<=u-0ZC`}9kjb)whPrK"
+    "m-e8a3^(o-<}z+_Z9v^-8=FjzMV0KIBSE2nD<Y>dBG^)wq0>Y|3L6g+rLio9<*BzkWN)qyc2P;~y56W@Q$Sl5C?44AqRb8YCp;VvH!PehY3KG$"
+    "6qbU`w>I2MtNd=bjsV_}RtN;sn2j>Bb6^pe)a^df8_Pa#MRNO`2S4rwL^PM?2Fet{Wg3<30yX^Hx{blr#sC1iF%Y_6re5bD@UM=7c0sfCo5P0E"
+    "4Y;ZWP$-xMbl>kDfc(E3K~36O-zQBF(mr{u)ToB;qffyTU014C)-@E|pGJ#of}m7&gJBz9r~GNlW(Po<5HauM1B^CA(zeI}qd(c{7(zPQ2C&gz"
+    "P&?P4F)b;r3th-0CgUEy{pDvlc$4@{k5IU2zh;}WRvu;Tkwb-uLk%H+iwC3rguk|~w(>h`aB{H~gSs=NjfIQo4ZUYjwyknB5c7N~1Z->wv&TbK"
+    "^(%izL-i;-Dq~htJ~jO&m&a8rHyzJd=1UMC^ba57Oa9z$ZiH(=@*Y4y(?DRF@xY(7shn#}jbKWLDW3$Mvg6bbvXf0SHgos0wz+#Q<XSN-qDpwP"
+    "(!zbwRat`V0*t3}rYc4J-u(59HbmE$5$X{MmJ8eP1=2RL&c)12#cfeWzI2?IE_Fklfs_8>5?U^%btNT33bb^sf-XAi-A@qZu8Kug7Uf;UK&p$x"
+    "tezcAR3<A*`vP_#G}v_*B_b50i2P3z4i$#)839_kh_!7}E9;=Tk;u5wbGOq11I`h17+EQefgFt101hS0Vx(tahi6wMiA4x<CR1viY^<8&j4*1^"
+    "|ELDOl<k_<tTmu-exjW^*vj9`BFB*nN~j!Mc9nH}x|kyFQ3_Z!*45^sOV?96V;TRH+<I5C(c=ARmZXx(T;^=nihJ3Mk@vbHD(l^|bFZ3-v1TpU"
+    "s$oc1)mBZ;4BtgSjn+8)!2=nF2N!@jrP8#oj5Lu;wW*5%vf;dx$&k){f`qt777Z(Ax;1dYJv%lV?g_H<K;h;CspBYhv5ABZ5<Ppl{Msl8%2gZ{"
+    "PdZVQv>BDfN8yCm(A;`tlVf_A?MY`=rVs7TAR(z&wTAy@{j^1~?~{6+`<zBgvcokBr;>wLUI|mpwVXC*rk=&vERu(=+gHH9R!F5DJ7dSp&eQFK"
+    "@(GZ$iqFcNJ#1CM;89k1QLg=9v)OW@1s3&&ZOx9n6A(w?g1j_aEtMm6btJ6O+N^2{)5Ib<_82G2UYobNL*{|flph1nb0a(Vj2yKfxpa6h-*E=g"
+    "MU`Z*RaPxwL@fp`a{9^as=OrvguxVT@r_taTkHfzF7KUXGeCz_%;*HIP)=U)5hTyuo>@SLza8WiAlX9$Qa4MS#6C$#Q*@rNZuP&H5Ed-1^{7WR"
+    "ziSHX`(jK!f`?N|lk@be1&iF;nD1Zr-@e#?_3rQ<J0!%(-dd8TQ2uNRW!14=2G*`+4-H@CpgOyG#W9o$O=U?MYUWdQ%YyE)C^866+3V=Imfa@e"
+    "dTE2_=X!74zc?Ad?hRUfh>D{%yA-O60gsTkVT7X8?1xV|Ec5?#2h33a<UKgSP4Y3X8<4Kno@%>hYRw~)la=F2RLV~P`~c0ukSmu$)lj^)ESnV8"
+    ")^U1h*>Frotc2Sk;{~v`Dhb?_QG!36a3BRf$2F^-3EXSS=Yr%?OuTPx{+{e*$sBTC3ip}6Dw8ve5aeSr0c+=zMI(-a_?6a*G>R7|r;N!Ow&`PR"
+    "johr+omgsE%i50m*Nv2@IT35jn$toU^Dr^*m!_;ki?M{IVmP7sq$5ktrc>g)6H%o#okW>K;1O~Jz0ScB?wN~<WvTgL@zwwQ<M?RVZnhrDzx@xY"
+    "WFxW1Vi7K{Ru-1oGib6_DxDH{4&wtTX0M`;Qs*p8LRO89RZ`R?L@D1H^=H_qec$=&Nj2*BKHnUL-+ot@;cUsj+x)lPmfxrH@4y@K<1j;Q5Ye#x"
+    "HG?+OcdDPTuJ&u}%>CN7zuIm7`VVL`g-2<oLillsdB``c(#Hs!&HmQco7LWTM}zLspw{R-s74$0-gjY5hNc?ipG0jfOTov^g9q6cmzS3f_a-|V"
+    "fdNd1yCe<XKCXWp{eCn!?rlQ7-ThYAtlo2PBR8yUCqrtk_jEk6QX+2M=RYsh!MN)BCzJ@>RPFME>Fg(`qfu2#QqL~dxz(`Sk4Mwx_5Q(&*YE${"
+    "^H;=FgS~-g+2ZiMNSOEXZQHA*YTg?Xy4ale2A&4v*p16yDK5}{{l9uoy8Ze;zs1sQ+BbaRFI807kD57>Ro$F)Z{&kWOJzmvh;>3LHBIY#_54ju"
+    "%E39i|K{S5{_8CAC)gAcl~@~U`e-Yj1Zg1n#pk@8#e-T@i;cUrJ(o*?2Kb3_CnLUt2!BLITpVFj5so!Lvz8g%qu-Ck<cj7OVlZJ%pR92vo2f!}"
+    "dXhC^5_d!6`(wQfYvRGnou?3hzCkiVD4oQNI<;^Y*8yqGB6Y?rQ0FjdQ<xULNyUg(ye@GyUZ~7LjMb(|inhsQiSn>O>QYqT8=S$g3LG+Kel*~;"
+    "`w``sB_B?T+S1f&z`UTufk4ualz%^g*dDC+wq8*uiTMa{v0tIQ+cNtlF&Y|&3|jz-={KGcth<_y%5pb^tF20t&Bmi0vmsWFAU5_jW44UHs_|3L"
+    ")p#H_sGg~y7W-g4vpz^=m<~GIZsRJ3>k-S0J+#p;;{JtDbgIR8FUHazq^}RA4%ppzBno16>lmgLFCa?KZR{z%71ZePygwcq<3&}rWQ<}wXRb!@"
+    "!A|Q#$LM0Li$lr^sha>mObq$ICriS(4+8-=Sb|vxbdC(i0-vi!r71K5Y@U^daK5z0_4Sh#eScyE5)a_SkW^fdj6hJ=xP;kC7P?!sxRWO>X#^SA"
+    "YjRmU^;ar3xsuzRH6U;*e9+3uY7Kelp*p?E#3_JPFxO|;pSwk&6Gn1A!tTQtvT8AhTz?lAjMZWY;#k}pIVkh%q*Sd=My9DiFYx`S8QG^O%Yyvj"
+    "RWirrBr@PiJ$jV87h#|r>^ao7=Me>|_-}-YEcb&Q0QcvQ%*zvfX|Pw<)WC9{bWOoti5ZIR)*%11UXkNrS0s7z><Qmn5>J+9g#Tn*duG!5RXf7b"
+    "-YE`)yV_;FKYE5~<QuVhm$x<8)YNFeYB#dR9%^=7YIZGB$+g1jBKcC_6mNBJ2;vTwcp`CoFw0dW_RImihXM^lg>0`Sxw%D*v*#Mim{o8gO*>`e"
+    "vKipW70R&I!;Ul_RZ6Ga?XY^c-RtEh-<9`UJsQ>g`?tLK<5;H*358X8`QjHBpyRXpcfjT+2sJW^@%P~K$UV2^dF-CIw0v4%TVJFlcKAZA8svG`"
+    "Jl|A)e*g020prGy0C3cQoBY5|yvyI){M~Ln=9_+B{ypKpr$hNye)pU5Z;KT9$wQx`_zr(|TTS`5CI7O6hw}MhYrEdFo+gXYAVcenl`8ha0X3Yh"
+    "N;Q1-{HdW*QlzBb)wRGwX>M^F;9V~gpFK0}3!!5@ZE`I{{y+?!q^s0C5w@v0l*Q`HLp$cbyO`=QhLs|DlR?iTr=k+7E9?eR5S3cHkDAhEQ=9Hf"
+    "o6^A!{$*?!rOpD|o;7H-t~y5b=`W%u;%MOWB%wug^>g!zOdUYr+mLp6<Wu~IzW;FA3BC=#H4g*-A@(2Ov`h}K60HB9l-t&Fd}zb`$vwcO7Y~g_"
+    "BfPN_(%s0*2!79aw1W#yz1bUqp^nd{N{zrsVrqQzU?(kizlbOGwiW6D4Tv*+U#SL(*pnFPiZP?+_1BjuVkFPpy>E*uPV5pn`FFF7uSbHw3G`HH"
+    "YV35*ro;oj0jh7soD*$9-8h%)9dP6EP%!3BR!4)+t=iU2w-NR5q)gP&WzhTFthKjqI-&{GQ|`l|L8&?lA!?Qj$1-Vmox+9Yn9G#ct$!1WivSJ9"
+    "BNJ$)k!Of4#Oj5IUv#Z;JY@0KGwrE8K7VyPeB4wI^o-oFz_I!DH%0H7uUD)?tA8WP&90E$q?74%T=k|9Pt21L<hxMR`GCVE%&b-8t0$fBu`A)X"
+    "ktbDo+<Wp(8E!}wvc{?R*aSJq90fV@=d_yl&U+bOr%X)vb%Co>0TKP+g>JkH2DNC{>$4|f0=^Z3#QQ>nB$9L)Q~j&l;UGw58ofe`KY%OZ7_h<_"
+    "R?GvXD{@c4HtqP|?Ei9b{ObL0KTB9LITNJgSF@wWYIb(icoH2Y-^l^lzQH#<;NR(R^}u@{Jz1GwrJq;bjD)P0e!;KYw-EM@xNi=Re}Db<nH`Xn"
+    "Zr|{4`=%Q;dQVo}t?ixOFWpU^RUFf;o7KyA2dl%^hpXR5^(W6q_DmloPc~NFhP{`0w~ofEuX>-`wcVR2%t49Rp5@Wyvy#9X9R@8hM2L-?u$((R"
+    "yEyZU*k9~EC{<Kg(O?{XVAF-DH-)UW5jh$GWdUB;4r^ht|C=a$fBW7rewEadK|`8}5*52<m_BhfUw{YmjZJD2O-9xKS&TWVIe?8JLIB;jh%<{|"
+    "^<RV;6`kdTQ5%VX#-<=tyYvx6P}Ki>8w!u*^dZV4(;NnZ(9Xuc$#rKsuqQvy_2@jEtYWPasuX7xFbM2LkBwl(#}i^E#Hts*p$f&dxXl{0keXFJ"
+    "lR_0K)jVDdfiSA4K;iPGs@LABxGPbXUDNL(_kKNnF<yna0(m*IZJ5E(RDAV=|E{otn<Q<erBd65j11g+=hHxVtcI`Q)eQAYC??g_aGHI5A&)Kl"
+    "IL<z<%;QZ|Do(3D`Qa;zv?2(nWgU7HbDH0jRzp<nK1J0hX$5q`{joq+K}bRdPC2wl1-$wSZsaQ*#nsvL(+V+oR-@^vKUx7M9A@C|OBj{Rfyj^{"
+    "w;=p1;frNIsY)n1L8`>156piAWo5Du9mRrAE3!8YE&>s{*Nj&wER)ZYJv93wx~(sW<pm8l1TF6!U2;+IrPcVNma23n-NZs4vAHKd;lJw9C0^o{"
+    "ocky2;fZ|}eaGqPJK9kloe&L})n7;6rn3h!`3Y)#<7}F)Ma`{CJ4zk<17Q!mk6TdzuN3BkL1Q&nSe~Os#L2n2tr@f~+EF|FSDM~DYOulN$pf~n"
+    "+mLVjL0CdrT6)qagfi_P9e&q+@Z>-Cj_bWL8Zze(ywPCUum5LL-GXy8PmbvOSIE5r>NFu|O4zB?nUMteCRgP!LuNDDQhIddj#jRvYW%9{7MPw!"
+    "8iHJ!%gtPQzNS%~7u72>2(z~uD_V*azlG>Bx(%yUl+M;J04wEecP@>_@Rk+SLi~5rP}n+H9gyf+Tnp*KQZbD0J+mez`kFNx^L(Stt)PAb{mV|l"
+    "g03slf+D+BELcW#UKKnKGzwXvb{S=ruS&|rUa_6~^>6rt6v90+7UXT}Z!4IsFjyP%Z0&Hf>_X0FT!OW&8z+dVt1?PT2`G9k@j5nQXlP5UeoAGO"
+    "JiSH$u0_givrBq+vWqoa>YQ5ag;s1Mf7cc2t=}V`NV;PHHriUT5sNPFXaM5LdqRl_6f7(Vr)e9=4M{^G6<akQ?D_i6FP&W;6R@Yyg1&b$m`ojs"
+    "FIcFNk=bO*=g^Rwx<s1H&7P0)p7f%@oL4okog8F=k>K8!!FA3|qvz~~Z0v)ADUe0~+0_$~h^RsgjxqrQLU>F29T?FN(W7{x8yYBeUBnAvYpc>?"
+    "mK&$;askq}S>Wc)IO%n$3JIxg4e7-)+BJ+Z+GfG6Ej*ibl)I&I$ERDMOSgqnp|d2L=oP%{ul_XGdWgt51(lGi8vM7{uipKtA;14nCzfG+!auNm"
+    ";h+9&u1{j=^v80de?<1(UrI#qBo@o=>8S|7C(}>-1C1c;S)_F(s{gY;0e!OU&#xg7cpjhNVQ!v&>(5DZpX2BLj6X+Xd3(M3&*db3f`7-?__RD@"
+    "1JIv5Ssg-a4RWay6RY6)_34751$}rm{p5W@4Eppbg3Kc1s1E*~ksoYPd{M(saHgB!Q8%Mdd@DtCUkwl8Pzg@paIxA)-0Wq{KdZOX{$TZXu=*L1"
+    "S>jKKxwZOv{AsXyhQPit{$0Jq?Ynw8Sv>{wzgRuR|BvRlllf=$JLdL=L@NGWy@8d{C0~5Jy!P#0!_}`q+WhkC<@M?vJR4X6e^>8-&d2z7ygG!b"
+    "*F46b)ypXi?4xwlD!^PBUxli^uLb(IVU1I)Kc)EP*~573(F$VRxK;*0Px!1B@<OzbDq4b4U~XA8<q{$;_~w&V_b37J`y}EX9#yN|cKvZr1US)A"
+    "wDKP#mQ*27U1d4`*WAbUO%?AUaw4lob|We$Wv>~4k+TX(&BHFZUSKFBuz+JJd=4W0y&ZWE9y@=>GW4P&(6nF48dR|eGM`8+td4Nvu`Zu?Ypvaz"
+    "qrttWu}Km!W$vCCwMaU)>_Cklx`d1Sf3W8%hxn7v88%X$@Tft#I!%)xdb{zbosu0AiUf@{d+U}VoneZf3$ylUn0rn-Px*Yw{C{dF%qwFL<_r>u"
+    "<cA+2sqSsAj7=7%-2?>aT7Yreyi5MDI-RbT$!atiPFI8Y(`xa_0Q^tdnb*m8KzZfBBU<5%I0~U@d=ti~ck}I0m<!+F)>^AGvW~U)(>Lk@CDWA;"
+    "oBG~Vu$E58j7L<x2H%Pug5>R-;oPq6&7TRXrkAEoywWJI2uay=NbTjKnu*PjMr61xAOjhNW47r>*5k8ALeRJV6)xWl2`L{*x^L^;sbR#dZ4vqV"
+    "Lx8xi^0oEYeKnm+?A;O`?aR&}qnJ9G)16>BcpzYDaAmjtprKEcqen+=_fw#1@L(+hl75|$KAfD*#&Xe8RB9ZqGcp+e1<<H(Bzez~>i|o~4yA%#"
+    "4|k1Ug9pN9XD_&G$XOds2YI9p&;X-2$5F}!_OFjs@ULc(wx8%;tCxaf_M%C_{qEH|I-%&~iMNxWEmxDl3RDWndtSS>C#C>kfG@r}8mvGJ3AG?("
+    "o0S3zm)t2X0Oqd5BOI>>@s+oHT||Fzl(*AU`QcgI!j_oi+ykh#yan;!x3i$+42ew>Q1fiBt#^-+gd5HFpw54kTDWrnx5IKL2h6!WI!ZPYZc<9q"
+    "+;eyCy@I9N*Dh{fEq^=;b95I1jOHZBTGa$P&RYmI8SV_MRW-lh*d=MAxDDAmCv(kbEi@z^`Tr_CGw3w38`i0IoAn(~qjH2g9sBe|Mc>tKf7T<<"
+    "f!`NLCsdd|QKZyyIH`0CnZc$;TdU;)1!%unhNFA})!SLIx(}laZ=6#IY0FNV&JOPBn8jcjrKL^FEt=nP`23p>z;kDuEU9SfZ!q)^9Io-N=~RNx"
+    "&P>RnX3061dOrs3t$R);rJ#AJJBADJ7hl%0*$ksw;Lb$5FM~W2f}GbxN)y)zL)9mBLIr{7{o&C!tM`Y`@VGkqhRT3y9Us7&2$@_poREQ>jg203"
+    ")-^&|^@!wMeya0u<$C(&L5C=Y&8^{cUHi86qf2T30Xu+ugrJ*)zyCSs$Sg<cWqilA!0n*K2?kAUbseWBnqf~zrlvOPgj@|(`(Z!tL`C(o$|>O-"
+    "5v$!sIp1fY;vTj#GVa>ic6YsYA9}wZMe6`HN%dc{7DKZ%CisBuD%FD3tQJiAz73EiJwpjCY8(+1&S?lr^Yc(jo1pP%#~A2PFCjS?T|O=em77TB"
+    "47F{4WegL}mUJu|sNvW|Jr=||9Ct|SMj<iIaek^>q79?m2<B+?IAs4TO(`*eOvVh4KTrAy$w`j}{5H8w<>N|2qWLvv2-8i4UX)WlR@=2ek1Uw#"
+    "$oviLk2<PIeb&qv@VW?tUwT+LQJWw}4Y@xSO~kUMPhL!VbBknsl(<|vOVSpI!2^lkN-Q;35)OT}=wGb{qeQHPZoQAzVo(#7K`eSL9#l@<Kv3!R"
+    "qj8UU`4}T|qXsF{P5uK2={v!aM3B)Fc&80|;*EBce51Z-sv;@1GdJVwayvgk%&bD!V|@_&dw<Yu#16by43%jHU6rjiakB!mbyOgTEpxMM7zQ}1"
+    "y2%p_N+Fhat)BPL&Y8cbZn>jjko6f?j37O>I#%Tevyh8Yji2KXO-9b@Cx0Q1{e|!=J2imjOv`oNBsyxehr~rRNRdL3#P~3+c|oDw$Ix=l`bOf("
+    "803{m;QgnspB;z|kXmENiKmV7iXpY-$8<4UVd=Z|phuc-1#9%taC9o6DfHob)gJa&Ffm^unFKQhPI$(xVwCw1{#`n8qVj>P{-bNWH6{|6vNIv^"
+    "+$&h)qz5#eYE2qkdy26H$X>W&Y^@bCA`pEcWcvl=KXlFozMGS5;KYt7y!YDb+-~M{yZGvxMy>Mz4xl1e`T_h05uiE})+1paVHg|Kd-8)!_jc`("
+    "mA-Ct9@Of+6~uglRUq{6V5KxwvXTUiE3mS_59O@6F;m*RMXK2<$1MVFTHVNH@@5jUoUO;Jb~6&vN0!W!m6jNp`WxjT$><ht#Ts=LB#_Rdx(oyp"
+    "(KP71>43;EApUmLDJcdaw|k=wo@!UueRX*7dr!C$VKz2}0bvOvS^QS4SnysfD<K;oFJgoMM6UZYs5aibTfIkUq1Ah2Z(JQN0Sc?b_b+HU$zS;U"
+    "^LTK!`uXLvUshi$Q}f-|q+vyJxv9aXRlQ)0UwQQMGqHkR^EYUGi@Hyun#@GzBwB#R6Mcip?vQ4!D--<0vcb{6PLS#nr_f#keL^|W`W7=V*4AQH"
+    "eZi16u&4%mY-FWDEi8heR<{?#ntRTMmGByMZ8pLZ$XYWf-dVQ{r$o+ciN0F|yNq*HgJOjL1&YO`du_z%C3QeH=v7w4J6@i<Q)tAxBt&rEApZjM"
+    "`R(!g$eNm-Djos?2UVD@EHg1I@F@c~RfQ=uZK-HA@}e!VE2?ro0TDkI*#g+Y$6D}HYIkXe!oAQ3U(9Qo0Uz2F+YB=`%>Q`$u}WlXMyDQDyk5=t"
+    "XnE~fZyG5etQt@0r?$HlX`^n^Y^&Su^h{;|V*vWe&2xnEZ97eCN%AQR@;V5y<j)2mtD>hm8fBM}n~f=s(so)&VP1A1>8fv~qY-PB+>lPQLvnj5"
+    "^V5;tV`$PHYp{Zq(Z`Tc-95Y-g;fuuE{C|)TQe*jO)I}nGK^Mn6s>d=Hl^JEqL2v&fUW;h=@EoUkBJb0w0Ef#QxnY+bR{`gvZ|b%31l8a6=ArX"
+    "+eGF(F+bDvDPOGX#BKH17=aEji^sKg>*fxn=9kY!g9i*^Ng@LoZw*Nb6~&f-^qOfN{@e4E`$;D1{pF_d=jzX$arQ72=o|UG5?ED-wlx&$mZMPD"
+    "@_gwMY1YKjHPW+T5+(lc>XUz>{Pm|)YkJ%hjXEix$2Y65Q!Vn%(IpH5wn2^FPyN~Q)StKNJhRsv(?6EY_@iW%5epNO8&X9ND<+6s4W`WTvodKS"
+    "`FF8Gy0Os(X#4T#^co7@3G_!7%Fv(>@P`m*@YiZFlDZdS(6X8_6VzgrfLL2ej>gq^+Mh(>pSA3&M<RuY|DQ}(Xkw-ErIm<HlnU&2zE<;#mHbjw"
+    "oDzrMRUH+of1!<|j^DmDw$!p-x5yuI-f>5R(3gIf0IuX|rN=K9m)^K$u{9d#kZ;_&hBxA0RkW<Hl~~(Hx1142D^=NjW`rdNM$>@)yXWOXDeO%2"
+    "7j;r}ha`CLAKzA^uW48U3GnufSm0wrzk;neY)%G8C)}-S<GZNL&|K67cW{yU)6^~!nWiNzc?(JGyEj^2%iQ=o>qS0xAdWCD8Agek$=||GP%s8c"
+    "ErzA8@gXqV2&vjSa&UmCY}J1fr|kdy^x47lUw-}1zr6hI)tk46@819Q_rLx9zc3L-ByCH0Qm7_(YQZk(ms;>h2pRu9UOrw^^0B3=E+tsHNJ}5d"
+    "$6YD7EtOEU1;pQ!c1k`+8Jenk3ngnv$J1UU0n>$wh2)Z;%E{{eV8#*&S=Y)Y?*dV!xpAuD-$WdwQH2dT$&mJmvrJ<u-2Yv2%c7#st%qMoW!>TK"
+    "^nc3Too=G_s7+yBf-{xf?1J~wPesrx1?n{yHZ%YJN!Z6>o}+FzxcVE!61~+%#&tRpX8w>k<~D!n9HJRaC)rC{19)|>#PPrTx1Nb_hS&%0SKIu0"
+    "=;ELu4#K)CJ?w74iQKAFu0mxhCzh)X!W<Ge=bm}C58jH^Y&BHdNk-F_AJoN$YFmeQ`a|A{4Vi-0M|~r<KVeO6faHy+utUuVsc(!}mI0LXS5{F`"
+    "HENiea;s7W=QpewS+Kkifv15S)2fw0v0eLHM_^bSwrGCldo+|@ShF;rR3s@x4>J6bXT9FUgpWVu9S<|!@Q-!|5R{=0rtZK?_F7*ka}Uy+!Y+s*"
+    "mCI<?T90nyGVUQ-Y-Y2^`N9k@2AB;!*oM3DZdi7sTsSf@W9VO!p->!lCABSdYq(vpXp+Jj{4)YANTy%J77Gsj)aMK}<Vp8!gsBmZFOlyFg{**s"
+    "sm&XsdBYj93`#d-<JDBsn9w!fBVLqKx}B;EV^=xo<D9QW8t;_b0eu<|r9xQ-$mBev=OTxYClZ=oLKSPM8a8Edj2BbOp<no)O~ebvnYKvfOeolb"
+    "@8!MRmkW-1rN*nqyYW`%M&~6cw%1)_(F(z3&Sfy{3S#Kp>T2l$zLBGdn$0^PdCJ!dy3*}jSW6p5b_lzy*0aGHQlaBri=eD6&90$sG4k@3Wp3RO"
+    "3%kfR-7AofL&^5-Hc3QX*v3(B?XVs1YpMx?=F-U~e}Q-Qzw0NVcP?{9S6;q;{g?fhFaC0%_<k-f5Er3hG;wyg)Q3~?iWr0rmuW~q->eiT?4@zM"
+    "mSAXpJby+~WSZ=nMhCFr(HM4RI69N$Uke*M&D8s6A2Q1h1aT*LmMrJYFg&8l_q9ncD|&e8(kql)2u|=5AsT-hBP=*gg_CPT1QBccPB@Vz^8Fg<"
+    "@kBx|f|^W)_7aMX0fg+*dcm-DAkwe}28q&F>LLoV!UpY;8hMheDMZ(6OM|uK@uhtn$>TWda_%0#vX8e#-6@YwfZ97!`_MM_NFIN-k2d0~gaU$b"
+    "PtFp93cT@k^|C)%WbQ97N!$m%{vc5xKCs+}LQF`LDcJ5lQJ|(mA6=;-#=eOehzrL;7=w#R2uW960${?bxorcFA)QPsO(x++NFPB3cfP}UFi#pw"
+    "$+tyg=vowU{_Ey;Sszd`8INX3ppIG6IP*2^`mU@};+8OyUrY3iaV)u12fY3@n>|bE>S-{egsG%V`ZQjdy2!d(b9ExdrT?8O88t-Brqw*8AsEn}"
+    "M{cO1n3?Hw%oNLefn8OWp5o&^gHCFv_!r>`@h^MdlqR#L-Uw7TDBf{dTHVaS;!TMWh(5Z1*e0bn1nuJ;t7f12-M*-r8Q6UT&t?L@vUX0i&*ta!"
+    "n3iaK*d3QWN5gMw&ibrVvT>F?i?96H__?6zsY#uuSk%_C*QfCTVEWrNSp%{;lmQR6?U4kg0-rk?cxeMPi%%wnsC8^q3s-?+4Q6CovaFll)>%(u"
+    "eCgcUkU;`ExAdA@<Na9H0*hJ?cU#t2ipaQ1ZAEOV5ofdJl9dbIQ7W>p8>yNfq%0PB7t_RPRD!xBBjgY*qBvKY+pS*eIy_ku(vX;K&%ui;oX`4V"
+    "8t$U_UCzPAf&1Rwneyv;tjZ714(ME>N%kVouGWodo$I$7q2E~1g|s@6d~QUEktLt6*0ASUcT-bS#x^lt<aacXmrsC0kh%KGgBJdC8P0^hp)SFH"
+    ")B98WRmD&(7q(g6Rm<Fk(hSar`+q%nMu%chBB;4%l0lWFb2fQf{s5<iQ-aj8!+#;cYtG4ct~PyKU};`5gfIj??Gmf=n#cwtlLIGxFM{Y$HX;;p"
+    "L$bEeXuuM<t3cl$Wg;=9McK7&#rk8XOIS6lYIPR63|;e<7~h|US#*(Cb=iAQ<2g%VebFm!2vXo&fEqz^vZVU!>)#F-HyOi$*lJH;IlaXOn(!>$"
+    "JaR3-l1v+i_pgtCfBX8?%fAOJeR}%#VE>(cc=z`GtEZ4{PIsH0&Q5^=SYsfK4hKT1-w!4P7zWFWnXF;A^Ou7+?_jAnWbK5RHY9NSo=_OMq)|$;"
+    "=BFUf8MrFXW@B^vj1rfi0hyk79mxi`>!>OT*Y#$@|HqE!Ftv_H12319*<$+a04JR@9yVgawRd*S<#C_P=Y)h4i99x9oJTV2a@TZhMrN4){}8lj"
+    "(R>o-4Oq_MaV$<K(t>uXnOZc@Bm^91wKU;<Elrana0rOUg*rERr-T=DVh9fB&D#Sctvq<95a>E{yNF!qphX(8^DfVvIjiT5^Y{uh8Tyjz(Y7U?"
+    "-)APphvt^#FE3R|=;aX6Y>V<s5*?<Q64e`Ca!HEz$);`%ZAvtTV#qNWp-I;&?YX3cCg*JUXN1ZX?oxt*(^MN$ue0-D^z_}^mj;Svr_~Ew_>AYz"
+    "2%r~9F3$OD3RPGh3@2Dg+k_@*Wg<ZnoO}U6li(wS?-+b9mf(;!F2|m*NsH&w9ll`OT=>()e0+@IG-lUfCdzUyE1)(L<#UNCb@$dBrF7ONlPzE9"
+    "G!VskLTX3TFe?R!;ZsmXKDvQG6lHv1_(oIjB$|@Ukr>D$Btx%HPv=5Mo53qeX3E-{kya%L#fOYPp9IatlTRa<(kqH5!juf_(*`0CVEiv$oAYYx"
+    "@cih+85OCH(1L_ZV8d4obrW)HB-EL1q<0*2Pl-7`-xz`+?Y*l#GybG(gR(b}S4rjyN5U0vUUTykz08U85o7uonJF>PT+&7p*L!x|z`vTQ%ua(Z"
+    "c&zur<KqjatUC@fX!GzofdxC#w=Z&-Gc!PmnB5SS4W*MB?7wMlLH*!2dLVx&gjv(3uNYihBbX+5+G82#F%xVW4sbNVf_sbNZ4>w1zojK<acS;l"
+    "4+>_4UD*pG61^?zR@wHk7hk+Xxfwu9G<XJ-GP?-j$))6scf?R4{6|-4d36*FKLfe<?)0;EP5C6hN1N#PHH46U)Kj47g6AMDYW8IvxvbT@wra1E"
+    "CJMEm<mL=}+69DS3A0W{|LPdEH8(_oG96>3$Y^FU4yp`@YX(!YR`mJ;s(A-dL>wE1KtfSWB61i-DT-BLMY2GrfJkTJL)9s#N%tf;)aVGktf#Pg"
+    "+if~)HbsQTC)2Cgh3*#b5c1Z*|Dh?sy+<QTb@IDr&B;-`NGi{A9ns&83?bV;LEbCtkO+iyh3`Xv)xwsz(yvTv5MJj$Ub~N3%nK?mS5l%Dc}<<?"
+    "3uqqkb?u!N#-$19kNx4DUau+ShIx}FZ_stjLet2AM=#9>3kgY5l?_O5)}Q&PDLziFO{x!*h(#FjaXefwImnzds(Cp@7=H-wHRE{dK!q-{IuZ2e"
+    "IqFL98Asg{$S}H`ZZ8`QPg=4GSNI@4E6tvkm0agnrXHm}WENpt&}{5LU}nTYX_a%Pc$EtH6&1x)Qqsz*Q0_L=$KtkV7iF_q2)bR&MqpFbSts7)"
+    "MX*+w`V~f`W#=kDVFx`wTdSUoYKiy?!|>1%Ptmx)oSdE?;{&kx=kR1nohit3K$ER;Q-X@qJnd)sEPM{NO8dwbH;yIt(&sRN&JPAn9Y$lCD{YC|"
+    "wkLTY9m&*jcu5W{XN_Rj%sa$-{LL9oA>2oQ8LY4l>Rs?f@oW+x-^<~k@>{fYY0GF1ic+b{t`gIhSVY{l9s7sB9=v>c{NmY7E`A%fzsT^1M+<{?"
+    "Mb7DgOZH%=6Sp->;8BWdNt1kNVu7q6DK&~?T|!Clq}RL3u0W?q`qMy=Z=w;XQ!!jd%H=g(@pq+r;+>St4yh|Pre>!Q*~@h*mh^s2ZEd7!w$cie"
+    "8}p4wjWTzLHli5H1&UiB1Jhbz@xOE0tWR9&N@vo!WS!sOp$h#C2*RV#N)o3NkFyZ=JdGLS&99Xe058rnJ|dn^TqgNSuD^w7_26PBHX_LQWfCni"
+    "AM`?E`N2#8kx7J)=_tXf5@gqYE_%bnDC4}4M;g2#uRV~F1QhdP=okT=Ly+5Pf!}Zx(clymH@dx+pSWDj58e!G7DZzBRo%K^R4uwnwETT&@>Y=m"
+    "e(6+l%k)m2H0LI^I>snjvT#I77m5S+mZf}X0#>LX@Fau+OCwxg&(2LL7w;`5YJf~fr71Pc9=i2XIgVG)E?S|3T-#ash4o9h?2i^^t2MVy@~0n}"
+    "SPqN?V&Xp%d)oB1HfQ|kR$R6Q$nQE(nd$qP*}b7L&Cz7Az8lcpn#~uR0~H-F6C8q#GdrV(cXrIHsB{FW&Q7{d#z+w^>a|v*safZnjpmN#`KtRv"
+    "jG{kHk|X!N5sy!hhydxCsv;)qWR(F;jpZ^EPh9olDmW^&#7cCQs`VvasIkCOR)VH}43cPNacrmO8$HZzLi?nu&!7UZEO~cik0^y<JjX_QS6dbL"
+    "Y;d)g{qaZBh)<77$!>>St|8{C18HfXSFjMy26GHDaUfveA1T#mR!YXt;bnrBrUTuil+qVY>0l>D2I<k0GVW~KB|;;P%C0W$aCBU6AZuYRrBr=1"
+    "$qzeoTgup+y}%{Km+Hu$TjQDL1Cs?5VTfj;FH27UVuG7DR6~wbyaqvzUH=pm*6p%N#Cv5!F!lJ(YoBY$Wdlr7p%B`X_Kg{g5Hk}lMi#PdfC#<d"
+    "k&3!?Spw$}zZfUShCs9&u6ZQbB;y7U3@*H5l<h-Oke01vvhb=Z6TKXt_K!~?2+pLsT1$q$xR_zcMtNk!{dva*DH5<v*!&f&?C%`tX`jN+JyX9S"
+    "CO<j(wkhfy=@z2*UCzfQ#kh@BqZyF!o^!w>?o2%BdB+d8BvP`GpcP24xMLFSPtz^yH;N%eGS9EA_QMA7U!xV~MYCo_kQah?wX~8NqlPv+82no>"
+    "tnDV13+-lEgh1r=l;{d(=;lS^t^U=SYO2d*?{oM*iRbnGGqCPtlbnoJVio=sM!hdyzq-lkka7*<QB)=7S*>*;S=-xc*6eEUWgt&fDY>-k>LPM7"
+    "9f*%~!wgV?jP)jqV-YmcIZO2`x)#pf#HuIF=tKn7c>nfg7Tz*i%bavGw+(3gv`<mgNo>JH<WU6?lhww=;!M+rsL;wMRTbsrO?i_E<E_U@lgO0`"
+    "-8LMWt3rOtkS$C`3n2LI=g=obECP@Yxzq}Pd>0|KM&9fwp16eB7Tc!X$Hrp_@iETg2gE+im^KqrX!G)qS*&mWn0ap@TRN4u^25Epj8A6rT7J0K"
+    "XCv`GYVdEtvJBytF%yks@nAO4lKiVKN`#pVYT}p~F`lt?{JVl{@gR)WuB})<nX_he9WXXlT<-Qf?Tzc1SI`i5P@x*1)HeoRpbr$H!kL$bpqEIa"
+    "dauzlUY6(?8<z;$5i6AVh>TUNv+@L<CJbAy&3JgsFvs>@5=lkSKxvdhvp83%%$rb246(E%(q!ITqfI2`;1bk|6)4Q=^kkf#PswhpWhFw|k=$iA"
+    "ylgI|`E+_=@=YMG;5x)5Yk`5Wk;Z?GX3wd`63FF({4<vkLPkpu^Hc)!&jv%licPQzt{ZHMC2t`v%551f#ZkDF(>9|#G2$wD{rW|YkAK^L`ugy1"
+    "VJ?)8j2{CpC!35QZq#vPtT%)bnU1canhmhkGG%@$bP{B1)YY;}n|X5=l_%m$eJ{mTWx?*GP$t}a(X`AvZ&{F}@@gJukQ*VzVYf^KvA*~nl^s4n"
+    "&z*;_fFij{>5_U_vc$JBJ+B-^`FYLkZQ<;$$%|4gl79mEFqn{=xCn@uQB$(1%NeS*bd<dl?Xmi~KQJc?T2T;&xTwvo2x$PwvoUBG+_eMq^5FIJ"
+    "`&^U@T4xZar1vG)$h$7%lABM?*K%=7tFbY_ojO#^+yJ(-a7`i|h+0o$-^RSmB^2D6#@q(iCJCmh-HY>q*zOB$Ys`-e`4V#8pS~iiUYDN5+L#7`"
+    "YA&b|_CRn+vat@p8V_yY=!b(wb_PDLUN?#rFSZYq2A^SN-wAe`MxnC>>mISM?*xx_x0}tIZt9!m?3$DjwxQ9~UPMoe>f_RDqAO^J8WZ{&co6kK"
+    "1u+kd{)-+geU(YsBo{<s*sh9A>jr_+wFut!%>dNA*g?m6Uv!l-Ny(0!@G_DQ*-Ha*a!nbp7YAml8>_ip_%jVKtP3y9s>ZRlN#}5-SJgE~j#EYo"
+    "qpf@9ih1tI96`uUr0Ck5My3bv1WLuI;^z(j!6ivbiaGG)H7q65;bk*?(?VQIf`1U(iNXaXR%E)(1vky5Sd$cj4rj-7d+I<t!05J)r9fGnJRJb#"
+    "EUsAb1}Ww=x9oC;nRi({3$lsz66&n=g4;G-N^IO3O!I7dx+FSG@-c)oUkt_7lXYDY@XArTfsWf9$o&mBr|t{3+=tEd(5AnHHTi-Oz!YWnCH-sa"
+    "PsOB+rpL6c7Z-hMBg5GV!q&mwtLL+c1q)k~Jd|G0?T0qWlaHA1-dq`UZgWL`U}UNMelmp<SXhXVy(Y(Rwr#D;4u~AhwSg=zG^jI%l)?^*`J=Tt"
+    "Fj;KAWby0aEt@+VQIKv%U`IkL8`3-zrR%<|>w<rQ`eR#^;1V|&q_8$pia$&(=;22zbkPq=nML;tu$g1M;;R|pY6%%eHJj<P#4yePtYIl~&^$`0"
+    "#ZSNGDwRkF70H*xB`aYLy&73hKQZ}~a%-YfXT^@WTP%+$^Fqkf;I$#r=5;};*C4SkB+9h+5{g~$Wm@=_-h8w<kH=yNXKI?|tJ#)H!d<W1>=MoQ"
+    "`dKAQm^+eK4oiAq(ksV9hDwE&!ai@aGN$~FCeh|X&vN5JkPE;<BrA>6<Wsno-}590Ib&|nq^vK(uw*YqN4M}ScXK5vsu|t`#gyaI`(Kc^nunKQ"
+    "enl!-b8t%O;+#iT$}xxu3-f;8hf4lD6z<75hk#PPQTkVW300#i#P9cNt>$Q6aXqALWF5(y>VG~`^`cSul-!*mhgM&MuX_pfqMY}+N>J5CZgOwR"
+    "U&Ha9^(R?P=B*ckMibgIU{KuLba6=BVn7*N7YF*T8AF-e(NMwC=sw}bRaoFT0qAgw^<@{vN^e3cP`%yNV{cE{Y%Av#s}Ag%y;gMJ`e%LW?98sQ"
+    "z_C^5L>{|Rf|W6n^3$1F5iv{hoxD)3YusfRxH%M{)3^pjYwhwCD_?elbiLIpLufvTV6vUHj>6(@^Eniqx{;&^%Iz3X4jBU-Pm*rPQxM~e&aR_l"
+    "y!qGBgm!cbnz&CY^v}6rX9h<$eM-|zWv7kK9M5xJfYmI&FGrAJhi?8Coc9$IiLbjfD3SpN6i`!h?~=?BFQAFi68^YC#~fwEQ|``|yNFbe>cU0f"
+    "mdZl&&1*qv2FVl6(eT9EFwl#S(;GsEs!HdzdJj8b;<dKNir-EknE8jyfoBDYM!T(Y`_wThWmt>yc=9jVEa)m0$p^@Gsv%YGW%At%Z?0$i(q^(Z"
+    "I7?C)Gh}Q&p}j1e@k$hn3rdI-+~{!qU4Zn6=<nJ_8GB%B=I+MNDI~j)WIUA|f_bUKp&c-sei+SV&M$W01<z9{$zdPEyZcnNjq-fs!oN+@=x;^<"
+    "o;C98e%2e##2qvdF<9dUxGwI4Zqs;YQ%Zx-jp~6)uh_DfEhdUlHsLizVn#(KgSsQ~TS8ZwJvz!%3r1!BxQiiPN{oPPa5g&tY25Sj@}nWy*g-bV"
+    "PzkBX>J8Fe8nx{<mhE%MrAzUe)WD;eLMU_KcAKaqoC8bWtf8=Q>n#9vzKxo<m%_QwqDy;q241FH=MpURLUG<2?@7Wu`QedG%Q(v4Wb=c_myBwr"
+    "9!6=tknnS-hA93wVZ)@*BV*|D1jy1wMccSEPP7wxn@Q+e^)hr5$Lb<Q7pG?fVVU?>#>XSu+*f<~$bA+y!wS(3p=vfPTQ{>w+3=l&NZNrL|Kc?#"
+    "ks3ucPF0T*-nJrJ8L4bV7Y=V3SqTsB4C))4!ikG{<efY@aPFjKebwoJ)A6t1Vt&85nq=w7b0-M~*`mxg*EPsE`PFlGG~Vz>FMCmU-9zuD;04aP"
+    "l;nLvS7@CJE-pu(CmlG0d}Ok(kIE^0)J<04c8AHHBI7kNl*yzGG0d$!9|WOEFEzH3k=)#a8rHEH`j89w*_~X=({+NY8|M!%Zt`XzGX`2UBf;C="
+    "n#PSGx1Xu{%BI%1t-Ye)Lvy%iGS6qbl8@4tUbk~MwP>Bhj1>z<*K-3D%|p?nnTB`_L$=ozjhuCTw4(%X?(tGfhLEAWyWpiLNcddy8K92p2Ip0+"
+    "p*Pur0c@e^ozC~zO|G7)F}<uB_{FXXNH`SDEY!)d(d;{z>N$8dQgc^ZKHI(TMfW~WYr#J|PUMmCj@mFq@TW1@?V-c)QToQ>C@F46FTNJNvU71C"
+    "9`LpyO-#pEMvFDMFO(YC(Y?$25L&=EUtElR+H!6JWrRO`1(NsO-`^YrEb`;g<Olu@==HsK6vmUIP~Ktf`4|4Gh+}n56SM_Bi(p4elz8BVT3S3t"
+    "j}TxmzNA4N%zKRy6<&&S*d8+FA`Ej~9thuvxz&d&9b9DNy_WXBfJi6)@pp*~<SXo9HT=T^{kUcf$>JIxJFp2@e1<>HbY55cxXzePS_tqs|9C^4"
+    "_~#);)oDGPT|H>QFRD&+pSYfgOKVO4)R&`L0_Pfd`5}?b_aJU{%$@D#Jihq8tb3$tKO0Rt&7i+rOuwIj<e{@*tI^&;jhpkf^a{z?KV!UXu@zGT"
+    "W55&0YEyLf*?efU^ux^$4|Hl+od<S%I1w&Hbnoj(t+EVG3V%3n|G1H$y*69HtxZ^H#Mla$yE#}b(LvcO7cxD#*r@akctlQSDM4A%_e{E;mGmqc"
+    "^a8-!fN0W;V8b6Cm<7NL6qrlsZMo5pmGs>+{vKk&LoKq{4(d9IuSeyMB{X&`w@ka>E2U<z>#hZ6k<%QeZn-%#7@Juhz>eKfi8AOE4doCl*`Sua"
+    "_Kt5uDECkW$pkJ2h0%*0cKG$z5{2HUXk_%bBI@$xD&@quaD}_zic`g@$ra<?cEhlDi=Sb3ZPv=c*$P-si33HqcWD?T%mx*FTy;10UfC2mn#w&0"
+    "gXBvH0c5%#SSbyD86hctrQGcI5*idC%#j3AS=9}^+i0}F-YaokylGs=HU3t1S$}(6vU!nVhPiFu+l>@L)JPlkw*xz$BF(bwDZRxtcG3HZmkiA!"
+    "i?>|Z#%z39UVqt$jQfV0QLD%xnehlJ;c_{pI9mehN!&sq^_Sy*>RxL`^DXD12r8pM?Cx#;bhPNL>XNv~Gs5}C+TIve%(KzH6TcP7kqbs~Rf{$G"
+    "lH!%M?1Sa1O9&fhxIerfZH|@-b_p^f$H(2OFcs5569z9TJ@r*Nu(nmpNMgk;qaCFKmHv8pJWk%++1f~6O0~1e=WA3Qei46Vq$E<`iy~$M+W)8@"
+    "U{k0nRWBIUdQ{wK_z5S>$R?Fi^*2Ryf%UQrJE1|UW<ly<Y9XY?Sc$(>g*5i5xPq}^jeyt}S;*1g1aOe04EXD({Ik_SC=JoXX+%kh@GEnU>x^q_"
+    "Qc&A7q5-Fd86&l_V4l_P(b4xcF-n6m&e2iJPhX<e5Z16fBV$z4Q%|sH;642L;FlM#I)8n-|5hSA8}t4ShR?@Wh|&8!{{Q>$Wl3d(t~<5dL25+`"
+    ";pLOQY08W6`Kt~OynGOg#8k{SEYbPqPmB#3e($7r9_z3clHMJ>{GK%S-cxun%kVso!wkVZWu!ryP8zh?Vl5Nt+V{9GjNb$}Uk}y?zwN(xnXZvH"
+    "{u~yc`*>WgN<>LEd)8A_&LY;yQ8_&$a2G{`2UKff!Fh%AvA>ur@sgN!FDz9OTZ7j0@Z73*@$DmVRGl)^3_Fe9mDfh(H8XL>cS7erz&?B`3!O;`"
+    ")zp}y*RsYwCO*V;IY{8;_%W8oeb>q`%i3oQRE=^V)kc)qc$65X*oJ&sFS~CNhAr#SDV~{!8sbc#CbvLQ-ibBi+qvEbW!?C+h4mxsmyd9NFrWd_"
+    "^ge?;ozDDNK*mVyxM(59f~1HTFnLe#oDEb~ZZzf$#%>E|>H$GUDKBn40$LK*D$Gsr>2x-dFmp;SZg_66%2X(cWfQsP-{;b~X6%R^U^or2Zi0K{"
+    "Iz-v%Ng6$>a0qjshvQ{(p5|jGxSLaw@o-z~#DbZN9m+Z<m3ssYEFuaq+_amVXc)Qr&{)eNuza&ujyGQ9jVNS3Znyp%hhZ}^<1svy*jLV}k;WL1"
+    "1E>$+{`^c7pKtgCi>&z+YvA1GG=IeLIrN}bbO^(e>E&_%1j&m(*>_8ZSMsU_hp*qieR>dp_>lmB?7e4}e@30nao==XHCzQH^K*pA55F_TrV|O!"
+    "$DTzT2x@0EHNo~`c{McVu8blmf<js+NKh0tFX7L7$M^H&`FW?#kL)*@*4M}EqvR6fs#|*qF_!FSLIv_Sp;G5CSk7##r;M3sexrI!F>q!Oc+c1_"
+    "bwl;3TI?$SXcLgY!ygf2RGXAQtaW<MU$|%LRyvBzymg5iq5%sprD$sKBSV4De0C5LxLH@wB-;8zJp)79axrASOqwziEj5#s7miwfq@z_yw;oKj"
+    "Dy97oe_cDzP@jdFGWINDV!?r`RMFxqymQc1uM?3g?TbDDLVM^Q_9Mp&gfUnHl69^a(p)U|Ed1TSYMnw)sV<(pdtp2&nGx)mY2z<oJ5y*ja&O=}"
+    "^ETEOhCmPRHOX~@0)BQ=GBFI-PT(Y7T&iKU9?AB)f*RP8PIHjFCVR%&3&Azt9Y*Wwn4p+6Dcf^lpNhp?6iq28y18n7i>@O0CrVehxpopZUZ*rL"
+    "r^n^mqL<lz5Fg?3<H#YTCzA98;g0rpn(J5MO!N9=T6uJzfnEqg$X0}H!@VY{VbQX+oA<A7c-L$LTK_)PCxyOE*IBPlOW8}2F^TkZU_%4V)?6{q"
+    "I;N@AeFu*E6O$a<iB^m$J?)NvP?rpSj|cWrMnDyAzIT{`F`VriHL&q@5;BURc&34or>5gCNRnOW*+dq78^b|h(4S}d93|V4ks;-$+2Xv^lgdqV"
+    "J5OcYK0kkEElzAZ>$T;zZpMvMdY@6tzSP$I4Kr-q{l@yY+TUxx*M1d+05YeHnd^wQ%%IDVixP%Ft#)&__PE(J6L4wy^rGN)_*Offd?BpmC|8s5"
+    "uHCZ>ZC-5kzHD*jJZcENKqC?&mfjTJ#m%s2qhJGINqd7T<A`Q05)9qMj3Q`{#G{g~b`0M#j*edHr1wOsm_`Ddsa`_qzSM)v7Oa|>n0~T1edEg~"
+    "{$bC1z#Q#$lM4O;($BjGrZ^FKPRn=-N<dm^DNS?>?kr}4ED3XH+Y|y|%HXv$GB)mOi!fTBj-{l*wrfreOfF%^e-8SNE{m?kXbl5@G&vCYmadZ@"
+    "(HF6HdGSl0NSzE~Yxb-V6PK-hD-tAwAeFn{b8Bo;lk7tVafZYHDfWFRk;8$DK^q>r3LEGp7f@5ff89IHO+xmG8X}F`aXgxcUi~T-gq$es+;Te8"
+    "yt#0H<4&f@L-`I_beZm|c8_AwccF2>Aej@b^Bm<z0}h(X%${5|_(D)>`qaB2Q@wP7IB-;{)C?a<;<D!K5o%UzR7*9{j6acyq~?!-@v9LVtX|i4"
+    "aM`gDT(<+0z(N$%q7M+m)tvV&`lzIKrN_g#uO28iH91)6=Lk?wmwW5NRT{KQY7><Fn#ae8?RtEit;i427dEcRM?8!8ERL2B<;$ZH<oXh5lxiX3"
+    "Ngw{TX&O-31DTC1n3bbOzM9f17n)hMXC|qGGs>nIcQG1VSJm>{!`G?Ot5?j-L9>QC(_GkChF6{<+pG*5y2J9(g@$Tn1t^S(X9Gn`IIzWhC|1wm"
+    "#^3837cjFm`5ocv0^<Yu#Jk9Z(iB5*6Hhjh*e~*09dwF;`($pCo1?SSD~;B-F>ryaWmU474I$(>m$ZgI20NwIc^E+9T+pK4Mj6l=^<XEuGftun"
+    "y5||@3#3rhmOE2o+^ef<QXv`T1h8d)9v2-uQegJndSNEmE(htS+KxdxauFB<4<E2iZ}co+>=%lMB?e671wpSl9lcQ^c}BM4$7rpWeN~64u(_AI"
+    "-*j21SL&<6+r-Y!1iLO+4rHgATKF;oG*u8%Ef+>avP)<za~15lDn)`-t;i)+n}nH%{+6bap3YYeb<uJ`M-C0}<V;Smo^(MCk`;M4WWb_BhED>I"
+    "`<p=-8l%0-(4anD*6)?PJi$vEyZo`7eDsrW3{5Z`ai>R8EG(#GP?WwUw$gMa7fv<HOE^Q-m<HqF9Y^2JEOYqN0e458Kg!OcF;9q!RZhAeI~QeD"
+    "HvK9#9GUiBjC^^`UuoLF?CENWJkktY&Q~)vf~9PK-SKiE@VmV)x;q$s)H_$&3pIs{X-iI){A_!Nix%CGj`Ms@%)v_S%JXht)*t;#+`jBaOPD$1"
+    "oEsS5c3&gr&Hh$r8Vy`V)NCSFLM1$UBf3yXa8-WGk_DIRyS<R@<!59u$07o(>Q(3;gp9LN>i%kW5HjZ8{|}ELksUhEva6hHgvHn<pD!^XNYH;A"
+    "{eCn!W)4wa^9Vw*r7<eK;F^nZhWYSvKe~5l<}yI0c>6&{;?gUI_!I)S?lgOuH~H&dx+*!2M4Z;G9)yt!>maDVE@miQLo;ZQ#H<q!9Gx@TwTu%|"
+    "Sp**&-YgsWl&iC;P45NeuBLb3HQaSI@gK_QNbI1!9x$kOsyHiiGeT1;m59ZcN6vKaDvB@H^_1~Ol5U+lQg(qSSrjb2h{p%JPhS(SIH=Y`!U8E`"
+    "LBBOORF>`(XuA53mWnDYEoyta<X%e`Ma#VFyibiJjj|2t$SU``(C@y?N1EmRIQ9N7j37g$Nzy67Siv<+hy!SqB`t+0dB78;(sxTDc=U;0Druh?"
+    "A`X)w9qVFnYKRnK0YmqvbGDe>rf|z<(z;LFO~!k|l%A88EDO3RD}DjFi|00{`#i|zo5Q|C=?)`x6RTOqZB?IU5*dAGE?SF;M}5hE=xU$IWtS&^"
+    "J?HG(Xx%Sh+}Kn;4UtHT(pPc`^A5gK)De|Z10ErK53lk{)})cDCl~rWV-f3ZGUctuU*!Das$hrbV~7p(MeXj(G-WAqpm(Dp^)4<X#;1nRVmSyK"
+    "NZd`r^NqE=8^;@?a#Iap>Uu*Fhi~jyoMd$4nHJybQzXml`RAilE`gficwtPZCHA~rxwowD+;^r~%Mkd*o%!!xnsRh~1x?edeuA2*K9g8XsRzwA"
+    "8c5zz^#vU&RGT#SD0$IH@f-6j?a}J@9!@#EwP{J6jY3HdQ9bMFto-?>eo^Z0nMmR<-9p+dPg1X@sx=C$IrA#bsGaf0?0M!TYM5u@LPhz-^fuT1"
+    "l-vq1OU@c|I?ME8yC(JLt)|@tvlp#jnq^g>aw^%Pjd5uP)b2JnU9(UH364LM@*qlCiKHF1kq!Xbgt{}4-o*N`6QsqC!u`nvX~X)AA$SyKNk}`%"
+    "Y=8d}{pwG{Cu2=Q7OVR$3mJ5)*_I{d!p5i5VV*q^e`0v@RXqnL&wvlEed#{gxn|w*O3b~)#?+rqP5No5V7m}Sg&kCnjl*oDO8(O_XD8g-CH}p}"
+    "mMJw|wL-9RldVj(*B}&wk#p{RF8m$HM_#F<gGO?>n#L2~f=Ub}%P%EEXBksjBj=~6TMcGyEM6w3Fage!DQN~VyX9Mkjj(;K>Boc%zr(AwlFjVv"
+    "5QCGdr<fr5<Y9$^LrIA}V!2ae|GFd|ju>g>ohFOO;Ht#o$Dd7<kIPYX+fX|BmEqgm3O7QFD~RO0tF3tR8fwmx$>Y&S<1FAc_NNi;x02Rw!!p!0"
+    "^CbETLP<r*9N`xl2KD0OfWKk96~hq7v%|8yZ#HMIQ6_nM$4mgn#CkNzLxI6DmRKd=pVE|Gu=P8VdRS3{wZ68o;*#4VGr~;U`F-RENOG2NZJK5T"
+    "dlI;vvVnN|nT#>Ft7<hrw^UD+L*-2<VYH?JPlZEWV#yg!8#1!%@|H4U^t7q`@yRr(%wTzYzS!`d%_$RD-kfC+%WE?IPQe$;lluSQOTzDBi_n<Q"
+    "-{29~`62vBc-Av_xgV{zKPz(%xOG36kta87L*Fw-3z8z-GNT`<xn3KhG-Cpyqd~g7(ij-FKQ-KtvXWOcivFzi<TUg8L3wwCs5ui*N0@8*qDso5"
+    "(pAl7Fe-YCl=8@#G_f>?$R%?%5qw2#EON|D7`Kv3gJ0IDMNBt;iLb@P`UN%a^W|)j$MhVBq?#&bm)dIHl7iMUL=zHNP(r@}-lvQiPId7~A4#}P"
+    "SWlrRa($-TKw=$|Xcgb$x5+iC))BmdZb@pJN%;`_Nkm~>(_5!5D(1jFUoJ-D#{2?O<k%QokIp7ElQdEKG!cBI0uZ#l%kgpfe>*PcF>pMBMDw<@"
+    "sdbHk#s39|oa96"
+)
+
+
+def doc_tool(args):
+    """ocrplus doc FILE ...: reads photos of papers, PDFs, zips and links with the document reader that is packed inside."""
+    code = zlib.decompress(base64.b85decode(DOC_B85)).decode("utf-8")
+    space = {"__name__": "ocrplus_doc", "__file__": os.path.join(BASE, "ictrl_ocr.py")}
+    exec(compile(code, "ictrl_ocr.py", "exec"), space)
+    return space["main"](list(args))
 
 
 # ---------------------------------------------------------------- output
@@ -3740,9 +8065,11 @@ def report(result, errors=(), redact=False, me="YOU"):
                                 "side unknown, check who sent it" if p["side"] == UNK else "") if b]
             L.append("  %s: %s%s" % (c["label"], p["pretty"], "  (%s)" % ", ".join(bits) if bits else ""))
         L.append("")
-    L += old_shots(result) + waiting_lines(result.get("waiting", []))
+    L += old_shots(result) + waiting_lines(result.get("due", []), "TIME TO ANSWER, waited %s days or more" % result.get("remind_days", 3)) + waiting_lines(result.get("waiting", []))
     for c in result["chats"]:
-        L.append("%s (%s%s)" % (c["label"], c["app"], ", " + c["town"] if c.get("town") else ""))
+        L.append("%s (%s%s%s)" % (c["label"], c["app"], ", " + c["town"] if c.get("town") else "", ", about %d miles from Baton Rouge" % c["miles"] if c.get("miles") else ""))
+        if c.get("group"):
+            L.append("  group chat%s: kept off the waiting list" % (" with " + ", ".join(c["people"]) if c.get("people") else ""))
         L.append("  move: %s%s" % (c["turn"], "  | she asked: " + " ".join(c["open_questions"][:3]) if c["her_question"] else ""))
         if c["scam_level"] != "none":
             L.append("  flag: %s (%s)" % (c["scam_level"], ", ".join(c["scam_why"])))
@@ -3755,9 +8082,11 @@ def report(result, errors=(), redact=False, me="YOU"):
         for p in c["plans"]:
             L.append("  plan talk: %s%s" % (p["text"], " (%s%s)" % (p["date"], " " + p["time"] if p["time"] else "") if p["date"] else ""))
         for m in c["messages"]:
-            who = {ME: me, HER: "HER", UNK: "?", SYS: "note"}[m["side"]]
+            who = m.get("from") or {ME: me, HER: "HER", UNK: "?", SYS: "note"}[m["side"]]
+            if m.get("reply_to"):
+                L.append("        answering: \"%s\"" % m["reply_to"][:90])
             L.append("  %-5s %s%s%s" % (who, m["text"], " [%s]" % m["kind"] if m["kind"] not in ("text", "emoji", "system") else "",
-                                        "  (check: cut off by the screen edge)" if m.get("clipped") else "  (check)" if m["needs_review"] else ""))
+                                        ("  " + "".join(m["reactions"]) if m.get("reactions") else "") + "  (check: cut off by the screen edge)" if m.get("clipped") else ("  " + "".join(m["reactions"]) if m.get("reactions") else "") + ("  (check)" if m["needs_review"] else "")))
         L += ["  note: " + n for n in dict.fromkeys(c["notes"])]
         L.append("")
     if result["inbox"]:
@@ -3765,7 +8094,8 @@ def report(result, errors=(), redact=False, me="YOU"):
         for r in result["inbox"]:
             bits = [b for b in ("unread" if r["unread"] else "", "YOUR TURN" if r["your_turn"] else "", "you sent last" if r["from_me"] else "",
                                 "this is %s, same %s" % (r["person"], r["linked_by"]) if r["person"] and (r["hidden_name"] or r["name_missing"]) else "name hidden" if r["hidden_name"] else "",
-                                "app helper, not a person" if r.get("assistant") else "", "reaction only" if r["kind"] == "reaction" else "",
+                                "app helper, not a person" if r.get("assistant") else "", "the app's own prompt" if r.get("nudge") else "", "group" if r.get("group") else "",
+                                "Messages does not show who wrote last" if r.get("sender_unknown") else "", "says she is " + r["says_name"] if r.get("says_name") else "", "reaction only" if r["kind"] == "reaction" else "",
                                 "cut off" if r["partial"] else "", "preview not read" if r.get("preview_missing") else "") if b]
             L.append("  %s: %s%s%s" % (r["label"], r["preview"] or "-", (" | " + r["when"]) if r["when"] else "", ("  [" + ", ".join(bits) + "]") if bits else ""))
         L.append("")
@@ -3843,12 +8173,12 @@ def load_config(path):
     return {}
 
 
-CONFIG_KEYS = {"my_number": str, "me": str, "names": list, "app": str, "ignore": list, "contacts": str, "lang": str}
+CONFIG_KEYS = {"my_number": str, "me": str, "names": list, "app": str, "ignore": list, "contacts": str, "lang": str, "aliases": dict, "my_names": list, "remind": int}
 
 
 def config_problems(cfg):
     out = ["unknown setting: " + k for k in cfg if k not in CONFIG_KEYS]
-    out += ["%s should be %s" % (k, "a list in [ ]" if t is list else "text in quotes") for k, t in CONFIG_KEYS.items() if k in cfg and not isinstance(cfg[k], t)]
+    out += ["%s should be %s" % (k, "a list in [ ]" if t is list else "a table in { }" if t is dict else "a number" if t is int else "text in quotes") for k, t in CONFIG_KEYS.items() if k in cfg and not isinstance(cfg[k], t)]
     n = digits_only(str(cfg.get("my_number", "")))
     if n and len(n) not in (10, 11):
         out.append("my_number should have 10 digits")
@@ -3908,9 +8238,13 @@ def read_recording(p, opts):
 def wrap_up(screens, errors, skipped, odd, opts, now, hist=None):
     """Screens that were read -> the finished result, plus the saved state when one was given."""
     result = merge(screens, opts.get("app", APP_DEFAULT), opts)
-    w, q, a = waiting(result, now, opts.get("ignore", ()))
+    w, q, a = waiting(result, now, opts.get("ignore", ()), opts.get("my_names", ()))
     if hist is not None:
         w, hist = remember(hist, w, q, a, now)
+    if opts.get("remind"):
+        result["due"], result["remind_days"] = due(w, opts["remind"]), opts["remind"]
+        if hist is not None:
+            mark_nudged(hist, result["due"])
     result.update(waiting=w, quiet=q, alone=a, errors=[{"file": f, "error": e} for f, e in errors], skipped=skipped, not_chats=odd,
                   version=VERSION, made=now.isoformat(timespec="minutes"))
     return result, hist
@@ -3929,6 +8263,11 @@ def run(paths, opts, text=None, tokens=None, progress=None):
             odd.append({"file": label, "why": str(e)})
         except Exception as e:
             errors.append((label, str(e)))
+    for p in opts.get("texts") or ():
+        try:
+            screens += read_texts(p, dict(opts, shot=now))
+        except Exception as e:
+            errors.append((os.path.basename(p), str(e) or e.__class__.__name__))
     files = list_inputs(paths)
     if opts.get("limit"):
         files = files[-opts["limit"]:]
@@ -3992,7 +8331,7 @@ def slim(result):
     return drop(result)
 
 
-def write_outputs(result, errors, outdir, formats, redact=False, me="YOU"):
+def write_outputs(result, errors, outdir, formats, redact=False, me="YOU", aliases=None):
     os.makedirs(outdir, exist_ok=True)
     made = []
 
@@ -4003,6 +8342,8 @@ def write_outputs(result, errors, outdir, formats, redact=False, me="YOU"):
     if "text" in formats:
         put("report.txt", report(result, errors, redact, me))
         put("waiting.txt", hide("\n".join(waiting_lines(result["waiting"]) or ["Nobody is waiting on you."]) + "\n"))
+        if result["chats"]:
+            put("timeline.txt", hide("\n".join(timeline_lines(result, aliases, me)) + "\n"))
     if "html" in formats:
         put("report.html", to_html(result, errors, redact))
     if "json" in formats:
@@ -4022,6 +8363,9 @@ def write_outputs(result, errors, outdir, formats, redact=False, me="YOU"):
     ics = calendar(result)
     if ics:
         put("plans.ics", ics, newline="")
+    rem = reminder_ics(result.get("due", []), when_dt(result.get("made")) or datetime.datetime.now())
+    if rem:
+        put("answer_reminder.ics", hide(rem), newline="")
     return made
 
 
@@ -4075,8 +8419,8 @@ def setup(config_path):
         print("made settings file: " + os.path.basename(config_path))
     print("OCR Plus %s is set up in %s" % (VERSION, BASE))
     doctor(config_path)
-    print("Checking itself. This can take a minute...", flush=True)
-    rc = selftest()
+    print("Checking itself...", flush=True)
+    rc = selftest(quick=True)
     print("Next: save screenshots into the shots folder and run it again, or let a-Shell see your screenshots and add --photos.")
     return rc
 
@@ -4199,6 +8543,9 @@ def find_people(res, text, who=False):
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["doc"]:                 # papers, PDFs, zips and links
+        return doc_tool(argv[1:])
     ap = argparse.ArgumentParser(description="Read chat and inbox screenshots. Reads only; never sends.")
     ap.add_argument("paths", nargs="*", help="screenshots, screen recordings or folders")
     ap.add_argument("--text", help="file with recognised text, or - for piped text")
@@ -4217,6 +8564,11 @@ def main(argv=None):
     ap.add_argument("--archive", action="store_true", help="move finished screenshots into a done folder")
     ap.add_argument("--json", action="store_true", help="print JSON only")
     ap.add_argument("--waiting", action="store_true", help="print only who is waiting on you, oldest first")
+    ap.add_argument("--texts", metavar="FILE", action="append", default=[], help="saved text messages (JSON) to join with the screenshots")
+    ap.add_argument("--timeline", action="store_true", help="print one timeline per person across all apps")
+    ap.add_argument("--same", metavar="A=B", action="append", default=[], help="A in one app is B in another: join them in the timeline")
+    ap.add_argument("--remind", metavar="DAYS", type=int, nargs="?", const=3, default=0, help="list who has waited this many days and make a calendar reminder")
+    ap.add_argument("--entries", action="store_true", help="list every emoji, phrase, town and screen word it knows")
     ap.add_argument("--find", metavar="WORDS", help="show only people whose messages contain these words")
     ap.add_argument("--who", metavar="NAME", help="show only this person")
     ap.add_argument("--done", metavar="NAME", action="append", default=[], help="you answered her: take her off the saved waiting list")
@@ -4238,6 +8590,7 @@ def main(argv=None):
     ap.add_argument("--copy", action="store_true", help="copy the report to the clipboard (a-Shell)")
     ap.add_argument("--redact", action="store_true", help="mask phone numbers in the report")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--full", action="store_true", help="with --selftest: also check every emoji one by one")
     ap.add_argument("--list", action="store_true", help="list every enhancement")
     ap.add_argument("--version", action="version", version=VERSION)
     a = ap.parse_args(argv)
@@ -4245,7 +8598,10 @@ def main(argv=None):
         for i, t in enumerate(ENH, 1):
             print("%3d. %s" % (i, t))
         return 0
-    for flag, fn in ((a.selftest, selftest), (a.update, update), (a.finish_install, finish_install), (a.setup, lambda: setup(a.config))):
+    if a.entries:
+        print("\n".join(entry_lines()))
+        return 0
+    for flag, fn in ((a.selftest, lambda: selftest(full=a.full)), (a.update, update), (a.finish_install, finish_install), (a.setup, lambda: setup(a.config))):
         if flag:
             return fn()
     if a.doctor:
@@ -4282,6 +8638,14 @@ def main(argv=None):
                         names=names, state=a.state, history=a.history, engine=a.engine, force=a.force, archive=a.archive, all=a.all, limit=max(0, a.limit),
                         dry=a.dry_run, date=a.date, lang=a.lang or cfg.get("lang", ""), contact_numbers=book,
                         ignore=a.ignore + [x for x in cfg.get("ignore", []) if isinstance(x, str)])
+    al = cfg.get("aliases") if isinstance(cfg.get("aliases"), dict) else {}
+    for x in a.same:
+        k, _, v = x.partition("=")
+        if k.strip() and v.strip():
+            old = al.get(k.strip(), [])
+            al[k.strip()] = (old if isinstance(old, list) else [old]) + [v.strip()]
+    opts.update(aliases=al, texts=a.texts, remind=a.remind or (cfg.get("remind") if isinstance(cfg.get("remind"), int) else 0),
+                my_names=[x for x in cfg.get("my_names", []) if isinstance(x, str)] if isinstance(cfg.get("my_names", []), list) else [])
     me = a.me or cfg.get("me") or "YOU"
     text = tokens = None
     try:
@@ -4301,7 +8665,7 @@ def main(argv=None):
             print("a-Shell could not see any photos. Type:  photos --help   then allow the screenshots you want read.", file=sys.stderr)
             return 1
         a.paths, home_run = a.paths + [d], True
-    elif text is None and tokens is None and not a.paths:
+    elif text is None and tokens is None and not a.paths and not a.texts:
         shots = os.path.join(BASE, "shots")
         if not os.path.isdir(shots):
             return setup(a.config)
@@ -4335,6 +8699,9 @@ def main(argv=None):
     if a.waiting:
         rep = "\n".join(old_shots(result) + waiting_lines(result["waiting"]) or ["Nobody is waiting on you."]).rstrip() + "\n"
         rep = mask(rep) if a.redact else rep
+    if a.timeline:
+        rep = "\n".join(timeline_lines(result, opts["aliases"], me) or ["No chats to put in a timeline."]).rstrip() + "\n"
+        rep = mask(rep) if a.redact else rep
     if a.json:
         data = json.dumps(slim(result), indent=1, ensure_ascii=False)
         sys.stdout.write((mask(data) if a.redact else data) + "\n")
@@ -4342,7 +8709,7 @@ def main(argv=None):
         sys.stdout.write(rep)
     if a.out and not a.dry_run:
         fm = ["text", "html", "json", "csv", "people"] if a.format == "all" else [x.strip() for x in a.format.split(",")]
-        made = write_outputs(result, errors, os.path.expanduser(a.out), fm, a.redact, me)
+        made = write_outputs(result, errors, os.path.expanduser(a.out), fm, a.redact, me, opts["aliases"])
         if not a.json:
             print("saved: " + ", ".join(made))
     if a.copy:
@@ -4409,7 +8776,8 @@ def _demo_chat(look="dating", W=828, centred=False, emoji=False, cut_top=False, 
     y += int(100 * k)
     p.box(W * 0.13, y, W * 0.50, y + 84 * k, her)                                     # her second bubble
     if emoji:
-        p.box(W * 0.17, y + 22 * k, W * 0.17 + 42 * k, y + 64 * k, (250, 200, 40))
+        p.box(W * 0.17, y + 22 * k, W * 0.17 + 21 * k, y + 64 * k, (90, 200, 160))
+        p.box(W * 0.17 + 21 * k, y + 22 * k, W * 0.17 + 42 * k, y + 64 * k, (200, 80, 190))
     else:
         p.words(int(W * 0.17), int(y + 26 * k), 8, hert, int(24 * k))
     if extra:
@@ -4464,11 +8832,11 @@ def more_tests(T, td, ph):
     T(106, dk.get("dark") and not s.get("dark") and _demo_chat("dark").pix().dark)
     T(117, [(m["side"], m["text"]) for m in dk["messages"]] == got, dk["messages"])
     T(118, dk["app"] == "Messenger" and [m["side"] for m in _read_demo(_demo_chat("sms", centred=True), base, shot=REF)[0]["messages"]] == [ME, HER, HER])
-    clocked = base[:5] + ["8:12 PM", ""]
     for look in ("wa", "wadark"):
-        q, _ = _read_demo(_demo_chat(look), clocked, shot=REF)
-        T(119, q["app"] == "WhatsApp" and [(m["side"], m["text"]) for m in q["messages"]] == got, (look, q["app"], q["messages"]))
-        T(120, q["messages"][-1]["ts"] in ("2026-12-09T20:12", "2026-12-08T20:12") and "8:12" not in q["messages"][-1]["text"], q["messages"][-1])
+        faint = lambda p, y, k: p.words(int(828 * 0.38), int(y - 100 * k + 60 * k), 6, tuple((a + 2 * b) // 3 for a, b in zip(_LOOKS[look][4], _LOOKS[look][3])), 14)
+        q, _ = _read_demo(_demo_chat(look, extra=faint), base[:5] + ["8:12 PM", ""], shot=REF)
+        T(119, q["app"] == "WhatsApp" and [(m["side"], m["text"]) for m in q["messages"]] == got, (look, q["app"], [(m["side"], m["text"]) for m in q["messages"]]))
+        T(120, q["messages"][-1]["ts"] in ("2026-12-09T20:12", "2026-12-08T20:12") and "8:12" not in q["messages"][-1]["text"], q["messages"][-1]["ts"])
     T(121, s["app"] == "Facebook Dating" and app_from("iMessage", None) == "Messages" and app_from("Aa", None) == "Messenger" and app_from("", (1, 2, 3)) == "")
     for W in (640, 1206):
         q, _ = _read_demo(_demo_chat(W=W), base, shot=REF)
@@ -4501,7 +8869,8 @@ def more_tests(T, td, ph):
     T(128, em["messages"][-1]["text"] == "[emoji]" and em["messages"][-1]["kind"] == "emoji" and em["app"] == "Facebook Dating", em["messages"])
     line = _Page((244, 245, 249), 500, 80)
     line.words(20, 26, 8, (0, 0, 0))
-    line.box(150, 20, 192, 62, (250, 200, 40))
+    line.box(150, 20, 171, 62, (90, 200, 160))
+    line.box(171, 20, 192, 62, (200, 80, 190))
     line.words(230, 26, 8, (0, 0, 0))
     lp = line.pix()
     lp.u, lp.bg, lp.dark = 1.0, (255, 255, 255), False
@@ -4529,6 +8898,15 @@ def more_tests(T, td, ph):
                 p.box(250 * k + n * 2, y + m, 250 * k + n * 2 + 24, y + m + 8, ((n * 7 + m) % 200, (n * 13 + m * 5) % 180, (m * 3) % 90))
     pics, asked = _read_demo(_demo_chat(extra=picture), base, shot=REF)
     T(133, [(m["side"], m["text"]) for m in pics["messages"]] == got, pics["messages"])
+    def shaded(p, y, k):                    # one flat colour, but with something dark, not the page, on its left
+        p.box(p.W * 0.30, y, p.W * 0.55, y + 150 * k, (60, 60, 60))
+        p.box(p.W * 0.55, y, p.W * 0.96, y + 150 * k, (118, 63, 240))
+
+    def two_tone(p, y, k):                  # stands alone on the page, but in two colours
+        p.box(p.W * 0.40, y, p.W * 0.62, y + 150 * k, (235, 120, 30))
+        p.box(p.W * 0.62, y, p.W * 0.96, y + 150 * k, (118, 63, 240))
+    plain = len(bands(_demo_chat().pix()))
+    T(132, [len(bands(_demo_chat(extra=f).pix())) for f in (shaded, two_tone)] == [plain, plain], [len(bands(_demo_chat(extra=f).pix())) for f in (shaded, two_tone)] + [plain])
     T(132, len(bands(_demo_chat(photo=(244, 245, 249)).pix())) == 3 and len(asked[0]["pieces"]) <= 8, len(asked[0]["pieces"]))
     T(58, all(m["text"] in ("I like your hat", "Thank you!", "Hi") for m in pics["messages"]))
     ct, _ = _read_demo(_demo_chat(cut_top=True), ["Tessa", "Happv Tacn"] + base[1:], shot=REF)
@@ -4886,7 +9264,7 @@ def _inbox_tokens():
     return t
 
 
-def selftest(verbose=True):
+def selftest(verbose=True, full=False, quick=False):
     import contextlib
     res = {}
 
@@ -5163,12 +9541,19 @@ def selftest(verbose=True):
             T(94, load_config(os.path.join(out, "report.json"))["chats"][0]["name"] == "Tessa")
             cs = read_text(os.path.join(out, "report.csv"))
             T(95, "'=HYPERLINK(1)" in cs and "'+1 me" in cs and cs.startswith("kind,name,side,text"), cs)
-            T(99, sorted(os.listdir(out)) == ["new_contacts.vcf", "report.csv", "report.json", "report.txt", "waiting.txt"] == sorted(made), os.listdir(out))
+            T(99, sorted(os.listdir(out)) == ["new_contacts.vcf", "report.csv", "report.json", "report.txt", "timeline.txt", "waiting.txt"] == sorted(made), os.listdir(out))
             red = report(mg2, redact=True)
             T(100, "504-555-0142" not in red and "xxx-xxx-0142" in red and len(ENH) >= 100 and len(set(ENH)) == len(ENH), red)
             out2 = os.path.join(td, "out2")
             T(100, "new_contacts.vcf" not in write_outputs(dict(mg2, waiting=[]), [], out2, ["text"], redact=True))
-            more_tests(T, td, ph)
+            new_words(T, td, full)
+            if quick:                       # at install: the words, the lists and two drawn screens; --selftest runs everything
+                for look in ("hinge", "imessage dark"):
+                    q = _read_drawn(_draw_app(look), {"head": ["Tessa"], "bubble": ["Hi", "Hey", "Nice hat", "Thanks", "Bye"], "foot": [APPS_DRAWN[look][6]]})
+                    T(214, [m["side"] for m in q["messages"]] == [ME, HER, HER, ME, HER] and q["name"] == "Tessa" and q["app"] == APPS_DRAWN[look][5], q)
+            else:
+                more_tests(T, td, ph)
+                new_pixels(T, td)
     finally:
         subprocess.run, shutil.which = real_run, real_which
         G.update(saved)
@@ -5177,7 +9562,7 @@ def selftest(verbose=True):
     T(98, True)
     T(52, True)
     bad = [(n, w) for n in sorted(res) for ok, w in res[n] if not ok]
-    missing = [n for n in range(1, len(ENH) + 1) if n not in res]
+    missing = [] if quick else [n for n in range(1, len(ENH) + 1) if n not in res]
     for n, w in bad:
         print("FAIL %3d %s :: %s" % (n, ENH[n - 1], str(w)[:300]))
     if missing:
@@ -5185,9 +9570,511 @@ def selftest(verbose=True):
     skipped = sum(1 for n in res for ok, w in res[n] if ok and str(w).startswith("skipped"))
     total = sum(len(v) for v in res.values())
     if verbose:
-        print("self-test: %d of %d enhancements checked, %d checks, %d failed%s" %
-              (len(res), len(ENH), total, len(bad), (", %d skipped" % skipped) if skipped else ""))
+        print("%s: %d of %d enhancements checked, %d checks, %d failed%s" %
+              ("quick check" if quick else "self-test", len(res), len(ENH), total, len(bad), (", %d skipped" % skipped) if skipped else ""))
     return 1 if (bad or missing) else 0
+
+
+def _round(p, x0, y0, x1, y1, c, r=None, c2=None):
+    """A bubble with round corners; c2 = its colour at the bottom when it changes on the way."""
+    x0, y0, x1, y1 = (int(v) for v in (x0, y0, x1, y1))
+    r = int(min(r or 24, (y1 - y0) // 2, (x1 - x0) // 2))
+    for y in range(max(0, y0), min(p.H, y1)):
+        d = min(y - y0, y1 - 1 - y)
+        cutin = 0 if d >= r else int(r - math.sqrt(max(0, r * r - (r - d) ** 2)))
+        k = (y - y0) / float(max(1, y1 - y0 - 1))
+        col = c if not c2 else tuple(int(a + (b - a) * k) for a, b in zip(c, c2))
+        a, b = max(0, x0 + cutin), min(p.W, x1 - cutin)
+        p.rows[y][a * 3:b * 3] = bytes(col) * (b - a)
+
+
+def _print_on(p, x, y, size, which, fill=None):
+    """Draws an emoji from its own print, big squares and all."""
+    v = next(v for c, _, v in prints() if c == which) if isinstance(which, str) else prints()[which][2]
+    s = size // PN
+    for gy in range(PN):
+        for gx in range(PN):
+            k = (gy * PN + gx) * 4
+            a = 1 - v[k + 3] / 255.0
+            for yy in range(y + gy * s, y + (gy + 1) * s):
+                o = (x + gx * s) * 3
+                f = fill or tuple(p.rows[yy][o:o + 3])
+                p.rows[yy][o:o + s * 3] = bytes(min(255, int(v[k + i] + a * f[i])) for i in range(3)) * s
+
+
+APPS_DRAWN = {   # page, her bubble, her letters, my bubble, my letters, app, typing box wording
+    "imessage dark": ((0, 0, 0), (38, 38, 41), (255, 255, 255), (10, 132, 255), (255, 255, 255), "Messages", "iMessage"),
+    "hinge": ((255, 255, 255), (238, 238, 238), (20, 20, 20), (103, 41, 94), (255, 255, 255), "Hinge", "Send a message"),
+    "tinder": ((255, 255, 255), (229, 229, 229), (30, 30, 30), (33, 184, 252), (255, 255, 255), "Tinder", "Type a message"),
+    "tinder dark": ((17, 16, 14), (32, 31, 29), (240, 240, 240), (233, 221, 221), (10, 10, 10), "Tinder", "Message..."),
+    "bumble": ((255, 255, 255), (240, 240, 240), (20, 20, 20), (255, 198, 41), (0, 0, 0), "Bumble", "Type a message"),
+    "instagram": ((255, 255, 255), (239, 239, 239), (0, 0, 0), (120, 60, 240), (255, 255, 255), "Instagram", "Message..."),
+    "android": ((0, 0, 0), (69, 69, 69), (255, 255, 255), (1, 145, 132), (255, 255, 255), "Messages", "Text message"),
+}
+
+
+def _draw_app(look, W=600, extra=None, me2=None, centred=False, avatars=True, header=True):
+    bg, her, hert, me, met, _, _ = APPS_DRAWN[look] if isinstance(look, str) else look
+    p = _Page(bg, W, int(W * 2.1))
+    k = W / 828.0
+    ink = hert
+    if header:
+        if centred:
+            p.words(int(W * 0.46), int(W * 0.24), 5, ink, int(24 * k))
+        else:
+            _round(p, W * 0.10, W * 0.13, W * 0.19, W * 0.22, (90, 140, 60), W)
+            p.words(int(W * 0.23), int(W * 0.16), 6, ink, int(28 * k))
+    ys = [(ME, 0.42, 0.40), (HER, 0.56, 0.45), (HER, 0.68, 0.30), (ME, 0.82, 0.55), (HER, 0.98, 0.50)]
+    for side, y, w in ys:
+        a, b = (W * (0.955 - w), W * 0.955) if side == ME else (W * 0.14, W * (0.14 + w))
+        _round(p, a, W * y, b, W * (y + 0.098), me if side == ME else her, c2=me2 if side == ME else None)
+        p.words(int(a + 28 * k), int(W * y + 26 * k), max(2, int((w * W - 60 * k) / 14)), met if side == ME else hert, int(26 * k))
+        if avatars and side == HER:
+            _round(p, W * 0.03, W * (y + 0.02), W * 0.10, W * (y + 0.09), (200, 120, 60), W)
+    if extra:
+        extra(p, W, k)
+    _round(p, W * 0.10, p.H - W * 0.17, W * 0.86, p.H - W * 0.08, (246, 246, 247) if sum(bg) > 600 else (24, 24, 26), W)
+    p.words(int(W * 0.15), int(p.H - W * 0.145), 9, (130, 130, 135), int(22 * k))
+    return p
+
+
+def _answer_by(roles):
+    """A stand-in for the text reader: words by the kind of piece, in reading order."""
+    def reader(pieces, mode):
+        n = {}
+        for q in pieces:
+            if q.lines:
+                continue
+            k = n[q.role] = n.get(q.role, 0) + 1
+            a = roles.get(q.role, [])
+            t = a(q) if callable(a) else (a[k - 1] if k <= len(a) else "")
+            q.lines = [(x, 95) for x in ([t] if isinstance(t, str) else t) if x]
+            if q.emoji:
+                q.lines = [(x, 95) for x in place_emoji([x for x, _ in q.lines], q)]
+        return
+        yield
+    return reader
+
+
+def _read_drawn(p, roles, **opts):
+    G = globals()
+    keep = G["read_pieces"]
+    G["read_pieces"] = _answer_by(roles)
+    try:
+        return drive(read_steps(p if isinstance(p, Pix) else p.pix(), "drawn.png", default_opts(**opts), "boxes"), lambda q: [])
+    finally:
+        G["read_pieces"] = keep
+
+
+def _bubble(look, w, h, paint=None):
+    """One drawn bubble on its page -> (picture, its shape)."""
+    bg, fill = look
+    p = _Page(bg, 828, 700)
+    _round(p, 60, 200, 60 + w, 200 + h, fill)
+    if paint:
+        paint(p)
+    im = p.pix()
+    ss = [s for s in shapes(im) if 0.9 * 828 > s.width() > 0.05 * 828 and s.height() > 30 and far(shape_colour(s), fill) < 12]
+    return im, max(ss, key=lambda s: s.n)
+
+
+def new_pixels(T, td):
+    REF = datetime.datetime(2026, 12, 22, 14, 55)        # a Tuesday
+    say = {"head": ["Tessa"], "bubble": ["Hi there you", "Hey yourself", "Nice hat", "Thanks, it was my grandpa's", "Love that"]}
+    sides = [ME, HER, HER, ME, HER]
+    want = list(zip(sides, say["bubble"]))
+    got = {}
+    for look, (_, _, _, me, _, app, box) in APPS_DRAWN.items():
+        s = _read_drawn(_draw_app(look), dict(say, foot=[box]), shot=REF)
+        got[look] = s
+        ok = [(m["side"], m["text"]) for m in s["messages"]] == want and s["name"] == "Tessa"
+        T(214, ok, (look, s["name"], [(m["side"], m["text"]) for m in s["messages"]]))
+        T({"imessage dark": 215, "hinge": 216, "tinder": 217, "tinder dark": 217, "bumble": 218, "instagram": 219, "android": 220}[look], ok and s["app"] == app, (look, s["app"]))
+        T(268, s["app"] == app, (look, s["app"]))
+    T(225, all([m["side"] for m in s["messages"]] == sides for s in got.values()))
+    T(226, all(len(s["messages"]) == 5 for s in got.values()))
+    T(227, not any(m["text"] == "" or "message" in m["text"].lower() for s in got.values() for m in s["messages"]))
+    # colour that changes down the screen and inside a bubble
+    s = _read_drawn(_draw_app("instagram", me2=(60, 120, 250)), dict(say, foot=["Message..."]), shot=REF)
+    T(219, [(m["side"], m["text"]) for m in s["messages"]] == want, s["messages"])
+    im, sh = _bubble(((255, 255, 255), (120, 60, 240)), 500, 240)
+    p = _Page((255, 255, 255), 828, 700)
+    _round(p, 60, 200, 560, 440, (120, 60, 240), c2=(60, 120, 250))
+    im2 = p.pix()
+    sh2 = max(shapes(im2), key=lambda s: s.n if s.width() < 700 else 0)
+    g = ground(sh2)
+    T(221, far(g(215), (118, 63, 240)) < 14 and far(g(430), (62, 118, 250)) < 14 and far(ground(sh)(215), (120, 60, 240)) < 3, (g(215), g(430)))
+    im3, sh3 = _bubble(((255, 255, 255), (255, 198, 41)), 400, 90, lambda p: p.words(100, 230, 16, (0, 0, 0), 26))
+    im4, sh4 = _bubble(((255, 255, 255), (52, 199, 89)), 400, 90, lambda p: p.words(100, 230, 16, (255, 255, 255), 26))
+    T(222, writing_colour(im3, sh3) == (0, 0, 0) and writing_colour(im4, sh4) == (255, 255, 255) and writing_colour(im, sh) == (255, 255, 255))
+    im5, sh5 = _bubble(((255, 255, 255), (250, 250, 250)), 400, 90)
+    T(223, abs(sh5.x0 - 60) <= 6 and abs(sh5.x1 - 460) <= 6 and abs(sh5.height() - 90) <= 8, (sh5.x0, sh5.x1, sh5.height()))
+    p = _Page((255, 255, 255), 828, 700)
+    _round(p, 60, 200, 560, 300, (230, 230, 233))
+    _round(p, 60, 300, 400, 400, (230, 230, 233))
+    im6 = p.pix()
+    two = [q for s in shapes(im6) if s.width() < 700 and s.height() > 60 for q in split_stack(s, 828)]
+    T(224, len(two) == 2 and abs(two[0].x1 - 560) < 9 and abs(two[1].x1 - 400) < 9 and abs(two[0].y1 - 300) < 12, [(q.x0, q.x1, q.y0, q.y1) for q in two])
+
+    def keys(p, W, k):
+        for r in range(3):
+            for c in range(9):
+                _round(p, W * (0.02 + 0.107 * c), W * (1.36 + 0.13 * r), W * (0.115 + 0.107 * c), W * (1.47 + 0.13 * r), (90, 90, 95), 10)
+        for c in range(4):
+            _round(p, W * (0.03 + 0.2 * c), W * 1.18, W * (0.14 + 0.2 * c), W * 1.27, (70, 70, 74), 20)
+    s = _read_drawn(_draw_app("imessage dark", extra=keys), say, shot=REF)
+    T(228, len(s["messages"]) == 5 and s["messages"][-1]["text"] == "Love that", [m["text"] for m in s["messages"]])
+    im7 = _draw_app("imessage dark", extra=keys).pix()
+    L = lay_out(im7, shapes(im7))
+    T(229, L.keyboard is not None and L.bottom <= 1.19 * 600 and L.bottom > 1.05 * 600, (L.keyboard, L.bottom))
+
+    def photo(p, W, k):
+        for n in range(26):                 # a busy picture on my side
+            p.box(W * 0.5, W * 1.12 + n * 12, W * 0.955, W * 1.12 + n * 12 + 12, ((n * 53) % 255, (n * 97) % 255, (n * 31) % 255))
+        p.box(W * 0.60, W * 1.18, W * 0.955, W * 1.30, (70, 60, 50))
+    s = _read_drawn(_draw_app("hinge", extra=photo), dict(say, foot=["Send a message"]), shot=REF)
+    T(230, [(m["side"], m["text"]) for m in s["messages"]] == want, [(m["side"], m["text"]) for m in s["messages"]])
+
+    def pill(p, W, k):
+        _round(p, W * 0.40, W * 0.30, W * 0.60, W * 0.37, (225, 238, 246), 20)
+        p.words(int(W * 0.44), int(W * 0.318), 8, (80, 90, 100), 18)
+    s = _read_drawn(_draw_app("android", extra=None), say, shot=REF)
+    WA = ((239, 231, 222), (255, 255, 255), (17, 27, 33), (217, 253, 211), (17, 27, 33), "WhatsApp", "")
+    s = _read_drawn(_draw_app(WA, extra=pill, avatars=False), dict(say, head=lambda q: "Tessa" if q.info["y"] < 200 else "Yesterday", clock=["10:02 PM", "10:03 PM"], gap=["Yesterday"]), shot=REF)
+    T(231, len(s["messages"]) == 5 and s["messages"][0]["ts"][:10] == "2026-12-21" and s["app"] == "WhatsApp", (s["app"], [(m["text"], m["ts"]) for m in s["messages"]]))
+    T(241, s["messages"][-1]["ts"][:10] == "2026-12-21" and all(DAY_ONLY_RE.match(x) for x in ("Today", "Yesterday", "Monday", "December 7", "Dec 7, 2026", "12/7/26")) and not DAY_ONLY_RE.match("Friday works"))
+    cut_ = _Page((255, 255, 255), 828, 700)
+    cut_.box(60, 200, 560, 290, (230, 230, 233))
+    whole = _bubble(((255, 255, 255), (230, 230, 233)), 500, 90)[1]
+    sq = max((s for s in shapes(cut_.pix()) if s.width() < 700), key=lambda s: s.n)
+    T(232, flat_end(sq) and flat_end(sq, False) and not flat_end(whole) and not flat_end(whole, False))
+    thin = _draw_app("hinge", extra=lambda p, W, k: p.box(W * 0.14, W * 1.3, W * 0.6, W * 1.31, (238, 238, 238)))
+    T(233, len(_read_drawn(thin, dict(say, foot=["Send a message"]), shot=REF)["messages"]) == 5)
+
+    # ---- WhatsApp: clock, quote
+    def wa_bubble(p):
+        p.words(90, 226, 20, (17, 27, 33), 26)
+        p.words(90, 290, 8, (17, 27, 33), 26)
+        p.words(440, 304, 6, (130, 155, 128), 16)
+    imw, shw = _bubble(((239, 231, 222), (217, 253, 211)), 500, 140, wa_bubble)
+    ps = bubble_pieces(imw, ME, shw, True)
+    main_, clock = ps[0], next((q for q in ps if q.role == "clock"), None)
+    inks = piece_ink(main_)
+    T(234, clock is not None and len(inks) == 2 and inks[1][3] < 250 and piece_ink(clock), (inks, clock and piece_ink(clock)))
+    s = _read_drawn(_draw_app(WA, avatars=False), dict(say, clock=["9:01 AM", "9:02 AM", "9:05 AM", "9:06 AM", "9:07 AM"]), shot=REF)
+    imc = _draw_app(WA, avatars=False).pix()
+    T(235, all(m["ts"] for m in s["messages"]) if s["messages"][0]["ts"] else clock is not None)
+
+    def quoted(p):
+        _round(p, 72, 212, 548, 300, (204, 240, 198), 10)
+        p.words(100, 235, 18, (60, 90, 60), 22)
+        p.words(90, 330, 20, (17, 27, 33), 26)
+    imq, shq = _bubble(((239, 231, 222), (217, 253, 211)), 500, 190, quoted)
+    pq = bubble_pieces(imq, ME, shq, True)
+    T(236, any(q.role == "quote" for q in pq) and len(piece_ink(pq[0])) == 1, [(q.role, piece_ink(q)) for q in pq])
+    ends = dict(say, bubble=["Hi there you 9:01 AM", "Hey yourself 9:02 AM", "Nice hat 9:03 AM", "Thanks 9:04 AM", "Love that 9:05 AM"])
+    s = _read_drawn(_draw_app("instagram"), ends, shot=REF)
+    T(237, s["messages"][0]["text"] == "Hi there you" and s["messages"][-1]["ts"] == "2026-12-22T09:05", s["messages"][-1]["text"])
+    s1 = _read_drawn(_draw_app("instagram"), dict(say, bubble=["See you at 7:30", "Ok cool", "Yes", "Great", "Bye"]), shot=REF)
+    T(237, s1["messages"][0]["text"] == "See you at 7:30")
+
+    def beside(p, W, k):
+        p.words(int(W * 0.66), int(W * 0.60), 6, (150, 150, 155), 18)
+    s = _read_drawn(_draw_app("android", extra=beside), dict(say, beside=["1:53 PM"]), shot=REF)
+    T(238, s["messages"][1]["ts"] == "2026-12-22T13:53" and not s["messages"][0]["ts"], [(m["text"], m["ts"]) for m in s["messages"]])
+
+    def under(p, W, k):
+        p.words(int(W * 0.84), int(W * 0.522), 6, (150, 150, 155), 16)
+    s = _read_drawn(_draw_app("hinge", extra=under), dict(say, gap=["8:08 PM"], foot=["Send a message"]), shot=REF)
+    T(239, s["messages"][0]["ts"] == "2026-12-21T20:08", [(m["text"], m["ts"]) for m in s["messages"]])
+    T(240, clock_only("22:09") == (22, 9) and clock_only("9:05 PM") == (21, 5) and clock_only("12:10 AM") == (0, 10) and clock_only("25:00") is None and clock_only("at 9") is None)
+    s = _read_drawn(_draw_app("hinge", extra=lambda p, W, k: p.words(int(W * 0.84), int(W * 0.925), 6, (150, 150, 155), 16)), dict(say, gap=["Read"], foot=["Send a message"]), shot=REF)
+    T(242, len(s["messages"]) == 5 and s["messages"][3].get("receipt") == "read", s["messages"][3])
+
+    # ---- names and groups
+    s = _read_drawn(_draw_app("imessage dark", centred=True), dict(say, head=["Shiv >"]), shot=REF)
+    T(243, s["name"] == "Shiv" and got["hinge"]["name"] == "Tessa", s["name"])
+
+    def heads(*rows):
+        return [Piece("head", 200, h, b"", box=(x, y, x + 200, y + h, (255, 255, 255), 0.3), y=y) for x, y, h, t in rows], [t for _, _, _, t in rows]
+    ps, ts = heads((60, 40, 30, "9:41"), (640, 40, 30, "5G 80"), (20, 120, 40, "49"), (200, 118, 44, "Nick"), (200, 165, 26, "last seen today at 3:10 PM"), (150, 230, 34, "Chat"), (500, 230, 34, "Profile"))
+    for q, t in zip(ps, ts):
+        q.lines = [(t, 95)]
+    T(244, head_name(ps, {}, 828) == "Nick" and head_name(ps[:3] + ps[4:], {}, 828) == "", head_name(ps, {}, 828))
+    s = _read_drawn(_draw_app("hinge", header=False, extra=lambda p, W, k: p.words(int(W * 0.30), int(W * 0.33), 24, (120, 120, 120), 20)),
+                    dict(say, head=["You matched with Kim on 12/3/26"], foot=["Send a message"]), shot=REF)
+    T(245, s["name"] == "Kim", s["name"])
+    ps, ts = heads((300, 230, 40, "Shape Note Choir >"))
+    ps[0].lines = [(ts[0], 95)]
+    T(246, head_name(ps, {}, 828) == "Shape Note Choir")
+
+    def senders(p, W, k):
+        p.words(int(W * 0.16), int(W * 0.528), 10, (130, 130, 135), 18)
+        p.words(int(W * 0.16), int(W * 0.948), 10, (130, 130, 135), 18)
+    s = _read_drawn(_draw_app(((255, 255, 255), (229, 229, 234), (0, 0, 0), (52, 199, 89), (255, 255, 255), "Messages", ""), extra=senders),
+                    dict(say, gap=["Jennifer Hamilton", "Sam Poole"], foot=["Text Message"]), shot=REF)
+    fr = [m.get("from") for m in s["messages"]]
+    T(247, s.get("group") and fr[1] == "Jennifer Hamilton" and fr[4] == "Sam Poole" and fr[0] is None, fr)
+    T(248, fr[2] == "Jennifer Hamilton", fr)
+    T(249, all(GROUP_RE.search(x) for x in ("You named the conversation \"Choir\".", "Sam added Pat to the group", "Pat left the conversation", "Messages and calls are end-to-end encrypted.")) and not GROUP_RE.search("I left the house"))
+    gm = merge([dict(s, name="Choir")], opts={})
+    T(250, waiting(gm, REF)[0] == [] and len(waiting(merge([dict(s, name="Choir", messages=[dict(m, text=m["text"] + " Owen?") for m in s["messages"]])]), REF, (), ["Owen"])[0]) == 1, waiting(gm, REF)[0])
+
+    # ---- emoji
+    n_print = len(prints())
+    T(252, n_print > 1700 and len({c for c, _, _ in prints()}) > 1700)
+    page = _Page((244, 245, 249), 828, 500)
+    marks_ = ["\U0001F602", "\U0001F44D", "\U0001F525"]
+    for n, c in enumerate(marks_):
+        _print_on(page, 60 + 60 * n, 60, 48, c)
+    pim = page.pix()
+    T(252, [name_box(pim, (50 + 60 * n, 50, 114 + 60 * n, 114), (244, 245, 249)) for n in range(3)] == marks_, [name_box(pim, (50 + 60 * n, 50, 114 + 60 * n, 114), (244, 245, 249)) for n in range(3)])
+    page = _Page((255, 255, 255), 828, 200)
+    tones = ["\U0001F44D\U0001F3FB", "\U0001F44D\U0001F3FF"]
+    for n, c in enumerate(tones):
+        _print_on(page, 60 + 100 * n, 60, 48, c)
+    pim2 = page.pix()
+    T(253, [name_box(pim2, (50 + 100 * n, 50, 118 + 100 * n, 114), (255, 255, 255)) for n in range(2)] == tones, [name_box(pim2, (50 + 100 * n, 50, 118 + 100 * n, 114), (255, 255, 255)) for n in range(2)])
+    row_ = tight_box(pim, (50, 50, 240, 114), (244, 245, 249))
+    T(254, [name_box(pim, b, (244, 245, 249)) for b in split_box(pim, row_, (244, 245, 249))] == marks_, split_box(pim, row_, (244, 245, 249)))
+    android = [c for c, _, _ in prints()]
+    T(255, len(android) - len(set(android)) >= 90 and android.count("\U0001F602") == 2)
+    wide = [min(255, max(0, int(x))) for x in (220, 60, 60)]
+    T(256, abs(from_p3([128, 128, 128])[0] - from_p3([128, 128, 128])[1]) < 0.5 and abs(from_p3([128, 128, 128])[0] - 128) < 1.5 and from_p3(wide)[0] > 225 and from_p3(wide)[1] < 60, from_p3(wide))
+    page = _Page((255, 255, 255), 828, 200)
+    _print_on(page, 100, 60, 48, "\U0001F914")
+    page.box(86, 74, 96, 108, (0, 0, 0))
+    page.box(154, 100, 160, 107, (0, 0, 0))
+    pim3 = page.pix()
+    T(257, name_emoji(pim3, [{"text": "[emoji]", "x": 100, "y": 60, "w": 48, "h": 48, "conf": 96}], 0, 0, (255, 255, 255))[0]["text"] == "\U0001F914")
+    page = _Page((255, 255, 255), 828, 200)
+    page.box(100, 60, 124, 108, (90, 200, 160))
+    page.box(124, 60, 148, 108, (200, 80, 190))
+    odd_ = page.pix()
+    T(258, name_emoji(odd_, [{"text": "[emoji]", "x": 100, "y": 60, "w": 48, "h": 48, "conf": 96}], 0, 0, (255, 255, 255))[0]["text"] == "[emoji]")
+
+    def loose(p, W, k):
+        _print_on(p, int(W * 0.16), int(W * 1.12), 96, "\U0001F606")
+        _print_on(p, int(W * 0.82), int(W * 1.28), 96, "\U0001F602")
+    s = _read_drawn(_draw_app("imessage dark", extra=loose), say, shot=REF)
+    big = [(m["side"], m["text"]) for m in s["messages"][5:]]
+    T(259, [t for _, t in big] == ["\U0001F606", "\U0001F602"], big)
+    T(260, [a for a, _ in big] == [HER, ME], big)
+
+    def badge(p, W, k):
+        _round(p, W * 0.17, W * 0.64, W * 0.25, W * 0.70, (255, 255, 255), 30)
+        _print_on(p, int(W * 0.185), int(W * 0.648), 30, "\U0001F60D", (255, 255, 255))
+    s = _read_drawn(_draw_app(((239, 231, 222), (255, 255, 255), (17, 27, 33), (217, 253, 211), (17, 27, 33), "WhatsApp", ""), extra=badge, avatars=False), say, shot=REF)
+    T(261, s["messages"][1].get("reactions") == ["\U0001F60D"] and not s["messages"][2].get("reactions"), [m.get("reactions") for m in s["messages"]])
+    page = _Page((103, 41, 94), 828, 200)
+    _round(page, 100, 60, 148, 108, (255, 255, 255), 24)
+    pim4 = page.pix()
+    x0, y0, w, h, dist, out, D = lift(pim4, (90, 50, 160, 118), (103, 41, 94), (255, 255, 255))
+    T(262, len(_emoji_boxes(odd_marks(pim4, x0, y0, w, dist, (103, 41, 94), (255, 255, 255), D, pim4.u), pim4.u)) == 1)
+    page = _Page((255, 255, 255), 828, 200)
+    for n in range(30):
+        page.box(100 + 13 * n, 60, 103 + 13 * n, 86, (0, 100, 250))
+        page.box(100 + 13 * n, 72, 109 + 13 * n, 75, (0, 100, 250))
+    pim5 = page.pix()
+    x0, y0, w, h, dist, out, D = lift(pim5, (90, 50, 540, 100), (255, 255, 255), (0, 0, 0))
+    mk = odd_marks(pim5, x0, y0, w, dist, (255, 255, 255), (0, 0, 0), D, pim5.u)
+    T(263, keep_emoji(pim5, _emoji_boxes(mk, pim5.u), mk, x0, y0, (255, 255, 255), pim5.u) == [] and min(min(r) for r in out) < 60)
+    T(264, clean_text("Hello \U0001F601 \U0001F601 \U0001F601")[0] == "Hello \U0001F601\U0001F601\U0001F601" and join_emoji("hi \U0001F601 you") == "hi \U0001F601 you", clean_text("Hello \U0001F601 \U0001F601 \U0001F601"))
+    line = Piece("bubble", 400, 40, b"".join(b"\xff" * 10 + b"\0" * 100 + b"\xff" * 80 + b"\0" * 100 + b"\xff" * 110 for _ in range(30)) + b"\xff" * 4000, [{"text": "\U0001F525", "x": 130, "y": 0, "w": 40, "h": 30, "conf": 96}])
+    T(265, place_emoji(["so good yes"], line)[0].count("\U0001F525") == 1 and place_emoji([], line) == ["\U0001F525"])
+
+    # ---- a lone letter, a soft edge
+    lone = Piece("bubble", 300, 80, b"".join((b"\xff" * 40 + b"\0" * 14 + b"\xff" * 246) if 25 < y < 60 else b"\xff" * 300 for y in range(80)), side=ME)
+    asked = []
+
+    def fussy(req):
+        asked.append(req["psm"])
+        return [{"text": "r", "x": 110, "y": 90, "w": 28, "h": 60, "conf": 60}] if req["psm"] == "7" else []
+    drive(read_pieces([lone], "boxes"), fussy)
+    T(266, [t for t, _ in lone.lines] == ["r"] and asked[-1] == "7", (asked, lone.lines))
+    ime, she = _bubble(((0, 0, 0), (54, 54, 56)), 400, 90, lambda p: p.box(60, 288, 460, 290, (20, 20, 21)))
+    T(267, piece_ink(bubble_pieces(ime, HER, she)[0]) == [], piece_ink(bubble_pieces(ime, HER, she)[0]))
+    fb = _demo_chat().pix()
+    T(269, fb_dating(lay_out(fb, shapes(fb))) and not fb_dating(lay_out(imc, shapes(imc))) and _read_demo(_demo_chat(), ["Tessa", "", "a", "b", "c", "Write a message..."])[0]["app"] == "Facebook Dating")
+
+    # ---- chat lists
+    def draw_list(bg, nm, gr, rows, dates=True, accent_=(0, 122, 255), dot=None, frame=None, pitch=0.16, after=False):
+        W = 828
+        p = _Page(bg, W, 1750)
+        p.words(20, 112, 4, accent_, 24)
+        p.words(20, 190, 14, nm, 40)
+        for n, r in enumerate(rows):
+            y = int(W * (0.36 + pitch * n))
+            _round(p, 30, y - 6, 130, y + 94, (120, 130, 150), 60)
+            if r.get("name", 6):
+                p.words(170, y, r.get("name", 6), nm, 26)
+            for q in range(r.get("lines", 1)):
+                p.words(170, y + 38 + 32 * q, r.get("len", 24), gr, 22)
+            if dates and r.get("date", True):
+                p.words(690, y + 2, 7, gr, 20)
+            if n == dot:
+                _round(p, 8, y + 34, 26, y + 52, accent_, 12)
+            if n == frame:
+                for q in ((20, y - 14, 810, y - 11), (20, y + 96, 810, y + 99), (20, y - 14, 23, y + 99), (807, y - 14, 810, y + 99)):
+                    p.box(*q, (230, 20, 30))
+        return p
+    five = [{} for _ in range(6)]
+    names = ["Ann", "Bea", "Cora", "Dee", "Eve", "Fay"]
+    pv = ["See you soon", "Photo", "Ok", "Thanks!", "Lol", "Bye"]
+    whens = ["8:01 AM", "Yesterday", "Monday", "12/5/26", "12/4/26", "12/2/26"]
+    lst = _read_drawn(draw_list((255, 255, 255), (0, 0, 0), (140, 140, 146), five, dot=1), {"title": ["Edit", "Messages"], "name": names, "preview": pv, "when": whens}, shot=REF)
+    T(270, lst["type"] == "inbox" and lst["app"] == "Messages" and [(r["name"], r["preview"], r["when"]) for r in lst["rows"]] == list(zip(names, pv, whens)), [(r["name"], r["preview"], r["when"]) for r in lst["rows"]])
+    T(274, [r["when"] for r in lst["rows"]] == whens)
+    T(276, [r["unread"] for r in lst["rows"]] == [False, True, False, False, False, False], [r["unread"] for r in lst["rows"]])
+    T(277, lst["rows"][0]["sender_unknown"] and not lst["rows"][1]["sender_unknown"] and [i["name"] for i in waiting(merge([lst]), REF)[0]] == ["Bea"], [i["name"] for i in waiting(merge([lst]), REF)[0]])
+    wl = _read_drawn(draw_list((23, 25, 28), (250, 250, 250), (150, 150, 155), [{"lines": 2}] + five[1:], accent_=(40, 210, 80)),
+                     {"title": ["Chats", "Broadcast Lists New Group"], "name": names, "preview": ["Check out https://", "www.example.com/!"] + pv[1:], "when": whens}, shot=REF)
+    T(271, wl["app"] == "WhatsApp" and wl.get("dark") and [r["name"] for r in wl["rows"]] == names, (wl["app"], [r["name"] for r in wl["rows"]]))
+    T(273, wl["rows"][0]["preview"].startswith("Check out") and wl["rows"][1]["preview"] == "Photo", [r["preview"] for r in wl["rows"]])
+    T(281, wl["rows"][0]["preview"] == "Check out https://www.example.com/!", wl["rows"][0]["preview"])
+    ml = _read_drawn(draw_list((255, 255, 255), (0, 0, 0), (140, 140, 146), five, dates=False, pitch=0.2), {"title": ["Chats", "Search"], "name": names, "preview": ["You: Hey \u00b7 12:18 am", "The video chat ended. \u00b7 12:14 am"] + ["ok \u00b7 Mon"] * 4}, shot=REF)
+    T(272, ml["app"] == "Messenger" and ml["rows"][0]["from_me"] and ml["rows"][0]["preview"] == "Hey" and ml["rows"][1]["when"] == "12:14 AM", [(r["preview"], r["when"]) for r in ml["rows"][:2]])
+    T(283, [lst["app"], wl["app"], ml["app"]] == ["Messages", "WhatsApp", "Messenger"])
+    tk = _Page((255, 255, 255), 828, 200)
+    for q in range(26):                     # two ticks: a slanted stroke rising to the right
+        tk.box(100 + q, 60 + 26 - q, 104 + q, 64 + 26 - q, (120, 120, 125))
+        if q < 10:
+            tk.box(90 + q, 76 + q, 94 + q, 80 + q, (120, 120, 125))
+    tk.words(140, 62, 20, (120, 120, 125), 26)
+    tk2 = _Page((255, 255, 255), 828, 200)
+    tk2.words(90, 62, 24, (120, 120, 125), 26)
+    T(275, has_ticks(tk.pix(), (88, 58, 420, 92, (255, 255, 255), 0.4)) and not has_ticks(tk2.pix(), (88, 58, 420, 92, (255, 255, 255), 0.4)) and TICK_RE.match("Vv Do we have soda?"))
+    ll = _read_drawn(draw_list((255, 255, 255), (0, 0, 0), (140, 140, 146), five[:2] + [{"name": 34, "date": False}] + five[3:]), {"title": ["Messages"], "name": names, "preview": pv, "when": whens[:2] + whens[3:]}, shot=REF)
+    T(278, [r["name"] for r in ll["rows"]] == names and ll["rows"][2]["when"] == "", [r["name"] for r in ll["rows"]])
+    bl = _read_drawn(draw_list((255, 255, 255), (0, 0, 0), (140, 140, 146), five[:4] + [{"name": 0, "lines": 0}] + five[5:]), {"title": ["Messages"], "name": names[:4] + names[5:], "preview": pv, "when": whens}, shot=REF)
+    T(279, len(bl["rows"]) == 6 and bl["rows"][4]["name_missing"] and bl["rows"][4]["when"] == whens[4], [(r["name"], r["when"]) for r in bl["rows"]])
+    T(280, all(MEDIA_RE.match(x) for x in ("(6) Photo", "Video", "Voice message 0:14")) and MEDIA_RE.match("@ Photo").group(1) == "Photo" and not MEDIA_RE.match("Photo of my dog"))
+    fl = _read_drawn(draw_list((255, 255, 255), (0, 0, 0), (140, 140, 146), five, frame=0), {"title": ["Messages"], "name": names, "preview": pv, "when": whens}, shot=REF)
+    T(282, [r["name"] for r in fl["rows"]] == names and fl["rows"][0]["when"] == whens[0], [(r["name"], r["when"]) for r in fl["rows"]])
+
+    def fbrow(prev, name="Ann", raw=""):
+        r = new_row(name, "i.png", raw)
+        fill_preview(r, prev)
+        return r
+    gif, _ = _read_demo(_demo_inbox(4), ["Ann", "You sent a GIF. - Sun", "Bea", "Hi - Sun", "Cora", "Yo - Sun", "Dee", "Ok - Sun"], shot=REF)
+    T(284, gif["rows"][0]["from_me"] and not gif["rows"][1]["from_me"], [(r["preview"], r["from_me"]) for r in gif["rows"]])
+    T(251, wl["rows"][0].get("group") is None and _read_drawn(draw_list((255, 255, 255), (0, 0, 0), (140, 140, 146), five), {"title": ["Messages"], "name": ["Sam & Pat"] + names[1:], "preview": pv, "when": whens}, shot=REF)["rows"][0]["group"])
+    T(285, is_nudge("Brighten Wanda's day by...") and is_nudge("Say hi to your new match") and not is_nudge("You brighten my day") and not is_nudge("Hi! How are you?"))
+    nr = {"type": "inbox", "file": "i.png", "notes": [], "app": "", "shot": REF.isoformat(), "rows": [dict(fbrow("Brighten Wanda's day by... - Sun", "Wanda"), shot=REF.isoformat()), dict(fbrow("Hey there - Sun", "Paula"), shot=REF.isoformat())]}
+    T(285, [i["name"] for i in waiting(merge([nr]), REF)[0]] == ["Paula"])
+    im8 = _demo_inbox(6)
+    im8.box(170, 240, 800, 296, (255, 255, 255))        # the first name is above the screen edge
+    pieces_rows = inbox_rows(im8.pix())
+    T(286, pieces_rows[0][0] is None and _read_demo(im8, ["one - Sun"] + ["Chat", "hi - Sun"] * 5, shot=REF)[0]["rows"][0]["name"] == "Chat", pieces_rows[:1])
+    T(287, name_said("Hey its Nora") == "Nora" and name_said("This is Amy from the app") == "Amy" and name_said("Paula here!") == "Paula" and name_said("It's Monday already") == "" and name_said("I'm Good") == "")
+
+
+def new_words(T, td, full=False):
+    import contextlib
+    REF = datetime.datetime(2026, 12, 22, 14, 55)        # a Tuesday
+    n_print = len(prints())
+    # ---- wording lists, entry by entry
+    flat = lambda xs: ", ".join(xs)[:200]
+    bad = [p for p, (w, l) in lex("scam")[1].items() if (w, l) not in lex_scam("Ok so " + p + " please")]
+    T(288, len(lex("scam")[1]) >= 180 and not bad, flat(bad))
+    calm = ["Hey how was your day", "I work at the hospital so my schedule is crazy", "We had so much fun at the game", "Can you send me your number", "Take a pic and send it to me", "My dad was in the army", "Lol I need coffee",
+            "I have a card game tonight", "That is a great point!", "I don't do crypto or gift cards", "Send me the recipe", "I love to fish and cook", "My camera roll is full of dogs", "Let's go away this weekend", "I need to cash in my rewards"]
+    T(288, all(scam_signals(x)[0] == 0 for x in calm), [x for x in calm if scam_signals(x)[0]])
+    bad = [p for p in lex("asks")[1] if not asks_unmarked(p.capitalize())]
+    T(289, len(lex("asks")[1]) >= 150 and not bad, flat(bad))
+    T(289, asks_unmarked("Good, hbu") and asks_unmarked("Hey! How was your day") and not asks_unmarked("I told him how are you") and not asks_unmarked("What time is it?") and annotate({"raw": "", "flags": [], "text": "Not much wyd"})["questions"])
+    bad = [p for p in lex("stop")[1] if not says_stop(p.capitalize() + ".")]
+    T(290, len(lex("stop")[1]) >= 40 and not bad and not says_stop("Let's go away this weekend") and not says_stop("I'm not interested in games"), flat(bad))
+    bad = [p for p in lex("handover")[1] if not offers_number("Ok " + p)]
+    nc = annotate({"raw": "", "flags": [], "text": "Here is my number"})
+    T(291, not bad and nc["number_coming"] and not annotate({"raw": "", "flags": [], "text": "Here is my number 225-555-0142"})["number_coming"], flat(bad))
+    T(292, scam_signals("Can you send me your number")[0] == 0 and scam_signals("Take a pic and send it to me")[0] == 0 and scam_signals("Can you send me $50")[0] >= 3 and scam_signals("cash app me $20")[0] >= 3 and scam_signals("please send me some money")[0] >= 3)
+    ts_ = [o for v in lex("towns")[1].values() for o in v]
+    bad = [o[0] for o in ts_ if not any(t["town"] == o[0] and t["miles"] == o[2] for t in towns_in("I live in %s, %s" % (o[0], o[1])))]
+    T(293, len(ts_) >= 400 and not bad and town_miles("Denham Springs, Louisiana") == 14 and town_miles("Nowhere") is None, flat(bad))
+    T(293, towns_in("I'm from Prairieville")[0]["miles"] == 16 and towns_in("My friend Walker is here") == [] and towns_in("we went to central park") == [])
+
+    def chat_of(texts, name="Paula", app="Hinge", start=datetime.datetime(2026, 12, 17, 9, 0), **k):
+        ms = []
+        for n, (sd, t) in enumerate(texts):
+            ms.append(annotate(tag_kind(make_msg(sd, [{"raw": t, "clean": t, "conf": -1, "flags": set()}], "c.png", n, (start + datetime.timedelta(hours=n)).isoformat(timespec="minutes"))), "", start))
+        return dict({"type": "chat", "file": "c.png", "name": name, "messages": ms, "notes": [], "town": "", "app": app, "photo": None, "shot": REF.isoformat()}, **k)
+    hm = merge([chat_of([(ME, "Where you from"), (HER, "I live in Lake Charles")])])["chats"][0]
+    T(294, hm["town"] == "Lake Charles, Louisiana" and hm["miles"] == 121, (hm["town"], hm["miles"]))
+    T(295, "about 121 miles away" in waiting(merge([chat_of([(HER, "I live in Lake Charles")])]), REF)[0][0]["marks"] and "about 14 miles" not in str(waiting(merge([chat_of([(HER, "I live in Denham Springs")])]), REF)))
+    sw = [(k, p) for line in LEX_SCREEN.strip().split("\n") for k, ps in [line.split("|", 1)] for p in ps.split(";")]
+    bad = [p for k, p in sw if not screen_word(p) and despace(p)]
+    T(296, len(sw) >= 165 and not bad and screen_word("see you at 7") is None and screen_word("Type a message") == "composer", flat(bad))
+
+    # ---- plans, entry by entry
+    bad = ["%s -> %s" % (p, [(g["date"], g["time"]) for g in plans_in("Let's meet " + p, REF)]) for p, d, t in lex("plans")[1] if [(g["date"], g["time"]) for g in plans_in("Let's meet " + p, REF)][:1] != [(d, t)]]
+    T(297, len(lex("plans")[1]) >= 120 and not bad, flat(bad))
+    day = lambda x: [(g["date"], g["time"]) for g in plans_in(x, REF)]
+    T(297, day("Dinner Dec 27 at 7?") == [("2026-12-27", "19:00")] and day("Free on 1/3?") == [("2027-01-03", "")] and day("Lunch the 27th?") == [("2026-12-27", "")])
+    T(298, day("Let's meet Mardi Gras day") == [("2027-02-09", "")] and _easter(2027) == datetime.date(2027, 3, 28) and _easter(2025) == datetime.date(2025, 4, 20) and _nth(2027, 11, 3, 4) == datetime.date(2027, 11, 25) and day("Merry Christmas Eve! Happy holidays") == [])
+    T(299, day("Are you free this weekend?") == [("2026-12-26", "")] and day("dinner next Friday?") == [("2027-01-01", "")] and day("want to meet in 3 days") == [("2026-12-25", "")])
+    T(300, day("Drinks Friday at quarter to 8") == [("2026-12-25", "19:45")] and day("lunch at noon Saturday") == [("2026-12-26", "12:00")] and day("meet around 6ish tomorrow") == [("2026-12-23", "18:00")])
+    T(301, day("Let's meet in 2 hours") == [("2026-12-22", "16:55")] and day("coffee in 45 min?") == [("2026-12-22", "15:40")])
+    T(302, day("We had dinner last Friday") == [] and day("I go to lunch with mom every Sunday") == [] and day("I have 2 kids, want to meet?") == [])
+    T(303, day("Dinner Friday at 9?") == [("2026-12-25", "21:00")] and day("Breakfast Saturday at 9?") == [("2026-12-26", "09:00")])
+
+    # ---- texts, timeline, reminders
+    box = {"in": [{"id": "a1", "at": "2026-12-18T15:00:00Z", "sender": "Paula", "number": "+12255550142", "text": "Hey its Paula from Hinge, wyd"},
+                  {"id": "a2", "at": 1797700000000, "sender": "", "number": "5045550188", "text": "Send me a gift card", "scam": True},
+                  {"id": "a3", "at": "2026-12-19T10:00:00", "sender": "Test", "number": "2255550100", "text": "test", "test": True}],
+           "sent": [{"id": "b1", "at": "2026-12-20T10:00:00", "to": "5045550188"}]}
+    f = os.path.join(td, "box.json")
+    save_text(f, json.dumps(box))
+    tx = read_texts(f, default_opts(shot=REF))
+    T(304, [c["name"] for c in tx] == ["Paula", "(504) 555-0188"] and tx[0]["messages"][0]["questions"] and tx[1]["messages"][0]["scam"] >= 3 and tx[1]["messages"][-1]["side"] == ME, [(c["name"], len(c["messages"])) for c in tx])
+    save_text(os.path.join(td, "box2.json"), json.dumps({"in:1": box["in"][0], "sent:1": {"at": "2026-12-20T10:00:00", "to": "2255550142"}}))
+    T(304, [m["side"] for m in read_texts(os.path.join(td, "box2.json"), default_opts(shot=REF))[0]["messages"]] == [HER, ME])
+    with contextlib.redirect_stdout(io.StringIO()) as cap:
+        main(["--texts", f, "--config", os.path.join(td, "none.json"), "--waiting"])
+    T(304, "Paula" in cap.getvalue(), cap.getvalue())
+    here = datetime.datetime(2026, 12, 18, 15, 0, tzinfo=datetime.timezone.utc).astimezone().replace(tzinfo=None).isoformat(timespec="minutes")
+    T(305, local_time("2026-12-18T15:00:00Z") == here == local_time(int(datetime.datetime(2026, 12, 18, 15, 0, tzinfo=datetime.timezone.utc).timestamp() * 1000)) and local_time("2026-12-18T09:00") == "2026-12-18T09:00" and local_time("soon") is None)
+    a_ = chat_of([(ME, "Hi Paula"), (HER, "Hi! text me 225-555-0142")])
+    tl = timelines({"chats": merge([a_] + tx)["chats"]})
+    k1 = next(t for t in tl if t["name"] == "Paula")
+    T(306, k1["apps"] == ["Hinge", "Texts"] and [e["text"][:6] for e in k1["events"]] == ["Hi Pau", "Hi! te", "Hey it"] and len(tl) == 2, tl)
+    lines_ = "\n".join(timeline_lines({"chats": merge([a_] + tx)["chats"]}))
+    T(306, "Paula (Hinge + Texts)" in lines_ and "Thu Dec 17, 2026" in lines_ and "[Texts]" in lines_, lines_)
+    b_ = chat_of([(HER, "Hello")], name="Paula B", app="Messenger")
+    T(307, len(timelines({"chats": merge([a_, b_])["chats"]})) == 2 and len(timelines({"chats": merge([a_, b_])["chats"]}, {"Paula": ["Paula B"]})) == 1
+      and len(same_people([dict(a_, photo=[10] * 108), dict(b_, photo=[12] * 108)])) == 1 and len(same_people([a_, dict(b_, name="Paula")])) == 2)
+    old = merge([chat_of([(HER, "You there")], start=datetime.datetime(2026, 12, 18, 9, 0)), chat_of([(HER, "Hi")], name="Amy", start=datetime.datetime(2026, 12, 21, 9, 0))])
+    w, q, al = waiting(old, REF)
+    first = due(w, 3)
+    T(308, [(i["name"], i["days"], i["step"]) for i in first] == [("Paula", 4, 3)], first)
+    ics = reminder_ics(first, REF)
+    T(309, "SUMMARY:Answer Paula" in ics and "DTSTART:20261222T183000" in ics and "BEGIN:VALARM" in ics and reminder_ics([], REF) == "" and "DTSTART:20261223T183000" in reminder_ics(first, REF.replace(hour=20)), ics)
+    w, hist = remember({}, w, q, al, REF)
+    mark_nudged(hist, due(w, 3))
+    w2, h2 = remember(json.loads(json.dumps(hist)), *waiting(old, REF)[:3], REF)
+    later = REF + datetime.timedelta(days=4)
+    w3, _ = remember(json.loads(json.dumps(hist)), *waiting(old, later)[:3], later)
+    T(310, due(w2, 3) == [] and [(i["name"], i["step"]) for i in due(w3, 3)] == [("Paula", 7), ("Amy", 3)] or [(i["name"], i["step"]) for i in due(w3, 3)] == [("Amy", 3), ("Paula", 7)], [(i["name"], i["days"], i.get("nudged")) for i in w3])
+    note = os.path.join(td, "bill.txt")
+    save_text(note, "Total due $45.10 on 12/30/2026\nCall 225-555-0142\n")
+    with contextlib.redirect_stdout(io.StringIO()) as cap, contextlib.redirect_stderr(io.StringIO()):
+        rc = main(["doc", note, "--private"])
+    T(311, rc == 0 and "45.10" in cap.getvalue() and len(DOC_B85) > 20000, (rc, cap.getvalue()[:200]))
+    with contextlib.redirect_stdout(io.StringIO()) as cap:
+        main(["--entries"])
+    el = cap.getvalue()
+    T(312, el.count("\n") > 1100 and "Denham Springs, Louisiana: 14" in el and "verification code" in el, el.count("\n"))
+    T(313, config_problems({"aliases": {"Paula": ["Paula B"]}, "my_names": ["Owen"], "remind": 3}) == [] and len(config_problems({"aliases": [], "remind": "3"})) == 2, config_problems({"aliases": [], "remind": "3"}))
+    if full:                                # every single emoji, drawn and named again
+        wrong = []
+        for n, (c, asp, v) in enumerate(prints()):
+            fill = ((142, 101, 242), (244, 245, 249), (0, 0, 0))[n % 3]
+            grid = [min(255, v[k + i] + (1 - v[k + 3] / 255.0) * fill[i]) for k in range(0, len(v), 4) for i in range(3)]
+            who, d, _ = match_print(grid, asp, fill)
+            if who != c and d > 0.01:       # a few emoji share one picture, such as two sizes of a white square
+                wrong.append(c)
+        T(252, not wrong, "".join(wrong))
+        print("emoji checked one by one: %d, wrong: %d" % (n_print, len(wrong)))
 
 
 if __name__ == "__main__":
