@@ -7,18 +7,27 @@
     ictrl-ocr bill.pdf --total --dates  just the total and the dates
     ictrl-ocr last --contact "Ann Example"    a contact card from what it finds
     ictrl-ocr screen --app com.apple.Preferences    an app's screen (iCTRL runner)
+    ictrl-ocr last 3 --chat             who wrote what in three chat screenshots
+    ictrl-ocr receipts Receipts --xlsx spending    a folder of receipts as a sheet
+    ictrl-ocr evidence photo.png --note "leak under the sink"    dated, fingerprinted
     ictrl-ocr search rent               every picture read before that has "rent"
-    ictrl-ocr features                  all 100 features, numbered
+    ictrl-ocr test                      proves that it works on this iPhone
+    ictrl-ocr features                  all 200 features, numbered
     ictrl-ocr --help                    every option
 
 The reading is done on the iPhone by Apple's text recognition, through
 a-Shell's own `ocr` command (a-Shell 2.4.1, a-Shell mini 2.5.0 or later).
-Pictures are never changed and nothing is sent anywhere. What was read is kept
-in Documents/ictrl-ocr so that the same picture isn't read twice and `search`
-works; --private keeps nothing, `ictrl-ocr forget` deletes it.
+Pictures are never changed. Nothing is sent anywhere unless you ask for it:
+--translate, --shortcut and the options that open another app hand the text to
+it. What was read is kept in Documents/ictrl-ocr so that the same picture isn't
+read twice and `search` works; --private keeps nothing, `ictrl-ocr forget`
+deletes it.
 """
 
 import argparse
+import ast
+import base64
+import collections
 import contextlib
 import csv
 import datetime
@@ -26,6 +35,7 @@ import difflib
 import hashlib
 import html
 import io
+import itertools
 import json
 import os
 import re
@@ -43,7 +53,7 @@ import urllib.request
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.0"
+VERSION = "2.0"
 DOCS = os.environ.get("ICTRL_SETUP_DOCS") or os.path.join(os.path.expanduser("~"), "Documents")
 HOME = os.path.join(DOCS, "ictrl-ocr")
 SAVED = os.path.join(HOME, "readings.json")
@@ -132,9 +142,9 @@ FINDING THINGS
 69 --refs: invoice, case, account and order numbers
 70 --fields: every "Label: value"
 71 --vins: car VINs whose check digit is right
-72 --rows: screen text side by side on one line, as a table
+72 --rows: what stands side by side goes on one line (screen or picture)
 73 --todo: bullets and numbered lines as a checklist
-74 --everything: all of these in one report
+74 --everything: all of these, and 132, 133 and 167 to 180, in one report
 SEARCHING
 75 --find TEXT: only the lines with it
 76 --near: forgives misread letters (rn for m, 0 for O)
@@ -164,7 +174,120 @@ DOING THINGS
 98 wait TEXT 20 --app BUNDLE-ID: waits up to 20 seconds for it to appear
 99 rename FILES: proposes names from what they say; --yes does it
 100 forget: deletes every saved reading
+CHAT SCREENSHOTS
+101 --chat: who wrote what, by the side each bubble is on: "Me:" and "Them:"
+102 --me NAME --them NAME: with --chat, their names instead
+103 --only me or --only them
+104 with --chat, times and dates in the middle become notes: -- Today 9:41 AM --
+105 with --chat, each bubble is one paragraph, however it was wrapped
+106 --chat with several screenshots: one conversation, each message once
+107 --chat --json or --csv: a "who" for each message
+108 --chat --stats: messages and words of each side
+109 --chat --phones (or --dates, --amounts ...): and who wrote it
+110 --unanswered: what they asked since my last message (with --chat)
+HOW THE PAGE IS LAID OUT
+111 --blocks: each block of text as one paragraph
+112 --columns: newspaper columns, the left one first
+113 --table: rows and cells, with or without ruled lines (also --csv, --md)
+114 --trim: cuts off the empty edges
+115 --auto: looks at the picture and picks the clean-up it needs
+116 check FILES: why a picture is hard to read, and what helps
+117 about FILES: size, date taken and camera
+118 about says when a photo carries the place it was taken
+119 clean-copy FILES: a copy without place, date and camera
+RECEIPTS AND BILLS
+120 receipts FILES: date, store and total of each, and of all
+121 receipts reads the store's name off the top
+122 receipts gives tax and tip
+123 receipts tells how it was paid, with the card's last four digits
+124 receipts --items: every thing bought and its price
+125 receipts checks that the prices add up to the total
+126 receipts counts a receipt photographed twice once
+127 receipts --by month
+128 receipts --by store
+129 receipts --by kind: groceries, gas, pharmacy, eating out, home, other
+130 --xlsx FILE: an Excel sheet, money as numbers (also of tables and finds)
+131 receipts --csv or --json
+132 --due: what a bill asks for and by when
+133 --returns: the last day to take it back
+AN EVIDENCE LOG
+134 evidence FILES: logs each picture with its SHA-256 fingerprint and the time
+135 evidence FILES --note TEXT: what it shows
+136 evidence FILES --case NAME: a log for each matter
+137 evidence keeps an untouched, read-only copy of each file
+138 evidence writes down the date the photo itself gives
+139 evidence verify: is every file still as it was logged?
+140 evidence verify also finds log entries that were changed or removed
+141 evidence seal: one line that stands for the whole log, to e-mail to yourself
+142 evidence verify SEAL: is the log still the one that seal was made from?
+143 evidence list
+144 evidence find TEXT: in the notes and in the pictures' own words
+145 evidence export: one page with pictures, text and fingerprints
+146 evidence export --xlsx FILE, --csv or --json
+147 evidence export --checksums: a list any SHA-256 tool can check
+148 timeline FILES: every dated line from all of them, in order
+HANDING IT OVER
+149 --translate es: opens Google Translate with the text (it goes to Google)
+150 --language: which language it looks like
+151 --shortcut NAME: hands the text to one of my Shortcuts
+152 --open: opens the web address in it
+153 --map: opens its street address in Maps
+154 --call: its phone number, ready to dial
+155 --sms: a new text message to its phone number
+156 --mail: a new e-mail to its e-mail address
+157 --calendar: a calendar file with every date still to come
+158 pick: choose photos in Photos and read them (needs Limited Access)
+159 shortcut: how to make a one-tap Shortcut (--once deletes its copy after)
+READING IT RIGHT
+160 --doubt: reads twice and marks[?] the words that came out different
+161 --sure: only the lines both readings agree on
+162 learn WRONG RIGHT: fixes that from now on
+163 learned, and unlearn WRONG
+164 --names-from FILE: spells names as in my list or contacts file (.vcf)
+165 --no-caps: LINES IN CAPITALS become ordinary sentences
+166 --sensitive: what private things it shows, before I share it
+MORE TO FIND
+167 --percents
+168 --measures: weights, lengths and volumes
+169 --serials: serial, model and part numbers; IMEIs with a right check digit
+170 --flights
+171 --wifi: network name and password
+172 --people: names after Dr, Judge, Dear, From and the like
+173 --companies
+174 --headings
+175 --deadlines: dates after due, by, until, expires
+176 --laws: La. R.S., U.S.C., C.F.R. and case citations
+177 --hours: opening hours
+178 --isbns whose check digit is right
+179 --barcodes: UPC and EAN numbers whose check digit is right
+180 --ips: IP and MAC addresses
+181 --questions: every question it asks
+182 --top-words 10: the words that come back most
+183 --short 3: the three sentences that say the most
+WHAT WAS READ BEFORE
+184 search A B --all-words, or --any-word
+185 search TEXT --since 7d
+186 search TEXT --csv, --json or --xlsx FILE
+187 recent: the last ten readings
+188 show 2: the second of those again, for any option here
+189 --new: only pictures that weren't read before
+190 same FILES: which are the same picture, also resized or saved again
+191 sort FILES: into Receipts, Bills, Letters, Tickets ...; --yes does it
+192 --tag WORD: a label for this reading; search --tag WORD
+WHAT COMES OUT, TOO
+193 --docx FILE: a Word document
+194 --split: a text file for each picture
+195 --large: a page in large print
+196 --say --rate 40 --voice Samantha: slower, faster, another voice
+197 --first 5: only the first five lines or finds
+THE TOOL ITSELF
+198 test: reads a picture kept inside it, to prove it works on this iPhone
+199 update: puts the newest version in place, once it proves whole
+200 uninstall: --yes removes it and what it kept, not the evidence log
 """.replace("\\ufb01", "\ufb01")
+
+
+MADE = itertools.count()        # numbers for the files made along the way
 
 
 class Stop(Exception):
@@ -204,7 +327,7 @@ def plain_path(path, work):
     path = os.path.abspath(path)
     if re.fullmatch(r"[\w./-]+", path, re.ASCII):
         return path
-    copy = os.path.join(work, "in-%d%s" % (len(os.listdir(work)), os.path.splitext(path)[1].lower()))
+    copy = os.path.join(work, "in-%d%s" % (next(MADE), os.path.splitext(path)[1].lower()))
     shutil.copyfile(path, copy)
     return copy
 
@@ -222,7 +345,8 @@ def engine(path, opts):
         if "unsupported language" in why:
             raise Stop("Text recognition here doesn't know the language \"%s\"%s." % (
                 why.rsplit(":", 1)[-1].strip(), " in --fast" if opts.fast else ""))
-        raise OSError(re.sub(r"^ocr: (?:%s: )?" % re.escape(path), "", why) or "it can't be read")
+        why = why.rsplit("%s: " % path, 1)[-1]          # what came before it is the system's own chatter
+        raise OSError(re.sub(r"^ocr: ", "", why) or "it can't be read")
     return [line for line in text.splitlines() if line.strip()]
 
 
@@ -296,6 +420,8 @@ def preparation(opts, size):
     if opts.part:
         side, area = PARTS[opts.part]
         args += ["-gravity", side, "-crop", area, "+repage", "+gravity"]
+    if opts.trim:
+        args += ["-fuzz", "10%", "-trim", "+repage", "-bordercolor", "white", "-border", "20"]
     if opts.gray or opts.bw is not None:
         args += ["-colorspace", "Gray"]
     if opts.invert:
@@ -317,15 +443,94 @@ def preparation(opts, size):
     return args
 
 
-def magick(path, args, work):
+def magick(path, args, work, end=".png"):
     """A new picture made from `path`; `path` itself is only read."""
-    out = os.path.join(work, "out-%d.png" % len(os.listdir(work)))
+    out = os.path.join(work, "out-%d%s" % (next(MADE), end))
+    if picture_kind(path) in ("HEIC", "WebP"):
+        path = by_apple(path, work)
     status, _, err = command(["magick", path, "-auto-orient"] + args + [out])
     if status == 127:
-        raise OSError("this %s has no ImageMagick (its magick command)" % app_name())
+        raise OSError("this %s has no magick command" % app_name())
     if status or not os.path.isfile(out):
-        why = " ".join(err.decode("utf-8", "replace").split())
-        raise OSError("the picture can't be prepared" + (" (%s)" % why[:120] if why else ""))
+        if picture_kind(path) is None or re.search(rb"improper|insufficient|[Ee]xpected|corrupt|premature|zero.length|no decode delegate|unable to open", err, re.I):
+            raise OSError("the picture can't be prepared: the file is damaged or isn't a picture")
+        why = re.sub(r"\s*[`'/@].*", "", " ".join(err.decode("utf-8", "replace").split()))
+        raise OSError("the picture can't be prepared" + (" (%s)" % why[:100] if why else ""))
+    return out
+
+
+def picture_kind(path):
+    """What a picture is by its first bytes, whatever its name says; None: none of these."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(32)
+    except OSError:
+        return None
+    if head[4:8] == b"ftyp" and re.search(rb"hei[cxms]|hev[cxms]|mif1|msf1|avif", head[8:]):
+        return "HEIC"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "WebP"
+    for kind, begins in (("PNG", b"\x89PNG"), ("JPEG", b"\xff\xd8\xff"), ("GIF", b"GIF8"), ("BMP", b"BM"), ("TIFF", b"II*\0"), ("TIFF", b"MM\0*"),
+                         ("PDF", b"%PDF"), ("PPM", b"P6")):
+        if head.startswith(begins):
+            return kind
+    return None
+
+
+def by_apple(path, work):
+    """A HEIC or WebP picture as a PNG, the right way up, made by the system's own
+    ImageIO: a-Shell's ImageMagick (7.0.10, with jpeg, png and tiff) opens
+    neither, and an iPhone's camera takes HEIC unless it is told otherwise."""
+    out = os.path.join(work, "apple-%s.png" % hashlib.sha256(os.path.abspath(path).encode()).hexdigest()[:16])
+    if os.path.isfile(out):
+        return out
+    sorry = "only plain reading works on a %s picture here; save it as a JPEG first" % picture_kind(path)
+    try:
+        import ctypes
+        place = "/System/Library/Frameworks/%s.framework/%s"
+        cf, image_io = [ctypes.CDLL(place % (name, name)) for name in ("CoreFoundation", "ImageIO")]
+    except (ImportError, OSError):
+        raise OSError(sorry) from None
+    ref, held = ctypes.c_void_p, []
+
+    def call(library, name, gives, *args):
+        function = getattr(library, name)
+        function.restype, function.argtypes = gives, [kind for kind, _ in args]
+        got = function(*[value for _, value in args])
+        if gives is ref:
+            if not got:
+                raise OSError("the file is damaged or isn't a picture")
+            held.append(got)
+        return got
+
+    def constant(library, name):
+        return ref.in_dll(library, name).value
+
+    def url(name):
+        raw = os.fsencode(name)
+        return call(cf, "CFURLCreateFromFileSystemRepresentation", ref, (ref, None), (ctypes.c_char_p, raw), (ctypes.c_long, len(raw)), (ctypes.c_bool, False))
+    try:
+        side = ctypes.c_int(8192)
+        most = call(cf, "CFNumberCreate", ref, (ref, None), (ctypes.c_long, 9), (ref, ctypes.addressof(side)))
+        yes = constant(cf, "kCFBooleanTrue")
+        wanted = {"kCGImageSourceCreateThumbnailFromImageAlways": yes, "kCGImageSourceCreateThumbnailWithTransform": yes,
+                  "kCGImageSourceThumbnailMaxPixelSize": most}
+        keys, values = (ref * 3)(*[constant(image_io, k) for k in wanted]), (ref * 3)(*wanted.values())
+        calls = [ctypes.addressof(ctypes.c_char.in_dll(cf, "kCFTypeDictionary%sCallBacks" % k)) for k in ("Key", "Value")]
+        settings = call(cf, "CFDictionaryCreate", ref, (ref, None), (ref, ctypes.addressof(keys)), (ref, ctypes.addressof(values)), (ctypes.c_long, 3),
+                        (ref, calls[0]), (ref, calls[1]))
+        source = call(image_io, "CGImageSourceCreateWithURL", ref, (ref, url(path)), (ref, None))
+        image = call(image_io, "CGImageSourceCreateThumbnailAtIndex", ref, (ref, source), (ctypes.c_size_t, 0), (ref, settings))
+        png = call(cf, "CFStringCreateWithCString", ref, (ref, None), (ctypes.c_char_p, b"public.png"), (ctypes.c_uint32, 0x08000100))
+        target = call(image_io, "CGImageDestinationCreateWithURL", ref, (ref, url(out)), (ref, png), (ctypes.c_size_t, 1), (ref, None))
+        call(image_io, "CGImageDestinationAddImage", None, (ref, target), (ref, image), (ref, None))
+        if not call(image_io, "CGImageDestinationFinalize", ctypes.c_bool, (ref, target)):
+            raise OSError(sorry)
+    except (AttributeError, ValueError):
+        raise OSError(sorry) from None
+    finally:
+        for thing in reversed(held):
+            call(cf, "CFRelease", None, (ref, thing))
     return out
 
 
@@ -348,6 +553,7 @@ def read_picture(path, opts, work):
     """(lines, how it was read) for one picture or PDF."""
     path = plain_path(path, work)
     size = picture_size(path)
+    opts, auto = automatic(path, size, opts, work)
     asked = preparation(opts, size)
     is_pdf = path.lower().endswith(".pdf")
     if asked and is_pdf:
@@ -371,6 +577,8 @@ def read_picture(path, opts, work):
     lines, how = once(path, size)
     if is_pdf:
         return lines, how
+    if opts.doubt or opts.sure:
+        return read_twice(lines, path, opts, work, once), "read twice" + auto
     if opts.best:
         tried = [(quality(lines), lines, how or "as it is")]
         for name, args in VARIANTS:
@@ -381,7 +589,7 @@ def read_picture(path, opts, work):
                 continue
             tried.append((quality(got), got, name))
         _, lines, how = max(tried, key=lambda t: t[0])
-        return lines, "best: " + how
+        return lines, "best: " + how + auto
     if not lines and not asked:
         for name, args in VARIANTS:
             try:
@@ -391,7 +599,7 @@ def read_picture(path, opts, work):
                 break
             if lines:
                 return lines, "second try: " + name
-    return lines, how
+    return lines, (how + auto).lstrip("; ")
 
 
 VARIANTS = (
@@ -421,6 +629,729 @@ def quality(lines):
         else:
             bad += len(core)
     return good - bad
+
+
+# ------------------------------------------------------------- how a picture is laid out
+
+ACROSS = 800                    # a page is looked at in a copy this many dots wide
+
+
+def raster(path, args, work):
+    """(width, height, RGB bytes) of a small copy of a picture, to be looked at in here."""
+    out = magick(path, ["-background", "white", "-alpha", "remove", "-alpha", "off"] + args + ["-depth", "8"], work, ".ppm")
+    with open(out, "rb") as f:
+        data = f.read()
+    os.remove(out)
+    m = re.match(rb"P6\s+(?:#[^\n]*\n)*(\d+)\s+(\d+)\s+255\s", data)
+    if not m:
+        raise OSError("the picture can't be looked at")
+    return int(m.group(1)), int(m.group(2)), data[m.end():]
+
+
+def commonest(values):
+    """The value most of them are near: a page's own colour, whatever noise there is on it."""
+    counts = collections.Counter(values)
+    return max(counts, key=lambda v: sum(counts.get(v + d, 0) for d in range(-3, 4)))
+
+
+def apart(value, least):
+    """A table for bytes.translate: 1 for a byte that is `least` or more away from `value`."""
+    return bytes(1 if abs(v - value) >= least else 0 for v in range(256))
+
+
+def runs(flags, bridge=0):
+    """[(first, after last)] of the stretches where `flags` is true, joined over gaps of up to `bridge`."""
+    out = []
+    for i, on in enumerate(flags):
+        if not on:
+            continue
+        if out and i - out[-1][1] <= bridge:
+            out[-1][1] = i + 1
+        else:
+            out.append([i, i + 1])
+    return [(a, b) for a, b in out]
+
+
+class Sheet:
+    """Where there is ink on a page, one byte a dot, with ruled lines taken out."""
+
+    def __init__(self, path, size, work):
+        self.path, self.work = path, work
+        self.part = min(1.0, ACROSS / size[0])
+        self.w, self.h, rgb = raster(path, ["-colorspace", "Gray"] + STRETCH + ["-resize", "%.4f%%" % (100 * self.part)], work)
+        gray = rgb[::3]
+        paper = commonest(gray[::3])
+        self.dark = paper < 128
+        self.ink = bytearray(gray.translate(apart(paper, 70)))
+        self.level, self.upright = [], []       # ruled lines: rows and columns
+        self.filled = []                        # bands of color with text left open in them
+        self.take_out_rules()
+
+    def take_out_rules(self):
+        w, long = self.w, max(20, self.w * 15 // 100)
+        solid = []
+        for y in range(self.h):
+            found = [m.span() for m in re.finditer(rb"\x01{%d,}" % long, bytes(self.ink[y * w:(y + 1) * w]))]
+            solid.append(found)
+        for top, end in runs([bool(s) for s in solid]):
+            if end - top >= 8:                  # a filled band: what stands out in it is its text
+                left, right = min(s[0][0] for s in solid[top:end]), max(s[-1][1] for s in solid[top:end])
+                self.filled.append((top, end))
+                for y in range(top, end):
+                    row = bytes(self.ink[y * w + left:y * w + right])
+                    self.ink[y * w + left:y * w + right] = row.translate(bytes([1, 0]) + bytes(254)) if y - top > 1 and end - y > 2 else bytes(len(row))
+                continue
+            for y in range(top, end):
+                for a, b in solid[y]:
+                    self.ink[y * w + a:y * w + b] = bytes(b - a)
+            if any(b - a >= w * 3 // 10 for s in solid[top:end] for a, b in s):
+                self.level.append((top, end))
+        for x in range(w):
+            for m in re.finditer(rb"\x01{48,}", bytes(self.ink[x::w])):
+                self.ink[x + m.start() * w:x + m.end() * w:w] = bytes(m.end() - m.start())
+                self.upright.append(x)
+
+    def bands(self, top=0, end=None, left=0, right=None):
+        """The rows of text between `top` and `end`, as (first row, after last row)."""
+        right = self.w if right is None else right
+        return [b for b in runs([self.ink.count(1, y * self.w + left, y * self.w + right) > 1 for y in range(top, self.h if end is None else end)], 1)
+                if b[1] - b[0] >= 3]
+
+    def across(self, top, end, least):
+        """The columns of ink between two rows, apart by `least` blank dots or more."""
+        used = [any(self.ink[top * self.w + x:end * self.w:self.w]) for x in range(self.w)]
+        out = []
+        for a, b in runs(used, least - 1):
+            # A line ruled between two columns parts them, however narrow the gap.
+            for x in sorted(set(self.upright)):
+                if a + 4 < x < b - 4 and not any(used[x - 2:x + 3]):
+                    out.append((a, x))
+                    a = x
+            out.append((a, b))
+        return [(a, b) for a, b in out if b - a >= 3 and any(used[a:b])]
+
+    def read(self, box, opts):
+        """The lines in (left, top, right, bottom), given in this sheet's dots."""
+        left, top, right, end = box
+        narrow = right - left <= 1.3 * (end - top)
+        left, top, right, end = max(0, left - 4), max(0, top - 3), min(self.w, right + 4), min(self.h, end + 3)
+        x, y, w, h = [int(v / self.part) for v in (left, top, right - left, end - top)]
+        args = ["-crop", "%dx%d+%d+%d" % (max(1, w), max(1, h), x, y), "+repage", "-colorspace", "Gray"]
+        if self.dark != any(a - 3 <= top and end <= b + 3 for a, b in self.filled):
+            args += ["-channel", "RGB", "-negate", "+channel"]
+        piece = magick(self.path, args + ["-bordercolor", "white", "-border", "20"], self.work)
+        try:
+            return by_itself(piece, opts, self.work) if narrow else [t for t in (tidy(line) for line in engine(piece, opts)) if t]
+        finally:
+            os.remove(piece)
+
+
+def by_itself(piece, opts, work):
+    """The text of a piece no wider than one character. Apple's recognition
+    passes over most single characters: a 2 in a cell, a K for an answer. It
+    does read three of them side by side in its fast mode, so that is asked, at
+    a few sizes, when the first answer isn't one letter or figure."""
+    lines = [t for t in (tidy(line) for line in engine(piece, opts)) if t]
+    if len(lines) == 1 and re.fullmatch(r"[^\W_]|[?!]+", lines[0]):
+        return lines
+    quick = argparse.Namespace(**dict(vars(opts), fast=True, lang="en"))
+    three = ["-duplicate", "2", "+append"]
+    for args in (three, ["-fuzz", "20%", "-trim", "+repage", "-bordercolor", "white", "-border", "10x20"] + three + ["-border", "20"], ["-resize", "60%"] + three):
+        made = magick(piece, args, work)
+        try:
+            words = "".join(engine(made, quick)).replace(" ", "")
+        except (OSError, Stop):
+            break
+        finally:
+            os.remove(made)
+        if len(words) == 3 and len(set(words)) == 1 and re.match(r"[A-Za-z0-9$?!|]", words):
+            # Alone, a tall stroke is a 1 and a ring a 0 far more often than a letter.
+            return [{"I": "1", "l": "1", "|": "1", "o": "0", "O": "0"}.get(words[0], words[0])]
+    return lines
+
+
+def shifted(bands, by):
+    return [(a + by, b + by) for a, b in bands]
+
+
+def in_blocks(path, size, opts, work):
+    """The page's blocks of text, each as one paragraph."""
+    sheet = Sheet(path, size, work)
+    lines = sheet.bands()
+    if not lines:
+        return []
+    spaces = sorted(b[0] - a[1] for a, b in zip(lines, lines[1:]))
+    usual = spaces[len(spaces) // 3] if spaces else 0
+    tall = sorted(b - a for a, b in lines)[len(lines) // 2]
+    blocks = [[lines[0]]]
+    for before, now in zip(lines, lines[1:]):
+        ruled = any(before[1] <= top and end <= now[0] for top, end in sheet.level)
+        if ruled or now[0] - before[1] > max(1.5 * usual, usual + 0.45 * tall):
+            blocks.append([])
+        blocks[-1].append(now)
+    if len(blocks) > 150:
+        raise OSError("this page has too many separate pieces to read block by block")
+    out = []
+    for block in blocks:
+        text = sheet.read((0, block[0][0], sheet.w, block[-1][1]), opts)
+        out += [one_paragraph(text)] if text else []
+    return out
+
+
+def one_paragraph(lines):
+    text = ""
+    for line in lines:
+        if re.search(r"[^\W\d_]-$", text) and line[:1].islower():
+            text = text[:-1] + line
+        else:
+            text = (text + " " + line).strip()
+    return text
+
+
+def row_by_row(path, size, opts, work):
+    """The page read a row at a time, so that what stands side by side comes out
+    side by side: Apple's recognition gives a receipt's things and its prices,
+    far apart on one line, as separate lines."""
+    sheet = Sheet(path, size, work)
+    lines = sheet.bands()
+    if not 2 <= len(lines) <= 200:
+        return engine(path, opts)
+    usual = sorted(b - a for a, b in lines)[len(lines) // 2]
+    out = []
+    for a, b in lines:
+        here = sheet.read((0, a, sheet.w, b), opts)
+        out += [" ".join(here)] if here and b - a <= 1.8 * usual else here      # taller: rows that touch, left as they are read
+    return out
+
+
+def parted(sheet, least, rows, steady=False):
+    """(first row, after last row, columns) of the part of the page that is set in
+    columns: a heading above it and a footer below are left out. None: there is
+    none. `steady`: a gap between two words of a heading isn't taken for the
+    gutter when the lines under it have a much wider one."""
+    lines, found = sheet.bands(), []
+    for left_out in range(9):
+        for below in range(min(3, left_out + 1)):
+            above = left_out - below
+            body = lines[above:len(lines) - below]
+            if len(body) < rows or len(body) < 0.4 * len(lines):
+                continue
+            columns = sheet.across(body[0][0], body[-1][1], least)
+            if len(columns) > 1:
+                found.append((min(b[0] - a[1] for a, b in zip(columns, columns[1:])), (body[0][0], body[-1][1], columns)))
+                if not steady:
+                    return found[0][1]
+    widest = max([gap for gap, _ in found] or [0])
+    return next((where for gap, where in found if gap >= 0.6 * widest), None)
+
+
+def in_columns(path, size, opts, work):
+    """The page's text a column at a time, left to right; the heading first, the footer last."""
+    sheet = Sheet(path, size, work)
+    found = parted(sheet, max(6, sheet.w * 22 // 1000), 3, True)
+    if found is None:
+        return engine(path, opts), "one column"
+    top, end, columns = found
+    out = sheet.read((0, 0, sheet.w, top - 4), opts) if sheet.bands(0, max(0, top - 1)) else []
+    for a, b in columns:
+        out += sheet.read((a, top, b, end), opts)
+    if sheet.bands(end):
+        out += sheet.read((0, end + 4, sheet.w, sheet.h), opts)
+    return out, "%d columns" % len(columns)
+
+
+def in_cells(path, size, opts, work):
+    """A table as rows of cells. Rows are parted by ruled lines when there are
+    any, else each line of text is a row."""
+    sheet = Sheet(path, size, work)
+    found = parted(sheet, max(5, sheet.w * 15 // 1000), 2)
+    if found is None:
+        raise OSError("no table was found in it: columns need a clear gap or a line between them")
+    top, end, columns = found
+    ruled = [line for line in sheet.level if top - 12 <= line[0] and line[1] <= end + 12]
+    if len(ruled) >= 3:
+        edges = [top - 1] + [b for _, b in ruled] + [end + 1]
+        rows = [(a, b) for a, b in zip(edges, edges[1:]) if sheet.bands(max(0, a), b)]
+    else:
+        rows = shifted(sheet.bands(top, end), top)
+    if len(rows) * len(columns) > 600:
+        raise OSError("this table is too large to read cell by cell (%d rows, %d columns)" % (len(rows), len(columns)))
+    out = []
+    for a, b in rows:
+        row = []
+        for left, right in columns:
+            inside = shifted(sheet.bands(max(0, a), b, left, right), max(0, a))
+            if not inside:
+                row.append("")
+                continue
+            y0, y1 = inside[0][0], inside[-1][1]
+            used = [x for x in range(left, right) if any(sheet.ink[y0 * sheet.w + x:y1 * sheet.w:sheet.w])]
+            row.append(one_paragraph(sheet.read((used[0], y0, used[-1] + 1, y1), opts)))
+        if any(row):
+            out.append(row)
+    return out
+
+
+# ------------------------------------------------------------- who wrote what in a chat
+
+def bubbles(path, size, work):
+    """([(who, box in the picture's dots, whether its text is lighter, "bubble",
+    "round" or "")] down a chat screenshot, whether the page behind is light). who:
+    "me" for a bubble at the right, "them" at the left, None for text that is
+    in no bubble (a time, "Delivered")."""
+    wide, tall = size
+    # A phone's screen is about 400 points wide: 2 points a dot across, 2 dots a point down.
+    w, h, rgb = raster(path, ["-resize", "%.4f%%x%.4f%%" % (100 * 201 / wide, 100 * 804 / wide)], work)
+    right = [rgb[(y * w + w - 1) * 3:(y * w + w) * 3] for y in range(h)]
+    left = [rgb[y * w * 3:y * w * 3 + 3] for y in range(h)]
+    behind = collections.Counter(left + right).most_common(1)[0][0]
+    ink = 0
+    for c in range(3):
+        ink |= int.from_bytes(rgb[c::3].translate(apart(behind[c], 16)), "big")
+    ink = ink.to_bytes(w * h, "big")
+    first, last = 0, h
+    screen = tall >= 1.6 * wide         # a whole screen, with its status bar and its box to type in
+    if tall >= 2 * wide:
+        first, last = int(0.14 * 4 * w), h - int(0.085 * 4 * w)
+    ink = bytearray(ink)
+    for y in range(h):          # ink from edge to edge: the app's own bars, a keyboard
+        if not first <= y < last or (ink[y * w] and ink[(y + 1) * w - 1]):
+            ink[y * w:(y + 1) * w] = bytes(w)
+    shapes, loose = [], []
+    waiting = pieces_of(bytes(ink), w)
+    while waiting:
+        rows = waiting.pop()
+        body = bubble_body(rows)
+        if body:            # two bubbles that something joins, such as a heart on a corner, are two
+            shapes.append(body)
+            waiting += [part for part in ([r for r in rows if r[1] < body[1]], [r for r in rows if r[1] >= body[3]]) if part and bubble_body(part)]
+        else:
+            loose.append((min(r[0] for r in rows), min(rows)[1], max(r[2] for r in rows), max(rows)[1] + 1))
+    # A small round picture of the writer, with a bubble beside it, isn't a bubble.
+    round_ = [s for s in shapes if s[2] - s[0] <= 22 and s[3] - s[1] <= 88 and abs(2 * (s[2] - s[0]) - (s[3] - s[1]) / 2) <= 8]
+    shapes = [s for s in shapes if s not in round_ or not any(o is not s and o[0] >= s[2] and o[1] < s[3] and o[3] > s[1] for o in shapes)]
+    out = []
+    for x0, top, x1, end in shapes:
+        side = x0 - (w - x1)
+        green = b"".join(rgb[(y * w + x0 + 3) * 3 + 1:(y * w + x1 - 3) * 3:3] for y in range(top + 10, end - 10))
+        own = commonest(green)
+        out.append((None if abs(side) < 0.06 * w else "me" if side > 0 else "them", (x0 + 3, top + 8, x1 - 3, end - 8),
+                    max(green) - own > own - min(green), "round" if (x0, top, x1, end) in round_ else "bubble"))
+    # What is left is text outside the bubbles: its letters, put together by rows.
+    loose = [b for b in loose if not any(s[0] <= b[0] and b[2] <= s[2] and s[1] <= b[1] and b[3] <= s[3] for s in shapes)]
+    tall_ = [False] * (h + 1)
+    for b in loose:
+        tall_[b[1]:b[3]] = [True] * (b[3] - b[1])
+    for top, end in runs(tall_, 1):
+        if end - top < 10 or (screen and top > 0.88 * h):
+            continue
+        here = [b for b in loose if b[1] >= top and b[3] <= end]
+        out.append((None, (min(b[0] for b in here) - 2, top - 3, max(b[2] for b in here) + 2, end + 3), sum(behind) < 384, ""))
+    out.sort(key=lambda o: o[1][1])
+    return [(who, (max(0, a) * wide // w, max(0, b) * tall // h, min(w, c) * wide // w, min(h, d) * tall // h), lighter, what)
+            for who, (a, b, c, d), lighter, what in out], sum(behind) >= 384
+
+
+def pieces_of(ink, w):
+    """The separate pieces of ink: for each, its stretches as (first dot, row, after last dot)."""
+    parent, stretches, above = [], [], []
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for y in range(len(ink) // w):
+        now = []
+        for m in re.finditer(rb"\x01+", ink[y * w:(y + 1) * w]):
+            me = len(parent)
+            parent.append(me)
+            stretches.append((m.start(), y, m.end()))
+            now.append(me)
+            for other in above:
+                if stretches[other][0] < m.end() and m.start() < stretches[other][2]:
+                    parent[root(other)] = root(me)
+        above = now
+    out = {}
+    for i, stretch in enumerate(stretches):
+        out.setdefault(root(i), []).append(stretch)
+    return list(out.values())
+
+
+def bubble_body(stretches):
+    """(left, top, right, bottom) of a filled shape as tall as a line of text and
+    its margins, without what sticks out of it (its tail, a heart on its corner);
+    None for anything else, such as a letter."""
+    rows = {}
+    for a, y, b in stretches:
+        left, right, count = rows.get(y, (a, b, 0))
+        rows[y] = (min(left, a), max(right, b), count + b - a)
+    if len(rows) < 44:
+        return None
+    (left, right), _ = collections.Counter((a, b) for a, b, _ in rows.values()).most_common(1)[0]
+    if right - left < 12 or sum(1 for a, b, n in rows.values() if n >= 0.92 * (b - a) and b - a >= 0.6 * (right - left)) < 12:
+        return None
+    inside = [y for y, (a, b, _) in rows.items() if min(b, right) - max(a, left) >= 0.6 * (right - left)]
+    return left, min(inside), right, max(inside) + 1
+
+
+def read_chat(path, size, opts, work):
+    """[[who, text]] down a chat screenshot."""
+    found, light = bubbles(path, size, work)
+    if not any(who for who, _, _, _ in found):
+        raise OSError("no chat bubbles can be told apart in it (a photo behind the chat hides them); without --chat it is read as plain text")
+    if len(found) > 400:
+        raise OSError("this picture has too many pieces for a chat")
+    out = []
+    for who, (x0, y0, x1, y1), lighter, bubble in found:
+        args = ["-crop", "%dx%d+%d+%d" % (x1 - x0, y1 - y0, x0, y0), "+repage", "-colorspace", "Gray"]
+        args += (["-channel", "RGB", "-negate", "+channel"] if lighter else []) + STRETCH
+        if lighter and bubble and light:        # what shows of the page at a round corner is black now: fill it in
+            args += ["-bordercolor", "black", "-border", "1", "-fill", "white", "-fuzz", "35%", "-floodfill", "+0+0", "black"]
+        args += (["-resize", "200%"] if size[0] < 800 else []) + ["-bordercolor", "white", "-border", "20"]
+        piece = magick(path, args, work)
+        text = one_paragraph(by_itself(piece, opts, work) if bubble and x1 - x0 <= 1.05 * (y1 - y0) else
+                             [t for t in (tidy(line) for line in engine(piece, opts)) if t])
+        os.remove(piece)
+        if bubble == "round" and not text and not who:
+            continue            # a button of the app's own; at a side it could be a message, so it is shown
+        if bubble:
+            out.append([who, text if re.search(r"[^\W_]|[?!.]", text) else "(a picture or emoji)"])
+        elif without_clock([text]) and re.search(r"[^\W_]", text):
+            out.append([None, text])
+    return out
+
+
+def laid_out(path, opts, work):
+    """(lines, how it was read, what else is known) for --chat, --blocks, --columns, --table and --rows."""
+    path = plain_path(path, work)
+    if path.lower().endswith(".pdf"):
+        raise OSError("--chat, --blocks, --columns, --table and --rows work on pictures, not on a PDF")
+    size = picture_size(path)
+    opts, auto = automatic(path, size, opts, work)
+    if opts.rows or opts.table:     # on a page that leans, a price would meet the row above or below its own
+        opts = argparse.Namespace(**dict(vars(opts), straighten=True))
+    asked = preparation(opts, size)
+    if asked or size is None:
+        path = magick(path, asked, work)
+        size = picture_size(path)
+    if opts.chat:
+        said = read_chat(path, size, opts, work)
+        return ["%s: %s" % (who.title(), text) if who else text for who, text in said], "chat" + auto, {"chat": said}
+    if opts.table:
+        rows = in_cells(path, size, opts, work)
+        return ["\t".join(row) for row in rows], "table" + auto, {"table": rows}
+    if opts.columns:
+        lines, how = in_columns(path, size, opts, work)
+        return lines, how + auto, {}
+    if opts.rows:
+        return row_by_row(path, size, opts, work), "row by row" + auto, {}
+    return in_blocks(path, size, opts, work), "blocks" + auto, {}
+
+
+# ------------------------------------------------------------- how good a picture is
+
+def measured(path, size, work):
+    """What decides whether a picture can be read: {blank, dark, tall, contrast, sharp, edge}."""
+    part = min(1.0, ACROSS / size[0])
+    w, h, rgb = raster(path, ["-colorspace", "Gray", "-resize", "%.4f%%" % (100 * part)], work)
+    gray = rgb[::3]
+    paper = commonest(gray[::3])
+    ink = gray.translate(apart(paper, 12))
+    count = ink.count(1)
+    if count < max(20, 0.0004 * w * h):
+        return {"blank": True}
+    lighter = sum(1 for v in gray[::3] if v > paper + 12) > sum(1 for v in gray[::3] if v < paper - 12)
+    rows = [ink.count(1, y * w, (y + 1) * w) for y in range(h)]
+    lines = [b - a for a, b in runs([r > 1 for r in rows], 1) if b - a >= 3]
+    tall = sorted(lines)[len(lines) // 2] / part if lines else 0
+    # Contrast and sharpness: at full size, where there is most to read.
+    high = min(size[1], 500)
+    step = max(1, int(high * part))
+    best = max(range(0, max(1, h - step + 1), max(1, step // 4)), key=lambda y: sum(rows[y:y + step]))
+    cols = [any(ink[best * w + x:min(h, best + step) * w:w]) for x in range(w)]
+    x0 = int(cols.index(True) / part) if True in cols else 0
+    cw, _, near = raster(path, ["-crop", "%dx%d+%d+%d" % (min(1000, size[0] - x0), high, x0, min(int(best / part), size[1] - high)), "+repage",
+                                "-colorspace", "Gray"], work)
+    near = near[::3]
+    far = sorted(abs(v - paper) for v in near if abs(v - paper) >= 12)
+    contrast = far[int(0.9 * (len(far) - 1))] if far else 0
+    jumps = sorted((abs(a - b) for y in range(0, len(near) - cw + 1, cw) for a, b in zip(near[y:y + cw - 1], near[y + 1:y + cw]) if abs(a - b) > 3), reverse=True)
+    sharp = jumps[len(jumps) // 50] / contrast if jumps and contrast else 1.0
+    edge = sum(1 for y in range(h) if any(ink[y * w:y * w + 2]) or any(ink[(y + 1) * w - 2:(y + 1) * w])) > 0.02 * h
+    return {"blank": False, "dark": paper < 110 and lighter, "tall": tall, "contrast": contrast, "sharp": sharp, "edge": edge}
+
+
+def advice(m):
+    """[(what is wrong, the option that helps or None)]"""
+    if m["blank"]:
+        return [("nothing stands out from the background: it looks blank", None)]
+    out = []
+    if 0 < m["tall"] < 17:
+        out.append(("the text is small (lines about %d dots high)" % m["tall"], "--bigger 3" if m["tall"] < 12 else "--bigger 2"))
+    if m["contrast"] < 90:
+        out.append(("the text is faint", "--contrast"))
+    if m["dark"]:
+        out.append(("light text on a dark background", "--invert"))
+    if m["sharp"] < 0.17:
+        out.append(("it is blurred: take it again, held still", None))
+    if m["edge"]:
+        out.append(("something touches the side", "--border"))
+    return out
+
+
+def automatic(path, size, opts, work):
+    """The options with what --auto adds to them, and a word on it."""
+    if not opts.auto or path.lower().endswith(".pdf"):
+        return opts, ""
+    if size is None:
+        path = magick(path, [], work)
+        size = picture_size(path)
+    opts = argparse.Namespace(**vars(opts))
+    added = [option for _, option in advice(measured(path, size, work)) if option]
+    for option in added:
+        name, _, value = option[2:].partition(" ")
+        setattr(opts, name, float(value) if value else True)
+    return opts, "; auto: " + (" ".join(added) or "nothing needed")
+
+
+def check(words, opts, work):
+    failed, poor = [], 0
+    for name, kind, path in sources(words or ["last"], opts, work, failed):
+        if kind != "picture" or path.lower().endswith(".pdf"):
+            failed.append((name, "only pictures are checked"))
+            continue
+        try:
+            path = plain_path(path, work)
+            size = picture_size(path)
+            if size is None:
+                path = magick(path, [], work)
+                size = picture_size(path)
+            said = advice(measured(path, size, work))
+        except OSError as e:
+            failed.append((name, e.strerror or str(e)))
+            continue
+        poor += bool(said)
+        say("%s: %s" % (name, "; ".join(w for w, _ in said) if said else "looks fine to read"))
+        fixes = [o for _, o in said if o]
+        if fixes:
+            say("  Try: ictrl-ocr %s %s   (or --auto)" % ('"%s"' % name if " " in name else name, " ".join(fixes)))
+    return after_failures(failed, 1 if poor else 0)
+
+
+def after_failures(failed, status):
+    for name, why in failed:
+        note("%s: %s." % (name, str(why).rstrip(".")))
+    return 2 if failed else status
+
+
+# ------------------------------------------------------------- what else a picture carries
+
+def tiff_tags(data, at, order):
+    """{tag: value} of one EXIF directory. Damaged ones give what can be read."""
+    sizes = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8}
+    out = {}
+    for i in range(min(200, int.from_bytes(data[at:at + 2], order))):
+        entry = data[at + 2 + 12 * i:at + 14 + 12 * i]
+        if len(entry) < 12:
+            break
+        tag, kind, count = int.from_bytes(entry[:2], order), int.from_bytes(entry[2:4], order), int.from_bytes(entry[4:8], order)
+        size = sizes.get(kind, 0) * count
+        if not size or size > 65536:
+            continue
+        start = int.from_bytes(entry[8:12], order)
+        raw = entry[8:8 + size] if size <= 4 else data[start:start + size]
+        if len(raw) < size:
+            continue
+        if kind == 2:
+            out[tag] = raw.split(b"\0")[0].decode("utf-8", "replace").strip()
+        elif kind in (3, 4, 9):
+            out[tag] = int.from_bytes(raw[:sizes[kind]], order)
+        elif kind in (5, 10):
+            parts = [int.from_bytes(raw[j:j + 4], order) for j in range(0, size, 4)]
+            out[tag] = [a / b if b else 0.0 for a, b in zip(parts[::2], parts[1::2])]
+        else:
+            out[tag] = raw
+    return out
+
+
+def camera_data(path):
+    """{taken, camera, place} from the EXIF in a JPEG, HEIC or PNG, as far as it is there."""
+    with open(path, "rb") as f:
+        data = f.read(60 << 20)
+    m = re.search(rb"(?:Exif\0\0|eXIf)(?=II\*\0|MM\0\*)", data)
+    if not m:
+        return {}
+    tiff = data[m.end():m.end() + (1 << 20)]
+    order = "little" if tiff[:2] == b"II" else "big"
+    main_ = tiff_tags(tiff, int.from_bytes(tiff[4:8], order), order)
+    detail = tiff_tags(tiff, main_[0x8769], order) if isinstance(main_.get(0x8769), int) else {}
+    where = tiff_tags(tiff, main_[0x8825], order) if isinstance(main_.get(0x8825), int) else {}
+    out = {}
+    taken = re.match(r"(\d{4}):(\d\d):(\d\d) (\d\d:\d\d:\d\d)", str(detail.get(0x9003) or main_.get(0x0132) or ""))
+    if taken:
+        out["taken"] = "%s-%s-%s %s" % taken.groups()
+    camera = " ".join(str(main_[t]) for t in (0x010F, 0x0110) if main_.get(t))
+    if camera:
+        out["camera"] = camera
+    if all(isinstance(where.get(t), list) and len(where[t]) == 3 for t in (2, 4)):
+        lat, long = [sum(v / d for v, d in zip(where[t], (1, 60, 3600))) for t in (2, 4)]
+        out["place"] = (round(-lat if where.get(1) == "S" else lat, 5), round(-long if where.get(3) == "W" else long, 5))
+    return out
+
+
+def about(words, opts, work):
+    failed, shown = [], 0
+    for name, kind, path in sources(words or ["last"], opts, work, failed):
+        if kind != "picture":
+            failed.append((name, "only pictures and PDFs"))
+            continue
+        try:
+            known, size, big = camera_data(path), picture_size(path), os.path.getsize(path)
+            if not big:
+                raise OSError("the file is empty")
+        except OSError as e:
+            failed.append((name, e.strerror or str(e)))
+            continue
+        shown += 1
+        say("%s: %s%s, %s" % (name, os.path.splitext(path)[1][1:].upper(), ", %d x %d" % size if size else "",
+                              "%.1f MB" % (big / 1e6) if big >= 1e5 else "%d KB" % max(1, round(big / 1e3))))
+        say("  Taken: " + known.get("taken", "it doesn't say"))
+        if "camera" in known:
+            say("  Camera: " + known["camera"])
+        if "place" in known:
+            say("  Place: %.5f, %.5f. Anyone you send this file to can see it." % known["place"])
+            say("  A copy without it: ictrl-ocr clean-copy %s" % ('"%s"' % name if " " in name else name))
+        else:
+            say("  Place: none in the file")
+    return after_failures(failed, 0 if shown else 1)
+
+
+def bare_jpeg(data):
+    """A JPEG without its camera data, comments and trailing pictures. The image
+    itself is copied as it is; which way up it goes is kept."""
+    if data[:2] != b"\xff\xd8":
+        raise OSError("it isn't a JPEG inside")
+    out, at, turned = [data[:2]], 2, None
+    while True:
+        while data[at:at + 2] == b"\xff\xff":
+            at += 1
+        if data[at:at + 2] == b"\xff\xd9":
+            out.append(b"\xff\xd9")
+            break
+        if data[at:at + 1] != b"\xff" or at + 4 > len(data):
+            raise OSError("this JPEG is damaged")
+        mark = data[at + 1]
+        size = int.from_bytes(data[at + 2:at + 4], "big")
+        body = data[at + 4:at + 2 + size]
+        if mark == 0xE1 and body[:6] == b"Exif\0\0":
+            order = "little" if body[6:8] == b"II" else "big"
+            turned = tiff_tags(body[6:], int.from_bytes(body[10:14], order), order).get(0x0112)
+        if not (mark == 0xFE or (0xE1 <= mark <= 0xEF and mark != 0xEE and body[:11] != b"ICC_PROFILE")):
+            out.append(data[at:at + 2 + size])
+        at += 2 + size
+        if mark == 0xDA:            # the image data runs to the next real marker
+            end = at
+            while True:
+                end = data.find(b"\xff", end)
+                if end < 0 or end + 1 >= len(data):
+                    raise OSError("this JPEG is cut short")
+                if data[end + 1] == 0 or 0xD0 <= data[end + 1] <= 0xD7:
+                    end += 2
+                elif data[end + 1] == 0xFF:
+                    end += 1
+                else:
+                    break
+            out.append(data[at:end])
+            at = end
+    if isinstance(turned, int) and 2 <= turned <= 8:
+        tiff = b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0" + bytes([turned]) + b"\0\0\0\0\0\0"
+        out.insert(1, b"\xff\xe1" + (len(tiff) + 8).to_bytes(2, "big") + b"Exif\0\0" + tiff)
+    return b"".join(out)
+
+
+def bare_png(data):
+    """A PNG without its camera data, texts and dates; the image is copied as it is."""
+    out, at = [data[:8]], 8
+    while at + 12 <= len(data):
+        size, kind = int.from_bytes(data[at:at + 4], "big"), data[at + 4:at + 8]
+        if kind not in (b"eXIf", b"tEXt", b"iTXt", b"zTXt", b"tIME"):
+            out.append(data[at:at + 12 + size])
+        at += 12 + size
+        if kind == b"IEND":
+            return b"".join(out)
+    raise OSError("this PNG is cut short")
+
+
+def bare_heic(data):
+    """A HEIC with its camera data written over, byte for byte in its place, so
+    that nothing else in the file moves. Which way up it goes is kept elsewhere."""
+    data = bytearray(data)
+    for m in list(re.finditer(rb"Exif\0\0(?=II\*\0|MM\0\*)", data)):
+        start = m.end()
+        order = "little" if data[start:start + 2] == b"II" else "big"
+        tiff, end, waiting, seen = bytes(data[start:]), 8, [int.from_bytes(data[start + 4:start + 8], order)], set()
+        while waiting:
+            at = waiting.pop()
+            if not 8 <= at < len(tiff) - 6 or at in seen:
+                continue
+            seen.add(at)
+            count = min(500, int.from_bytes(tiff[at:at + 2], order))
+            end = max(end, at + 6 + 12 * count)
+            waiting.append(int.from_bytes(tiff[at + 2 + 12 * count:at + 6 + 12 * count], order))
+            picture = {}
+            for i in range(count):
+                entry = tiff[at + 2 + 12 * i:at + 14 + 12 * i]
+                tag, kind, many, value = [int.from_bytes(entry[a:b], order) for a, b in ((0, 2), (2, 4), (4, 8), (8, 12))]
+                size = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8}.get(kind, 0) * many
+                if 4 < size <= 1 << 20 and value + size <= len(tiff):
+                    end = max(end, value + size)
+                if tag in (0x8769, 0x8825, 0xA005):
+                    waiting.append(value)
+                picture[tag] = value
+            if 0 < picture.get(0x0202, 0) <= 1 << 20:       # the small preview kept with it
+                end = max(end, picture.get(0x0201, 0) + picture[0x0202])
+        if end > 4 << 20 or start + end > len(data):
+            raise OSError("its camera data can't be taken out")
+        data[start:start + end] = b"MM\0*\0\0\0\x08" + bytes(end - 8)
+    for m in list(re.finditer(rb"<x:xmpmeta\b.*?</x:xmpmeta>", data, re.S)):
+        data[m.start():m.end()] = b" " * (m.end() - m.start())
+    return bytes(data)
+
+
+def clean_copy(words, opts, work):
+    if not words:
+        raise Stop("Say which: ictrl-ocr clean-copy photo.jpg")
+    failed, made = [], 0
+    for name, kind, path in sources(words, opts, work, failed):
+        try:
+            if kind != "picture" or path.lower().endswith(".pdf"):
+                raise OSError("only pictures")
+            with open(path, "rb") as f:
+                data = f.read()
+            stem = os.path.splitext(os.path.basename(name))[0]
+            if data[:3] == b"\xff\xd8\xff":
+                data, end = bare_jpeg(data), ".jpg"
+            elif data[:8] == b"\x89PNG\r\n\x1a\n":
+                data, end = bare_png(data), ".png"
+            elif picture_kind(path) == "HEIC":
+                data, end = bare_heic(data), ".heic"
+            else:
+                with open(magick(plain_path(path, work), ["-strip"], work, ".jpg"), "rb") as f:
+                    data, end = f.read(), ".jpg"
+            new = free_name(os.path.join(DOCS, stem + "-clean" + end))
+            with open(new, "wb") as f:
+                f.write(data)
+            left = camera_data(new)
+            if left:
+                os.remove(new)
+                raise OSError("its camera data can't be taken out")
+        except OSError as e:
+            failed.append((name, e.strerror or str(e)))
+            continue
+        made += 1
+        say("Saved without place, date and camera: " + shown_path(new))
+    return after_failures(failed, 0 if made else 1)
 
 
 # ------------------------------------------------------------- joining readings
@@ -579,8 +1510,10 @@ def wrapped(line, width):
 
 def cleaned(lines, opts):
     if not opts.raw:
-        lines = [tidy(x) for x in lines]
+        lines = with_learned([tidy(x) for x in lines])
         lines = [x for x in lines if x]
+    if opts.names_from:
+        lines = with_names(lines, list_of_names(opts.names_from))
     if opts.no_clock:
         lines = without_clock(lines)
     if opts.no_page_numbers:
@@ -597,6 +1530,8 @@ def cleaned(lines, opts):
         lines = [fix_numbers(x) for x in lines]
     if opts.bullets:
         lines = [bullets(x) for x in lines]
+    if opts.no_caps:
+        lines = [without_caps(x) for x in lines]
     if opts.min:
         lines = [x for x in lines if len(x.strip()) >= opts.min]
     if opts.between:
@@ -607,6 +1542,10 @@ def cleaned(lines, opts):
         lines = joined(lines)
     if opts.width:
         lines = [part for x in lines for part in wrapped(x, opts.width)]
+    if opts.top_words:
+        lines = top_words(lines, opts.top_words)
+    if opts.short:
+        lines = shortened(lines, opts.short)
     if opts.one_line:
         lines = [" ".join(lines)] if lines else []
     return lines
@@ -862,9 +1801,279 @@ def todo(lines, _opts):
             yield n, "[%s] %s" % ("x" if done else " ", m.group(2)), line
 
 
+def percents(lines, _opts):
+    for n, line in enumerate(lines, 1):
+        for m in re.finditer(r"(?<![\w.,/:-])([-+]?\d{1,4}(?:\.\d{1,4})?)\s?(?:%|percent\b)", line, re.I):
+            yield n, m.group(1) + "%", m.group(0)
+
+
+UNITS = {"lb": "lb", "lbs": "lb", "pound": "lb", "pounds": "lb", "oz": "oz", "ounces": "oz", "kg": "kg", "g": "g", "mg": "mg", "mcg": "mcg",
+         "ml": "ml", "l": "l", "liters": "l", "gal": "gal", "gallon": "gal", "gallons": "gal", "ft": "ft", "feet": "ft", "in": "in", "inch": "in",
+         "inches": "in", "yd": "yd", "yards": "yd", "mi": "mi", "miles": "mi", "km": "km", "m": "m", "cm": "cm", "mm": "mm", "mph": "mph",
+         "sq ft": "sq ft", "acres": "acres", "acre": "acres"}
+
+
+def measures(lines, _opts):
+    units = "|".join(sorted(map(re.escape, UNITS), key=len, reverse=True))
+    for n, line in enumerate(lines, 1):
+        for m in re.finditer(r"(?<![\w$.,/:-])(\d{1,3}(?:,\d{3})+|\d{1,7})(\.\d{1,4}|\s?\d/\d)?\s?(%s)(?![\w'])" % units, line, re.I):
+            if m.group(3).lower() == "in" and re.match(r"\s+[a-z]", line[m.end():]):
+                continue        # "5 in stock"
+            yield n, "%s%s %s" % (m.group(1).replace(",", ""), (m.group(2) or "").replace(" ", "+"), UNITS[m.group(3).lower()]), m.group(0)
+
+
+def serials(lines, _opts):
+    words = r"(serial|s/n|sn|model|part|p/n|sku|imei|meid|eid)"
+    for n, line in enumerate(lines, 1):
+        for m in re.finditer(r"(?<!\w)%s\s*(?:(?:no|num|number|#)\b\.?)?\s*[:#]{0,2}\s*([A-Z0-9][A-Z0-9 /-]{2,32}[A-Z0-9])(?!\w)" % words, line, re.I):
+            kind = {"s/n": "serial", "sn": "serial", "p/n": "part"}.get(m.group(1).lower(), m.group(1).lower())
+            value = m.group(2)
+            if kind == "imei":
+                value = re.sub(r"\D", "", value)
+                if len(value) != 15 or not luhn(value):
+                    continue
+            else:
+                value = value.split("  ")[0].split(" ")[0]
+            if re.search(r"\d", value) and len(value) >= 4:
+                yield n, "%s %s" % (kind, value), m.group(0)
+
+
+AIRLINES = "AA|DL|UA|WN|B6|AS|NK|F9|G4|HA|SY|MX|XP|AC|WS|AM|BA|AF|KL|LH|IB|VY|FR|U2|EK|QR|TK|LX|OS|SK|AY|TP|EI|VS|CX|SQ|QF|NZ|JL|NH|KE|AV|CM|LA"
+
+
+def flights(lines, _opts):
+    for n, line in enumerate(lines, 1):
+        said = re.search(r"\b(?:flight|flt|boarding|depart|arriv|gate|terminal)", " ".join(lines[max(0, n - 3):n + 2]), re.I)
+        for m in re.finditer(r"(?<![\w$.-])(%s)\s?(\d{1,4})(?![\w.:/%%-])" % AIRLINES, line):
+            if said:
+                yield n, "%s %s" % (m.group(1), m.group(2)), m.group(0)
+
+
+def wifi(lines, _opts):
+    name = None
+    for n, line in enumerate(lines, 1):
+        m = re.match(r"(?:.*\b)?(?:wi-?fi|wireless|network|ssid)(?:\s+(?:network|name|ssid))*\s*(?:[:=]|\bis\b)\s*(\S.*)", line, re.I)
+        if m and not re.search(r"pass|key\b", line[:m.start(1)], re.I):
+            name = re.split(r"[,;]?\s+(?:wi-?fi\s+)?(?:password|passcode|pass|key)\b", m.group(1), flags=re.I)[0].strip()
+        m = re.search(r"\b(?:password|passcode|pass|pw|wpa2? key|network key|security key)\s*(?:[:=]|\bis\b)\s*(\S+)", line, re.I)
+        if m and name:
+            yield n, "%s / %s" % (name, m.group(1)), line
+            name = None
+
+
+NAME = (r"[A-Z][a-z\u00c0-\u024f'\u2019-]+(?:\s+[A-Z]\.)?"
+        r"(?:\s+(?:(?:de|la|del|los|van|von|der|da|di|le|St\.)\s+)*[A-Z][A-Za-z\u00c0-\u024f'\u2019-]+){0,2}")
+
+
+def people(lines, _opts):
+    title = r"(?:Mr|Mrs|Ms|Miss|Dr|Judge|Hon|Officer|Deputy|Sheriff|Attorney|Atty|Nurse|Pastor|Rev|Fr|Coach|Professor|Prof)\b\.?"
+    for n, line in enumerate(lines, 1):
+        for m in re.finditer(r"(?<!\w)(%s)\s+(%s)" % (title, NAME), line):
+            yield n, "%s %s" % (m.group(1), m.group(2)), m.group(0)
+        m = re.match(r"(?:Dear|Hi|Hello|From|To|Attn|Attention|Name|Patient|Member|Customer|Cashier|Server|Prepared by|Signed|Contact)\b\s*:?\s*(%s)\s*[,:]?\s*(?:$|[<(\d])" % NAME, line)
+        if m and not re.match(title, m.group(1)) and not re.match(r"(?:Sir|Madam|Customer|Member|Whom|Resident|Date)\b", m.group(1)):
+            yield n, m.group(1), m.group(0)
+
+
+def companies(lines, _opts):
+    ends = r"(?:Inc|LLC|L\.L\.C|Corp|Corporation|Co|Company|Ltd|LLP|PLLC|Bank|Credit Union|Hospital|University|Clinic|Agency|Department|Foundation)"
+    for n, line in enumerate(lines, 1):
+        for m in re.finditer(r"(?<![\w&'])((?:[A-Z0-9][\w&'.-]*,?\s+(?:(?:of|and|the|&)\s+)*){1,5}%s)\b(?!\s+(?:of|for)\s+[A-Z])\.?" % ends, line):
+            yield n, m.group(1).strip(), m.group(0)
+        for m in re.finditer(r"(?<!\w)((?:Bank|Department|University|Office|Bureau) of (?:the )?[A-Z]\w+(?:\s+(?:and\s+)?[A-Z]\w+){0,3})", line):
+            yield n, m.group(1), m.group(0)
+
+
+def headings(lines, _opts):
+    for n, line in enumerate(lines, 1):
+        text = line.strip().rstrip(":")
+        words = [w for w in re.findall(r"[^\W\d_][\w'\u2019-]*", text)]
+        if not 1 <= len(words) <= 9 or len(text) > 60 or re.search(r"[.!?,;]$", text) or re.search(r"\d{3}|[@$]|:\s", text):
+            continue
+        big = [w for w in words if len(w) > 3]
+        after = lines[n] if n < len(lines) else ""
+        if big and all(w[0].isupper() for w in big) and (text.isupper() or line.endswith(":") or len(after) >= 1.5 * len(text)):
+            yield n, text, line
+
+
+def deadlines(lines, opts):
+    for n, line in enumerate(lines, 1):
+        for _, value, shown in dates([line], opts):
+            before = line[:line.find(shown)]
+            if not before.strip(" :") and n > 1:
+                before = lines[n - 2]
+            if re.search(r"\b(?:due|by|before|deadline|expires?|expiration|until|no later than|on or before|ends?|last day|respond|valid thr(?:u|ough)|exp)\b\W*(?:\w+\W+){0,3}$", before, re.I):
+                yield n, value, line.strip()
+
+
+def laws(lines, _opts):
+    patterns = (r"\bLa\.?\s?(?:R\.?\s?S\.?|Rev\.\s?Stat\.(?:\s?Ann\.)?)\s?(?:\u00a7\s?)?\d{1,2}:\d+(?:\.\d+)?(?:\([A-Za-z0-9]+\))*",
+                r"\bLa\.?\s?(?:C\.?\s?C\.?\s?P\.?|C\.?\s?C\.?|C\.?\s?E\.?|Ch\.?\s?C\.?|Civ\.\s?Code|Code Civ\. Proc\.)\s?(?:[Aa]rts?\.?\s?)?\d+(?:\.\d+)?(?:\([A-Za-z0-9]+\))*",
+                r"\b\d{1,2}\s?U\.?\s?S\.?\s?C\.?(?:\s?A\.?)?\s?(?:\u00a7{1,2}\s?)?\d+[a-z]?(?:-\d+[a-z]?)?(?:\([A-Za-z0-9]+\))*",
+                r"\b\d{1,2}\s?C\.?\s?F\.?\s?R\.?\s?(?:\u00a7{1,2}\s?|[Pp]art\s?)?\d+(?:\.\d+[a-z]?)?(?:\([A-Za-z0-9]+\))*",
+                r"\b\d{1,4}\s(?:U\.\s?S\.|S\.\s?Ct\.|F\.(?:\s?(?:2d|3d|4th))|F\.\s?Supp\.(?:\s?[23]d)?|So\.(?:\s?[23]d))\s\d{1,4}\b")
+    for n, line in enumerate(lines, 1):
+        found = [m for p in patterns for m in re.finditer(p, line)]
+        for m in sorted(found, key=lambda m: m.start()):
+            yield n, m.group(0), m.group(0)
+
+
+DAY = r"(?:Mon|Tues?|Wed(?:nes)?|Thur?s?|Fri|Sat(?:ur)?|Sun)(?:day)?s?\.?"
+
+
+def hours(lines, _opts):
+    at = r"\d{1,2}(?::[0-5]\d)?\s?(?:[ap]\.?\s?m\b\.?)?"
+    pattern = r"\b(%s(?:\s?(?:-|\u2013|to|thru|through|&|and)\s?%s)?|Daily|Every day|Weekdays|Weekends)\s*[:,]?\s*(%s\s?(?:-|\u2013|to)\s?%s|Closed|Open 24 hours)" % (DAY, DAY, at, at)
+    for n, line in enumerate(lines, 1):
+        for m in re.finditer(pattern, line, re.I):
+            if re.search(r"[ap]\.?\s?m|closed|24|:", m.group(2), re.I):
+                yield n, "%s: %s" % (m.group(1).strip(), re.sub(r"\s+", " ", m.group(2)).strip()), m.group(0).strip()
+
+
+def ean_ok(code):
+    s = sum(int(c) * (3 if i % 2 == 0 else 1) for i, c in enumerate(reversed(code[:-1])))
+    return (10 - s % 10) % 10 == int(code[-1])
+
+
+def isbns(lines, _opts):
+    for n, line in enumerate(lines, 1):
+        for m in re.finditer(r"(?<![\w-])97[89](?:[ -]?\d){10}(?![\w-])", line):
+            code = re.sub(r"\D", "", m.group(0))
+            if ean_ok(code):
+                yield n, code, m.group(0)
+        for m in re.finditer(r"ISBN(?:-10)?\s*:?\s*((?:\d[ -]?){9}[\dXx])(?![\w-])", line, re.I):
+            code = re.sub(r"[ -]", "", m.group(1)).upper()
+            if sum((10 - i) * (10 if c == "X" else int(c)) for i, c in enumerate(code)) % 11 == 0:
+                yield n, code, m.group(1)
+
+
+def barcodes(lines, _opts):
+    for n, line in enumerate(lines, 1):
+        for m in re.finditer(r"(?<![\w.,$/-])\d(?:\s?\d){11,12}(?![\w,/-]|\.\d|\s?\d)", line):
+            code = re.sub(r"\D", "", m.group(0))
+            if len(code) in (12, 13) and code[:3] not in ("978", "979") and len(set(code)) > 2 and ean_ok(code):
+                yield n, ("UPC " if len(code) == 12 else "EAN ") + code, m.group(0)
+
+
+def ips(lines, _opts):
+    for n, line in enumerate(lines, 1):
+        for m in re.finditer(r"(?<![\w.:-])(?:\d{1,3}\.){3}\d{1,3}(?![\w-]|\.\d)", line):
+            if all(int(p) <= 255 for p in m.group(0).split(".")) and not re.search(r"\b(?:version|ver|v)\.?\s*$", line[:m.start()], re.I):
+                yield n, m.group(0), m.group(0)
+        for m in re.finditer(r"(?<![\w:-])[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}(?![\w:-])", line):
+            yield n, "MAC " + m.group(0).upper().replace("-", ":"), m.group(0)
+
+
+def questions(lines, _opts):
+    text = " ".join(line if re.search(r"[.!?:]$", line) else line + " " for line in lines)
+    for part in re.findall(r"[^.!?]*\?", re.sub(r"\s+", " ", text)):
+        part = part.strip(" \"'\u201c\u201d)-")
+        if len(re.findall(r"[^\W\d_]", part)) >= 3:
+            at = next((n for n, line in enumerate(lines, 1) if part[-12:] in line), 0)
+            yield at, part, part
+
+
+def due(lines, opts):
+    """What a bill asks for and by when: the two are found apart and given together."""
+    when = [v for n, v, _ in dates(lines, opts)
+            if re.search(r"\b(?:due|pay(?:ment)? by|pay before|no later than)\b", " ".join(lines[max(0, n - 2):n]), re.I)]
+    what = None
+    for n, line in enumerate(lines, 1):
+        if re.search(r"\b(?:amount due|total due|balance due|amount you owe|pay this amount|payment due|new balance|please pay|minimum (?:payment|due))\b", line, re.I):
+            here = list(amounts([line], opts)) or (list(amounts([lines[n]], opts)) if n < len(lines) else [])
+            if here and (what is None or not re.search("minimum", line, re.I)):
+                what = (n, here[-1][1])
+    if what:
+        yield what[0], "$%s%s" % (what[1], " due " + when[0] if when else ""), lines[what[0] - 1].strip()
+
+
+def returns(lines, opts):
+    """The last day to take something back: the date on the receipt and the days its own text gives."""
+    bought = next((v for _, v, _ in dates(lines, opts) if len(v) == 10), None)
+    text = " ".join(lines)
+    m = (re.search(r"\b(?:returns?|refunds?|exchanges?|returned|refunded|exchanged)\b[^.]{0,60}?\b(\d{1,3})[ -]days?\b", text, re.I)
+         or re.search(r"\b(\d{1,3})[ -]days?\b[^.]{0,30}?\b(?:returns?|refunds?|exchanges?)\b", text, re.I))
+    if bought and m:
+        last = datetime.date.fromisoformat(bought) + datetime.timedelta(days=int(m.group(1)))
+        yield 0, last.isoformat(), "bought %s, %s days" % (bought, m.group(1))
+
+
+COMMON = {
+    "English": "the and of to in is you that it for was on are with as be at this have from or by not your we can will if please",
+    "Spanish": "el la de que y en un una los las por con para es su se no del al lo como m\u00e1s pero sus le ya o este s\u00ed porque est\u00e1 usted gracias",
+    "French": "le la les de des et en un une que qui dans pour est sur au avec ce il ne pas vous nous par plus sont merci votre",
+    "German": "der die das und ist in zu den mit von nicht ein eine auf f\u00fcr im dem sich des auch es an werden aus er bitte ihr",
+    "Portuguese": "o a os as de que e do da em um uma para com n\u00e3o por mais dos como mas foi ao ele das seu sua ou voc\u00ea obrigado",
+    "Italian": "il lo la gli di che e un una per con non del della sono \u00e8 da come pi\u00f9 anche nel alla questo si ma grazie",
+    "Vietnamese": "v\u00e0 c\u1ee7a l\u00e0 c\u00f3 kh\u00f4ng cho c\u00e1c m\u1ed9t \u0111\u01b0\u1ee3c trong v\u1edbi ng\u01b0\u1eddi n\u00e0y \u0111\u1ec3 b\u1ea1n t\u00f4i nh\u1eefng khi c\u1ea3m \u01a1n",
+}
+SCRIPTS = (("Japanese", 0x3040, 0x30ff), ("Korean", 0xac00, 0xd7a3), ("Chinese", 0x4e00, 0x9fff), ("Arabic", 0x0600, 0x06ff),
+           ("Russian or another Cyrillic language", 0x0400, 0x04ff), ("Greek", 0x0370, 0x03ff), ("Hebrew", 0x0590, 0x05ff),
+           ("Thai", 0x0e00, 0x0e7f), ("Hindi or another Devanagari language", 0x0900, 0x097f))
+
+
+def language(lines, _opts):
+    text = " ".join(lines).lower()
+    letters = sum(c.isalpha() for c in text)
+    for name, low, high in SCRIPTS:
+        if letters and sum(low <= ord(c) <= high for c in text) >= (0.05 if name == "Japanese" else 0.3) * letters:
+            yield 0, name, name
+            return
+    words = re.findall(r"[^\W\d_]+", text)
+    scores = sorted(((sum(w in set(common.split()) for w in words), name) for name, common in COMMON.items()), reverse=True)
+    if words and scores[0][0] >= max(2, 0.12 * len(words)) and scores[0][0] > 1.15 * scores[1][0]:
+        yield 0, scores[0][1], scores[0][1]
+
+
+def sensitive(lines, opts):
+    """What private kinds of thing are in it: how many, never which."""
+    text = "\n".join(lines)
+    counts = [(len(re.findall(r"(?<![\w-])\d{3}([- ])\d{2}\1\d{4}(?![\w-])", text)), "Social Security number"),
+              (sum(1 for line in lines for _ in cards(line)), "card number"),
+              (len(re.findall(r"\b(?:password|passcode|pin)\b\s*(?:[:=]|is\b)\s*\S", text, re.I)), "password"),
+              (len({v for _, v, _ in codes(lines, opts)}), "sign-in code"),
+              (len(re.findall(r"\b(?:account|acct|routing)\b[^\n\d]{0,15}\d[\d -]{5,}", text, re.I)), "account number"),
+              (len(re.findall(r"\b(?:date of birth|birth ?date|dob|born)\b[^\n\d]{0,6}\d", text, re.I)), "date of birth"),
+              (len({v for _, v, _ in phones(lines, opts)}), "phone number"), (len({v for _, v, _ in emails(lines, opts)}), "e-mail address"),
+              (len({v for _, v, _ in addresses(lines, opts)}), "street address")]
+    for count, what in counts:
+        if count:
+            yield 0, "%d %s%s" % (count, what, "" if count == 1 else "es" if what.endswith("ss") else "s"), what
+
+
+PLAIN_WORDS = {w for common in ("English", "Spanish") for w in COMMON[common].split()} | set(
+    "a an he she they them his her our us i me my so do does did has had been but all any there their what when who how just get got no yes am pm out up about than then".split())
+
+
+def top_words(lines, count):
+    words = collections.Counter(w for w in re.findall(r"[^\W\d_][\w'\u2019-]+", " ".join(lines).lower()) if w not in PLAIN_WORDS and len(w) > 2)
+    return ["%d %s" % (n, w) for w, n in sorted(words.items(), key=lambda x: (-x[1], x[0]))[:count]]
+
+
+def shortened(lines, count):
+    """The sentences that say the most, in the order they come: those whose words come back most."""
+    text = " ".join(line if re.search(r"[.!?:;,]$", line) else line for line in joined(lines))
+    sentences = [s.strip() for s in re.findall(r"(?:[^.!?]|\.(?=\S))+(?:[.!?]+|$)", text) if len(s.split()) >= 3]
+    if len(sentences) <= count:
+        return sentences or lines[:count]
+    weights = collections.Counter(w for s in sentences for w in set(re.findall(r"[^\W\d_]{3,}", s.lower())) if w not in PLAIN_WORDS)
+
+    def worth(item):
+        words = [w for w in re.findall(r"[^\W\d_]{3,}", item[1].lower()) if w not in PLAIN_WORDS]
+        facts = len(re.findall(r"[$\d][\d,.:/-]*", item[1]))
+        return (sum(weights[w] for w in set(words)) + 2 * facts) / (3 + len(words)) ** 0.5, -item[0]
+    best = sorted(enumerate(sentences), key=worth, reverse=True)[:count]
+    return [s for _, s in sorted(best)]
+
+
 FINDERS = (("phones", phones), ("emails", emails), ("links", links), ("dates", dates), ("times", times), ("amounts", amounts),
            ("total", total), ("sum", summed), ("codes", codes), ("addresses", addresses), ("tracking", tracking),
-           ("handles", handles), ("refs", refs), ("fields", fields), ("vins", vins), ("todo", todo))
+           ("handles", handles), ("refs", refs), ("fields", fields), ("vins", vins), ("todo", todo),
+           ("percents", percents), ("measures", measures), ("serials", serials), ("flights", flights), ("wifi", wifi), ("people", people),
+           ("companies", companies), ("headings", headings), ("deadlines", deadlines), ("laws", laws), ("hours", hours), ("isbns", isbns),
+           ("barcodes", barcodes), ("ips", ips), ("questions", questions), ("due", due), ("returns", returns), ("language", language),
+           ("sensitive", sensitive))
+EVERYTHING = tuple(n for n, _ in FINDERS if n not in ("headings", "questions", "language", "sensitive"))
 
 
 def cards(line):
@@ -985,12 +2194,13 @@ def reading_id(path, opts):
         for block in iter(lambda: f.read(1 << 16), b""):
             h.update(block)
     how = [opts.lang, opts.fast, opts.best] + [getattr(opts, name) for name in PREPARED]
-    h.update(json.dumps(how).encode())
+    h.update(json.dumps(how + [name for name in LAID_OUT if getattr(opts, name)]).encode())
     return h.hexdigest()
 
 
 PREPARED = ("gray", "invert", "contrast", "sharpen", "bigger", "bw", "straighten", "denoise", "rotate", "crop", "part",
             "no_bars", "border", "flatten")
+LAID_OUT = ("trim", "auto", "doubt", "sure", "chat", "blocks", "columns", "table", "rows", "pairs")
 
 
 # ------------------------------------------------------------- the screen, through iCTRL
@@ -1124,8 +2334,34 @@ def folder_pictures(folder, deep):
 
 def newest(count):
     found = [p for folder in (DOCS, os.path.join(DOCS, "Inbox")) if os.path.isdir(folder) for p in folder_pictures(folder, False)]
-    found = [p for p in found if os.path.basename(p) != "prepared.png"]
-    return sorted(found, key=os.path.getmtime)[-count:]
+    found = [(os.path.getmtime(p), p) for p in found if os.path.basename(p) != "prepared.png"]
+    # Where a-Shell's Shortcuts action "Put File" leaves things. Such a copy
+    # keeps the picture's own date, so what counts is when it came.
+    given = put_folder()
+    if given:
+        found += [(os.stat(p).st_ctime, p) for p in folder_pictures(given, False)]
+    return [p for _, p in sorted(found)[-count:]]
+
+
+def put_folder():
+    folder = os.environ.get("SHORTCUTS")
+    return folder if folder and os.path.isdir(folder) and not os.path.samefile(folder, DOCS) else None
+
+
+def picked():
+    """The photos chosen in the Photos picker, through a-Shell's `photos` command."""
+    status, _, err = command(["photos", "--select"], timeout=1800)
+    why = " ".join(err.decode("utf-8", "replace").split())
+    if status == 127:
+        raise OSError("this %s has no photos command yet: update it in the App Store" % app_name())
+    if "limited" in why:
+        raise OSError("%s needs Limited Access to Photos: Settings, Apps, %s, Photos, Limited Access" % (app_name(), app_name()))
+    folder = os.path.join(DOCS, "Photos")
+    found = [] if not os.path.isdir(folder) else folder_pictures(folder, True)
+    if not found:
+        raise OSError(re.sub("^photos: ", "", why).rstrip(".") or "no photo was chosen")
+    # Kept as 1-0-IMG_0012.HEIC in a folder of its own.
+    return sorted(((re.sub(r"^\d+-\d+-", "", os.path.basename(p)), p) for p in found), key=lambda f: natural(f[0]))
 
 
 def tls_context():
@@ -1156,7 +2392,7 @@ def fetched(url, work):
                "application/pdf": ".pdf"}.get(kind)
     if not end or kind.startswith("text/"):
         raise OSError("that address isn't a picture (%s)" % kind)
-    path = os.path.join(work, "web-%d%s" % (len(os.listdir(work)), end))
+    path = os.path.join(work, "web-%d%s" % (next(MADE), end))
     with open(path, "wb") as f:
         f.write(body)
     return path
@@ -1176,7 +2412,7 @@ def unzipped(path, work):
                 room -= len(body)
                 if room < 0:
                     raise OSError("the pictures in it are larger than 300 MB")
-                made = os.path.join(work, "zip-%d%s" % (len(os.listdir(work)), os.path.splitext(info.filename)[1].lower()))
+                made = os.path.join(work, "zip-%d%s" % (next(MADE), os.path.splitext(info.filename)[1].lower()))
                 with open(made, "wb") as f:
                     f.write(body)
                 out.append((os.path.basename(path) + "/" + os.path.basename(info.filename), "picture", made))
@@ -1215,6 +2451,12 @@ def sources(words, opts, work, failed):
                 failed.append(("last", "there is no picture in Documents"))
             for path in found:
                 add(os.path.basename(path), path)
+            continue
+        if word == "pick" and not os.path.exists(word):
+            try:
+                out += [(name, "picture", path) for name, path in picked()]
+            except OSError as e:
+                failed.append(("pick", str(e)))
             continue
         if word == "screen" and not os.path.exists(word):
             out.append(("screen", "screen", None))
@@ -1262,7 +2504,7 @@ def read_all(words, opts, work, failed):
     out = []
     keep = not (opts.private or opts.redact)
     for name, kind, what in sources(words, opts, work, failed):
-        began = time.time()
+        began, more = time.time(), {}
         try:
             if kind == "text":
                 lines, how = what, ""
@@ -1271,16 +2513,26 @@ def read_all(words, opts, work, failed):
             else:
                 made = reading_id(what, opts)
                 old = next((r for r in saved() if r["id"] == made), None) if keep and not (opts.again or opts.keep_prepared) else None
+                if old and opts.new:
+                    continue
                 if old:
-                    lines, how = [str(x) for x in old["lines"]], "read before"
+                    lines, how, more = [str(x) for x in old["lines"]], "read before", {k: old[k] for k in ("chat", "table") if isinstance(old.get(k), list)}
+                elif opts.chat or opts.table or opts.blocks or opts.columns or opts.rows:
+                    lines, how, more = laid_out(what, opts, work)
                 else:
                     lines, how = read_picture(what, opts, work)
-                    if keep:
-                        save({"id": made, "file": name, "when": int(time.time()), "lines": lines})
+                    if opts.pairs:
+                        lines, how = with_prices(what, lines, how, opts, work)
+                tags = [str(t) for t in (old or {}).get("tags") or []]
+                if keep and (not old or (opts.tag and opts.tag not in tags)):
+                    tags += [opts.tag] if opts.tag and opts.tag not in tags else []
+                    save(dict({"id": made, "file": name, "when": int(time.time()), "lines": lines}, **more, **({"tags": tags} if tags else {})))
+                if opts.once and put_folder() and os.path.dirname(os.path.abspath(what)) == os.path.abspath(put_folder()):
+                    os.remove(what)
         except OSError as e:
             failed.append((name, e.strerror or str(e)))
             continue
-        out.append({"file": name, "lines": lines, "how": how, "seconds": round(time.time() - began, 2)})
+        out.append(dict(more, file=name, lines=lines, how=how, seconds=round(time.time() - began, 2)))
     return out
 
 
@@ -1348,20 +2600,18 @@ def rendered(readings, names, opts):
             out.append(item)
         return json.dumps(out, ensure_ascii=False, indent=2) + "\n"
     if opts.csv:
+        header, rows = as_rows(readings, asked)
         buffer = io.StringIO()
         sheet = csv.writer(buffer, lineterminator="\n")
-        sheet.writerow(["file", "kind", "value", "as_written", "line"] if asked else ["file", "line", "text"])
-        for r in readings:
-            if asked:
-                sheet.writerows([r["file"], f["kind"], cell(f["value"]), cell(f["shown"]), f["line"] or ""] for f in r["found"])
-            else:
-                sheet.writerows([r["file"], n, cell(x)] for n, x, hit in r["picked"] if hit)
+        sheet.writerow(header)
+        sheet.writerows([cell(v) if isinstance(v, str) else v for v in row] for row in rows)
         return buffer.getvalue()
-    if opts.html:
+    if opts.html or opts.large:
         parts = [("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
                  "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>What the pictures say</title>\n"
-                 "<style>:root{color-scheme:light dark}body{font:17px/1.5 -apple-system,system-ui,sans-serif;max-width:40rem;"
-                 "margin:0 auto;padding:1.25rem}h2{font-size:1.1rem;margin:1.5rem 0 .25rem}p{margin:.15rem 0}</style>\n</head>\n<body>\n")]
+                 "<style>:root{color-scheme:light dark}body{font:%s/1.5 -apple-system,system-ui,sans-serif;max-width:40rem;"
+                 "margin:0 auto;padding:1.25rem}h2{font-size:1.1em;margin:1.5rem 0 .25rem}p{margin:%s 0}</style>\n</head>\n<body>\n") % (
+                     ("32px", ".6rem") if opts.large else ("17px", ".15rem"))]
         for r in readings:
             parts.append("<h2>%s</h2>\n" % html.escape(r["file"]))
             for text in plain_lines(r, asked, opts):
@@ -1387,6 +2637,24 @@ def rendered(readings, names, opts):
     return "\n".join(out).rstrip("\n") + "\n" if out else ""
 
 
+def as_rows(readings, asked):
+    """(header, rows) of a result, for a sheet."""
+    if asked:
+        return ["file", "kind", "value", "as_written", "line"], [[r["file"], f["kind"], f["value"], f["shown"], f["line"] or ""] for r in readings for f in r["found"]
+                                                                  if f["kind"] in asked]
+    return ["file", "line", "text"], [[r["file"], n, x] for r in readings for n, x, hit in r["picked"] if hit]
+
+
+def typed(row):
+    """A find's row with its value as what it is: money as money, a full date as a date."""
+    file, kind, value, shown, line = row
+    if kind in ("amounts", "total", "sum"):
+        value = Decimal(value)
+    elif kind in ("dates", "deadlines", "returns") and len(value) == 10:
+        value = datetime.date.fromisoformat(value)
+    return [file, kind, value, shown, line]
+
+
 def cell(text):
     """A value that a spreadsheet won't take for a formula."""
     return "'" + text if re.match(r"[=+@\t]|-(?!\d+(?:\.\d+)?$)", text) else text
@@ -1406,6 +2674,8 @@ def plain_lines(r, asked, opts):
     for n, text, hit in r["picked"]:
         if last is not None and n > last + 1 and opts.context:
             out.append("...")
+        if last is not None and opts.blocks and not opts.numbers:
+            out.append("")
         last = n
         out.append(("%d%s " % (n, ":" if hit else "-") if opts.numbers else "") + text)
     return out
@@ -1454,12 +2724,1076 @@ def deliver(text, opts):
         sys.stdout.flush()
 
 
-def aloud(text, work):
-    path = os.path.join(work, "say.txt")
+def aloud(text, opts):
+    path = os.path.join(opts.work, "say.txt")
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
-    if command(["say", "-f", path])[0]:
+    how = (["-r", "%.2f" % (opts.rate / 100)] if opts.rate else []) + (["-v", opts.voice] if opts.voice else [])
+    if command(["say"] + how + ["-f", path], timeout=3600)[0]:
         raise Stop("It can't be read aloud here.")
+
+
+# ------------------------------------------------------------- sheets and documents
+
+def printable(text):
+    """Text that XML can hold."""
+    return html.escape(re.sub("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]", "", str(text)), quote=False)
+
+
+def packed(path, parts):
+    """A .xlsx or .docx: a zip of these parts."""
+    try:
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, body in parts:
+                z.writestr(name, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + body)
+    except OSError as e:
+        raise Stop("%s can't be written: %s." % (shown_path(path), e.strerror or e)) from None
+
+
+OPEN_XML = "http://schemas.openxmlformats.org/"
+OFFICE = "application/vnd.openxmlformats-officedocument."
+
+
+def related(*targets):
+    return '<Relationships xmlns="%spackage/2006/relationships">%s</Relationships>' % (OPEN_XML, "".join(
+        '<Relationship Id="rId%d" Type="%sofficeDocument/2006/relationships/%s" Target="%s"/>' % (i, OPEN_XML, kind, target)
+        for i, (kind, target) in enumerate(targets, 1)))
+
+
+def content_types(*parts):
+    return ('<Types xmlns="%spackage/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>%s</Types>') % (OPEN_XML, "".join(
+                '<Override PartName="/%s" ContentType="%s%s+xml"/>' % (name, OFFICE, kind) for name, kind in parts))
+
+
+def column_name(i):
+    name = ""
+    while True:
+        name = chr(65 + i % 26) + name
+        i = i // 26 - 1
+        if i < 0:
+            return name
+
+
+def write_xlsx(path, header, rows, add_up=()):
+    """One sheet. A Decimal is money, a date a date, an int or float a number;
+    all else is text, never a formula. `add_up`: columns with a sum below them."""
+    def cell_xml(at, value, bold=False):
+        if isinstance(value, bool) or value is None or value == "":
+            return ""
+        if isinstance(value, Decimal):
+            return '<c r="%s" s="%d"><v>%s</v></c>' % (at, 5 if bold else 2, value)
+        if isinstance(value, datetime.date):
+            return '<c r="%s" s="3"><v>%d</v></c>' % (at, (value - datetime.date(1899, 12, 30)).days)
+        if isinstance(value, (int, float)):
+            return '<c r="%s"><v>%s</v></c>' % (at, value)
+        return '<c r="%s" s="%d" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>' % (at, 1 if bold else 4, printable(str(value)[:32000]))
+    out = []
+    for n, row in enumerate([header] + rows, 1):
+        out.append('<row r="%d">%s</row>' % (n, "".join(cell_xml(column_name(i) + str(n), v, n == 1) for i, v in enumerate(row))))
+    if add_up and rows:
+        n, cells = len(rows) + 2, cell_xml("A%d" % (len(rows) + 2), "Total", True)
+        for i in add_up:
+            values = [r[i] for r in rows if isinstance(r[i], Decimal)]
+            at = column_name(i)
+            cells += '<c r="%s%d" s="5"><f>SUM(%s2:%s%d)</f><v>%s</v></c>' % (at, n, at, at, n - 1, sum(values, Decimal(0)))
+        out.append('<row r="%d">%s</row>' % (n, cells))
+    widths = [min(60, max([8] + [len(str(r[i])) + 2 for r in [header] + rows if i < len(r)])) for i in range(len(header))]
+    main_ = OPEN_XML + "spreadsheetml/2006/main"
+    sheet = ('<worksheet xmlns="%s"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+             '</sheetView></sheetViews><cols>%s</cols><sheetData>%s</sheetData></worksheet>') % (
+                 main_, "".join('<col min="%d" max="%d" width="%d" customWidth="1"/>' % (i, i, w) for i, w in enumerate(widths, 1)), "".join(out))
+    styles = ('<styleSheet xmlns="%s"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;$&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="yyyy\\-mm\\-dd"/></numFmts>'
+              '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+              '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+              '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+              '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">'
+              '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+              '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+              '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>'
+              '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>') % main_
+    packed(path, [("[Content_Types].xml", content_types(("xl/workbook.xml", "spreadsheetml.sheet.main"), ("xl/worksheets/sheet1.xml", "spreadsheetml.worksheet"),
+                                                        ("xl/styles.xml", "spreadsheetml.styles"))),
+                  ("_rels/.rels", related(("officeDocument", "xl/workbook.xml"))),
+                  ("xl/workbook.xml", '<workbook xmlns="%s" xmlns:r="%sofficeDocument/2006/relationships"><sheets><sheet name="ictrl-ocr" sheetId="1" r:id="rId1"/></sheets></workbook>' % (main_, OPEN_XML)),
+                  ("xl/_rels/workbook.xml.rels", related(("worksheet", "worksheets/sheet1.xml"), ("styles", "styles.xml"))),
+                  ("xl/styles.xml", styles), ("xl/worksheets/sheet1.xml", sheet)])
+
+
+def write_docx(path, sections):
+    """A Word document: [(heading or "", paragraphs)]."""
+    def paragraph(text, head=False):
+        look = '<w:rPr><w:b/><w:sz w:val="28"/></w:rPr>' if head else ""
+        runs_ = '<w:r><w:tab/></w:r>'.join('<w:r>%s<w:t xml:space="preserve">%s</w:t></w:r>' % (look, printable(t)) for t in text.split("\t"))
+        return "<w:p>%s%s</w:p>" % ("<w:pPr><w:keepNext/></w:pPr>" if head else "", runs_)
+    body = "".join((paragraph(head, True) if head else "") + "".join(paragraph(p) for p in paragraphs) for head, paragraphs in sections)
+    page = '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>'
+    packed(path, [("[Content_Types].xml", content_types(("word/document.xml", "wordprocessingml.document.main"))),
+                  ("_rels/.rels", related(("officeDocument", "word/document.xml"))),
+                  ("word/document.xml", '<w:document xmlns:w="%swordprocessingml/2006/main"><w:body>%s%s</w:body></w:document>' % (OPEN_XML, body, page))])
+
+
+def named_file(name, end):
+    """A free path in Documents for a file the person named, with the right ending."""
+    name = os.path.expanduser(name)
+    return free_name(os.path.join(DOCS, name if name.lower().endswith(end) else name + end))
+
+
+def as_text(value):
+    return "" if value is None else "%.2f" % value if isinstance(value, Decimal) else value.isoformat() if isinstance(value, datetime.date) else str(value)
+
+
+def hand_out(header, rows, plain, opts, add_up=(), sections=None):
+    """Rows in the format asked for, or `plain` lines; to where it was asked to go."""
+    done = False
+    if opts.xlsx:
+        path = named_file(opts.xlsx, ".xlsx")
+        write_xlsx(path, header, rows, add_up)
+        say("Saved: " + shown_path(path))
+        done = True
+    if opts.docx:
+        path = named_file(opts.docx, ".docx")
+        write_docx(path, sections if sections is not None else [("", plain)])
+        say("Saved: " + shown_path(path))
+        done = True
+    if opts.json:
+        text = json.dumps([dict(zip(header, [None if v is None else v if isinstance(v, (int, float)) else as_text(v) for v in row])) for row in rows],
+                          ensure_ascii=False, indent=2) + "\n"
+    elif opts.csv:
+        buffer = io.StringIO()
+        sheet = csv.writer(buffer, lineterminator="\n")
+        sheet.writerow(header)
+        sheet.writerows([v if isinstance(v, (int, float)) else cell(as_text(v)) for v in row] for row in rows)
+        text = buffer.getvalue()
+    else:
+        text = "\n".join(plain) + "\n" if plain else ""
+    if not done or opts.out or opts.append or opts.copy or opts.json or opts.csv:
+        deliver(text, opts)
+
+
+# ------------------------------------------------------------- chats
+
+def conversation(readings, names, opts):
+    """Everything asked of chat screenshots, as one conversation."""
+    said, last = [], None
+    for r in readings:
+        here = ["%s\x1f%s\x1f%s" % (who or "", text, r["file"]) for who, text in r.get("chat") or []]
+        if last is None:
+            said = here
+        else:       # the same message at the bottom of one and the top of the next is there once
+            marks = {}
+            for item in said + here:
+                marks.setdefault(item.rsplit("\x1f", 1)[0], item)
+            said = overlap([x.rsplit("\x1f", 1)[0] for x in said], [x.rsplit("\x1f", 1)[0] for x in here], 3)
+            said = [marks[x] for x in said]
+        last = r
+    messages = []
+    for item in said:
+        who, text, file = item.split("\x1f")
+        text = " ".join(cleaned([text], opts))
+        if text:
+            messages.append({"who": who or None, "text": text, "file": file})
+    called = {"me": opts.me or "Me", "them": opts.them or "Them"}
+    if opts.unanswered:
+        mine = max([i for i, m in enumerate(messages) if m["who"] == "me"] or [-1])
+        messages = [dict(m, text=q) for m in messages[mine + 1:] if m["who"] == "them" for _, q, _ in questions([m["text"]], opts)]
+    if opts.only:
+        messages = [m for m in messages if m["who"] == opts.only]
+    if opts.find is not None or opts.without is not None:
+        picked = searched([m["text"] for m in messages], opts)
+        messages = [messages[n - 1] for n, _, _ in picked]
+    if opts.stats:
+        for who in ("me", "them"):
+            mine = [m["text"] for m in messages if m["who"] == who]
+            say("%s: %d message%s, %d words" % (called[who], len(mine), "" if len(mine) == 1 else "s", len(" ".join(mine).split())))
+        return bool(messages)
+    if names:
+        rows = [[called.get(m["who"], ""), f["kind"], f["value"], f["shown"], m["file"]] for m in messages for f in finds([m["text"]], names, opts)]
+        plain = ["%s%s" % (r[0] + ": " if r[0] else "", pretty({"kind": r[1], "value": r[2], "shown": r[3]})) for r in rows]
+        header = ["who", "kind", "value", "as_written", "file"]
+    else:
+        rows = [[called.get(m["who"], ""), m["text"], m["file"]] for m in messages]
+        plain = ["%s: %s" % (called[m["who"]], m["text"]) if m["who"] else "-- %s --" % m["text"] for m in messages]
+        header = ["who", "message", "file"]
+    if opts.count:
+        rows, plain, header = [[len(rows)]], [str(len(rows))], ["count"]
+        hand_out(header, rows, plain, opts)
+        return bool(rows[0][0])
+    if rows or opts.json or opts.csv:
+        hand_out(header, rows, plain, opts)
+        if opts.say and rows:
+            aloud("\n".join(plain), opts)
+    return bool(rows)
+
+
+def as_number(text):
+    """$1,234.50 as money and 12.5 as a number; anything else, such as 0042, stays text."""
+    if re.fullmatch(r"\$(?:\d{1,3}(?:,\d{3})+|\d+)\.\d\d", text):
+        return Decimal(text[1:].replace(",", ""))
+    return float(text) if re.fullmatch(r"-?(?:0|[1-9]\d{0,9})(?:\.\d+)?", text) else text
+
+
+def tables(readings, opts):
+    """--table: the rows with their cells kept apart, whatever the format."""
+    rows = [[("" if v is None else str(v)) for v in row] for r in readings for row in r.get("table") or []]
+    if not rows:
+        return False
+    wide = max(len(row) for row in rows)
+    rows = [row + [""] * (wide - len(row)) for row in rows]
+    if opts.md:
+        bar = [row[:] for row in rows]
+        plain = ["| %s |" % " | ".join(c.replace("|", "\\|") for c in row) for row in bar]
+        plain.insert(1, "|" + " --- |" * wide)
+    else:
+        plain = ["\t".join(row) for row in rows]
+    first, rest = rows[0], rows[1:]
+    if opts.xlsx:
+        rest = [[as_number(v) for v in row] for row in rest]
+    hand_out(first, rest, plain, opts, sections=[("", plain)])
+    return True
+
+
+# ------------------------------------------------------------- receipts
+
+PAID = (("Apple Pay", r"\bapple pay\b"), ("Visa", r"\bvisa\b"), ("Mastercard", r"\bmaster\s?card\b"), ("Amex", r"\bamex\b|\bamerican express\b"),
+        ("Discover", r"\bdiscover\b"), ("EBT", r"\bebt\b"), ("Debit", r"\bdebit\b"), ("Cash", r"\bcash\b(?! ?back)"))
+KINDS = (("gas", r"\b(?:shell|exxon|mobil|chevron|circle k|racetrac|murphy usa|texaco|valero|unleaded|gallons?|pump)\b"),
+         ("pharmacy", r"\b(?:cvs|walgreens|rite aid|pharmacy|rx)\b"),
+         ("groceries", r"\b(?:walmart|wal-mart|kroger|rouses|winn-dixie|albertsons|aldi|trader joe'?s|whole foods|costco|sam'?s club|publix|grocery|market|supermarket)\b"),
+         ("eating out", r"\b(?:restaurant|cafe|coffee|grill|pizza|burger|kitchen|bar|server|table \d+|guests?|gratuity|dine in|take ?out|mcdonald'?s|starbucks)\b"),
+         ("home", r"\b(?:home depot|lowe'?s|hardware|ikea|furniture)\b"))
+NOT_AN_ITEM = (r"\b(?:sub-?\s?total|total|tax|tip|gratuity|change|cash|tend(?:er)?(?:ed)?|visa|master\s?card|amex|discover|debit|credit|ebt|balance|due|paid|payment"
+               r"|auth|approved|saved|savings|amount|points|rewards|apple pay)\b")
+
+
+def receipt(lines, opts):
+    """What one receipt says, by its own words; what it doesn't say stays None."""
+    out = dict.fromkeys(("date", "time", "store", "total", "tax", "tip", "paid"))
+    out["items"] = []
+    for line in without_clock(lines)[:8]:
+        if len(re.findall(r"[^\W\d_]", line)) < 3 or list(dates([line], opts)) or list(addresses([line], opts)) or list(phones([line], opts)) or list(amounts([line], opts)):
+            continue
+        if re.search(r"\b(?:receipt|invoice|welcome|thank you|customer copy|store #?\d|www\.|cashier|order)\b|:\s", line, re.I):
+            continue
+        out["store"] = re.sub(r"\s*#\s?\d+$", "", line.strip(" *-=")).strip(" *-=")
+        break
+    found = [v for _, v, _ in dates(lines, opts) if len(v) == 10]
+    out["date"] = datetime.date.fromisoformat(found[0]) if found else None
+    out["time"] = next((v for _, v, _ in times(lines, opts)), None)
+    whole_ = next((v for _, v, _ in total(lines, opts)), None)
+    out["total"] = Decimal(whole_) if whole_ else None
+    for line in lines:
+        here = list(amounts([line], opts))
+        if here and re.search(r"\b(?:sales |state |city |local )?tax\b", line, re.I) and not re.search(r"\btotal\b|taxable|tax id|before tax", line, re.I):
+            out["tax"] = (out["tax"] or Decimal(0)) + Decimal(here[-1][1])
+        elif here and re.search(r"\b(?:tip|gratuity)\b", line, re.I) and not re.search(r"suggest|\d\s?%", line, re.I):
+            out["tip"] = Decimal(here[-1][1])
+        m = re.fullmatch(r"(.*[^\W\d_]{2}.*?)\s+(-?)\s?\$?\s?(\d{1,3}(?:,\d{3})+\.\d\d|\d{1,6}\.\d\d)(-?)(?:\s?[A-Z*]{1,2})?", line.strip())
+        if m and not re.search(NOT_AN_ITEM, line, re.I):
+            price = Decimal(m.group(3).replace(",", ""))
+            out["items"].append((m.group(1).strip(" .:"), -price if m.group(2) or m.group(4) else price))
+    text = "\n".join(lines)
+    kind = next((name for name, words in PAID if re.search(words, text, re.I)), None)
+    last = re.search(r"(?:[x*\u2022.#]{2,}[ -]?|ending (?:in|with)\s|(?:card|acct|account)\s?(?:no\.?|#|:)*\s?[x*\u2022]*)(\d{4})(?!\d)", text, re.I)
+    out["paid"] = " ".join(x for x in (kind, last.group(1) if last else None) if x) or None
+    out["kind"] = next((name for name, words in KINDS if re.search(words, text, re.I)), "other")
+    out["check"] = None
+    if out["items"] and out["total"] is not None:
+        off = out["total"] - sum(p for _, p in out["items"]) - (out["tax"] or 0) - (out["tip"] or 0)
+        out["check"] = "adds up" if not off else "off by $%.2f" % abs(off)
+    return out
+
+
+def dollars(value):
+    return "" if value is None else "%s$%s" % ("-" if value < 0 else "", "{:,.2f}".format(abs(value)))
+
+
+def with_prices(path, lines, how, opts, work):
+    """A receipt's lines with each price beside its thing. When prices came out
+    as lines of their own the picture is read again row by row; that reading
+    counts if it leaves fewer of them alone and has as much text in it."""
+    def alone(some):
+        return sum(1 for x in some if re.fullmatch(r"-?\s?\$?\s?\d{1,3}(?:,?\d{3})*\.\d\d-?(?:\s?[A-Z]{1,2})?", x.strip()))
+    if alone(lines) < 2 or path.lower().endswith(".pdf"):
+        return lines, how
+    try:
+        rows, _, _ = laid_out(path, argparse.Namespace(**dict(vars(opts), rows=True)), work)
+    except OSError:
+        return lines, how
+    if alone(rows) < alone(lines) and len(key("".join(rows))) >= 0.85 * len(key("".join(lines))):
+        return rows, "row by row"
+    return lines, how
+
+
+def receipts(words, opts, work):
+    opts.pairs = True
+    failed, found, twice = [], [], []
+    for r in read_all(words or ["last"], opts, work, failed):
+        one = dict(receipt(cleaned(r["lines"], opts), opts), file=r["file"])
+        if one["total"] is None and not one["items"]:
+            failed.append((r["file"], "it doesn't look like a receipt: no total and no prices"))
+            continue
+        same = next((o for o in found if o["total"] == one["total"] and o["date"] == one["date"] and key(o["store"] or "") == key(one["store"] or "")
+                     and (o["time"] is None or one["time"] is None or o["time"] == one["time"])), None)
+        if same and one["total"] is not None:
+            twice.append("%s is the same receipt as %s: counted once." % (one["file"], same["file"]))
+        else:
+            found.append(one)
+    found.sort(key=lambda o: (o["date"] or datetime.date.max, o["file"]))
+    whole_ = sum((o["total"] for o in found if o["total"] is not None), Decimal(0))
+    if opts.items:
+        header = ["date", "store", "item", "price", "file"]
+        rows = [[o["date"], o["store"], name, price, o["file"]] for o in found for name, price in o["items"]]
+        plain = ["%s  %s" % (dollars(price).rjust(9), name) for _, _, name, price, _ in rows]
+        add_up = (3,)
+    elif opts.by:
+        groups = {}
+        for o in found:
+            name = {"month": o["date"].strftime("%Y-%m") if o["date"] else "no date", "store": o["store"] or "no name", "kind": o["kind"]}[opts.by]
+            groups.setdefault(key(name) if opts.by == "store" else name, [name, 0, Decimal(0)])
+            group = groups[key(name) if opts.by == "store" else name]
+            group[1] += 1
+            group[2] += o["total"] or 0
+        header, add_up = [opts.by, "receipts", "total"], (2,)
+        rows = sorted(groups.values(), key=(lambda g: g[0]) if opts.by == "month" else (lambda g: (-g[2], g[0])))
+        plain = ["%s  %s (%d)" % (dollars(t).rjust(9), name, n) for name, n, t in rows]
+    else:
+        header, add_up = ["date", "store", "total", "tax", "tip", "paid", "kind", "check", "file"], (2, 3, 4)
+        rows = [[o[k] for k in header] for o in found]
+        plain = []
+        for o in found:
+            more = [x for x in ("tax " + dollars(o["tax"]) if o["tax"] is not None else "", "tip " + dollars(o["tip"]) if o["tip"] is not None else "",
+                                o["paid"] or "", o["kind"], o["check"] or "") if x]
+            plain += ["%s  %s  %s" % (o["date"] or "no date   ", dollars(o["total"]) or "no total", o["store"] or "no store name"), "  %s  [%s]" % (", ".join(more), o["file"])]
+    if found:
+        hand_out(header, rows, plain + ["%s  total of %d receipt%s" % (dollars(whole_).rjust(9), len(found), "" if len(found) == 1 else "s")], opts, add_up)
+    for line in twice:
+        note(line)
+    return after_failures(failed, 0 if found else 1)
+
+
+def timeline(words, opts, work):
+    """Every line with a date, from all the pictures, in the order of the dates."""
+    failed, found = [], []
+    for r in read_all(words or ["last"], opts, work, failed):
+        lines = cleaned(r["lines"], opts)
+        for n, value, _ in dates(lines, opts):
+            when = next((v for _, v, _ in times([lines[n - 1]], opts)), "")
+            found.append((len(value) != 10, value, when, r["file"], lines[n - 1]))
+    seen, rows = set(), []
+    for _, value, when, file, line in sorted(found):
+        if (value, when, key(line)) not in seen:
+            seen.add((value, when, key(line)))
+            rows.append([value, when, line, file])
+    if rows:
+        hand_out(["date", "time", "text", "file"], rows, ["%s%s  %s  [%s]" % (d.rjust(10), " " + t if t else "", x, f) for d, t, x, f in rows], opts)
+    elif not failed:
+        say("No dates were found.")
+    return after_failures(failed, 0 if rows else 1)
+
+
+# ------------------------------------------------------------- the evidence log
+
+EVIDENCE = os.path.join(DOCS, "Evidence")
+
+
+def file_hash(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 16), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def entry_hash(entry):
+    """The fingerprint of a log entry: of all it says, and so of the entry before it."""
+    body = {k: v for k, v in entry.items() if k != "entry"}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+
+
+def case_folder(opts):
+    name = re.sub(r"\s+", " ", re.sub(r"[^\w .-]", " ", opts.case or "general")).strip(" .-")
+    if not name:
+        raise Stop("--case takes a name: --case \"custody\"")
+    return name, os.path.join(EVIDENCE, name)
+
+
+def log_entries(folder):
+    """[(line number, entry or None when that line is damaged)]"""
+    try:
+        with open(os.path.join(folder, "log.jsonl"), encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return []
+    except OSError as e:
+        raise Stop("The log can't be read: %s." % (e.strerror or e)) from None
+    out = []
+    for n, line in enumerate(lines, 1):
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            entry = None
+        out.append((n, entry if isinstance(entry, dict) and isinstance(entry.get("entry"), str) else None))
+    return out
+
+
+def evidence_add(words, opts, work):
+    if not words:
+        raise Stop("Say which: ictrl-ocr evidence photo.png --note \"what it shows\"")
+    name_, folder = case_folder(opts)
+    log = log_entries(folder)
+    if any(e is None for _, e in log):
+        raise Stop("This log has a damaged line, so nothing is added to it.\nTo see where: ictrl-ocr evidence verify --case \"%s\"" % name_)
+    entries, failed, added = [e for _, e in log], [], 0
+    for name, kind, path in sources(words, opts, work, failed):
+        if kind != "picture":
+            failed.append((name, "only pictures and PDFs"))
+            continue
+        try:
+            mark = file_hash(path)
+            old = next((e for e in entries if e.get("sha256") == mark), None)
+            if old:
+                say("%s is in the log already, as #%s." % (name, old.get("number")))
+                added += 1
+                continue
+            number = len(entries) + 1
+            kept = "%04d-%s" % (number, re.sub(r"[^\w.-]+", "_", os.path.basename(name)))
+            os.makedirs(os.path.join(folder, "files"), exist_ok=True)
+            copy = os.path.join(folder, "files", kept)
+            shutil.copyfile(path, copy)
+            if file_hash(copy) != mark:
+                os.remove(copy)
+                raise OSError("the copy didn't come out the same; nothing was logged")
+            os.chmod(copy, 0o444)
+            try:
+                text = [tidy(x) for x in read_picture(path, opts, work)[0]]
+            except OSError as e:
+                note("%s: logged, but its text can't be read (%s)." % (name, e.strerror or e))
+                text = []
+            entry = {"number": number, "logged": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "file": os.path.basename(name),
+                     "kept": kept, "size": os.path.getsize(copy), "sha256": mark, "taken": camera_data(path).get("taken"), "note": opts.note or "",
+                     "text": [x for x in text if x], "before": entries[-1]["entry"] if entries else ""}
+            entry["entry"] = entry_hash(entry)
+            with open(os.path.join(folder, "log.jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+        except OSError as e:
+            failed.append((name, e.strerror or str(e)))
+            continue
+        entries.append(entry)
+        added += 1
+        say("#%d  %s  logged %s%s" % (number, name, entry["logged"], ", taken " + entry["taken"] if entry["taken"] else ""))
+        say("    SHA-256 " + mark)
+    if added:
+        say("Log: %s" % shown_path(folder))
+    return after_failures(failed, 0 if added else 1)
+
+
+def evidence_verify(words, opts):
+    name, folder = case_folder(opts)
+    log = log_entries(folder)
+    if not log:
+        raise Stop("There is no log called \"%s\" here." % name)
+    wrong, before, good = [], "", {}
+    for n, entry in log:
+        if entry is None:
+            wrong.append("line %d of the log is damaged" % n)
+            before = None
+            continue
+        if entry.get("number") != n:
+            wrong.append("#%s stands at place %d: an entry was removed or moved" % (entry.get("number"), n))
+        if before is not None and entry.get("before") != before:
+            wrong.append("#%s doesn't follow the entry before it: one was removed, added or changed" % entry.get("number"))
+        if entry_hash(entry) != entry["entry"]:
+            wrong.append("#%s: what the log says about it was changed" % entry.get("number"))
+        before = entry["entry"]
+        good[n] = entry["entry"]
+        copy = os.path.join(folder, "files", os.path.basename(str(entry.get("kept"))))
+        if not os.path.isfile(copy):
+            wrong.append("#%s: the kept copy is gone (%s)" % (entry.get("number"), entry.get("kept")))
+        elif file_hash(copy) != entry.get("sha256"):
+            wrong.append("#%s: the kept copy was changed (%s)" % (entry.get("number"), entry.get("kept")))
+    for word in words:
+        m = re.fullmatch(r"(\d{1,6})-([0-9a-f]{64})", word.strip().lower())
+        if not m:
+            raise Stop("A seal looks like 5-3f0c... as ictrl-ocr evidence seal prints it.")
+        if good.get(int(m.group(1))) != m.group(2):
+            wrong.append("the log isn't the one that seal was made from")
+        else:
+            say("The seal fits: the first %s entries are as they were when it was made." % m.group(1))
+    for line in wrong:
+        say("WRONG  " + line)
+    if not wrong:
+        say("%d entr%s in \"%s\": every kept copy and every entry is as it was logged." % (len(log), "y" if len(log) == 1 else "ies", name))
+    return 1 if wrong else 0
+
+
+def evidence_seal(opts):
+    name, folder = case_folder(opts)
+    log = log_entries(folder)
+    if not log:
+        raise Stop("There is no log called \"%s\" here." % name)
+    if log[-1][1] is None:
+        raise Stop("The last line of this log is damaged.")
+    say("%d-%s" % (len(log), log[-1][1]["entry"]))
+    say("Send yourself that line by e-mail: its date shows the log existed by then.")
+    say("To check it later: ictrl-ocr evidence verify THAT-LINE --case \"%s\"" % name)
+    return 0
+
+
+def evidence_list(words, opts):
+    name, folder = case_folder(opts)
+    want = " ".join(words)
+    has = matcher(want, opts) if want else None
+    rows, plain = [], []
+    for _, e in log_entries(folder):
+        if e is None:
+            continue
+        hits = [str(x) for x in e.get("text") or [] if has and has(str(x))]
+        if has and not hits and not has(str(e.get("note"))) and not has(str(e.get("file"))):
+            continue
+        rows.append([e.get("number"), e.get("logged"), e.get("taken"), e.get("file"), e.get("note"), e.get("sha256"), "\n".join(map(str, e.get("text") or []))])
+        plain.append("#%s  %s  %s%s" % (e.get("number"), str(e.get("logged"))[:16].replace("T", " "), e.get("file"), "  " + str(e["note"]) if e.get("note") else ""))
+        plain += ["    " + x for x in hits[:5]]
+    if not rows:
+        say("Nothing in \"%s\"%s." % (name, " has that" if want else ""))
+        return 1
+    hand_out(["number", "logged", "taken", "file", "note", "sha256", "text"], rows, plain, opts)
+    return 0
+
+
+def evidence_export(opts, work):
+    """The log as one page to print or send, a sheet, or a list of checksums."""
+    name, folder = case_folder(opts)
+    entries = [e for _, e in log_entries(folder) if e]
+    if not entries:
+        raise Stop("There is no log called \"%s\" here." % name)
+    day = datetime.date.today().isoformat()
+    if opts.checksums:
+        path = free_name(os.path.join(DOCS, "%s-SHA256SUMS-%s.txt" % (name.replace(" ", "-"), day)))
+        written(path, "w", "".join("%s  %s\n" % (e.get("sha256"), e.get("kept")) for e in entries))
+        say("Saved: %s\nAny SHA-256 tool can check the files in %s with it." % (shown_path(path), shown_path(os.path.join(folder, "files"))))
+        return 0
+    if opts.xlsx or opts.csv or opts.json:
+        return evidence_list([], opts)
+    out = [("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+            "<title>%s</title>\n<style>body{font:15px/1.45 -apple-system,system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1.25rem;color:#111;background:#fff}"
+            "section{border-top:1px solid #999;padding:1rem 0;break-inside:avoid}h2{font-size:1.1rem;margin:0 0 .5rem}dl{margin:0}dt{font-weight:600}dd{margin:0 0 .4rem;overflow-wrap:anywhere}"
+            "img{max-width:100%%;max-height:34rem;border:1px solid #ccc;margin:.5rem 0}</style>\n</head>\n<body>\n<h1>%s</h1>\n<p>%d entries. Made %s.</p>\n")
+           % (html.escape("Log: " + name), html.escape("Log: " + name), len(entries), day)]
+    for e in entries:
+        copy = os.path.join(folder, "files", os.path.basename(str(e.get("kept"))))
+        same = os.path.isfile(copy) and file_hash(copy) == e.get("sha256")
+        picture = ""
+        if same and not copy.lower().endswith(".pdf"):
+            with contextlib.suppress(OSError):
+                small = magick(plain_path(copy, work), ["-strip", "-resize", "900x", "-quality", "80"], work, ".jpg")
+                with open(small, "rb") as f:
+                    picture = '<img alt="Picture %s, shown smaller" src="data:image/jpeg;base64,%s">\n' % (e.get("number"), base64.b64encode(f.read()).decode())
+        facts = [("File", e.get("file")), ("Logged", e.get("logged")), ("Taken, by the file itself", e.get("taken") or "it doesn't say"), ("Note", e.get("note")),
+                 ("SHA-256", e.get("sha256")), ("Kept copy", "the same as when it was logged" if same else "CHANGED OR MISSING since it was logged"),
+                 ("Text read from it", " / ".join(map(str, e.get("text") or [])) or "none")]
+        out.append("<section>\n<h2>%s</h2>\n%s<dl>%s</dl>\n</section>\n" % (html.escape("%s. %s" % (e.get("number"), e.get("note") or e.get("file"))), picture, "".join(
+            "<dt>%s</dt><dd>%s</dd>" % (html.escape(k), html.escape(str(v))) for k, v in facts if v)))
+    out.append("<p>A matching SHA-256 shows that a file has not changed since it was logged. It does not show who took the picture or when. "
+               "The dates logged are this iPhone's own clock.</p>\n</body>\n</html>\n")
+    path = free_name(os.path.join(DOCS, "%s-log-%s.html" % (name.replace(" ", "-"), day)))
+    written(path, "w", "".join(out))
+    say("Saved: " + shown_path(path))
+    return 0
+
+
+def evidence(words, opts, work):
+    what = words[0] if words else ""
+    if what == "verify":
+        return evidence_verify(words[1:], opts)
+    if what == "seal":
+        return evidence_seal(opts)
+    if what in ("list", "find"):
+        if what == "find" and len(words) < 2:
+            raise Stop("Say what to find: ictrl-ocr evidence find rent")
+        return evidence_list(words[1:], opts)
+    if what == "export":
+        return evidence_export(opts, work)
+    return evidence_add(words, opts, work)
+
+
+# ------------------------------------------------------------- handing it over
+
+def open_url(url):
+    if command(["openurl", url], timeout=60)[0]:
+        raise Stop("That can't be opened from here.")
+
+
+HAND_OVER = ("translate", "shortcut", "open", "map", "call", "sms", "mail", "calendar")
+
+
+def the_one(readings, kind, what, opts):
+    """The first of its kind, or the one --nth says."""
+    found = finds([x for r in readings for x in r["lines"]], [kind], opts)
+    if not found:
+        raise Stop("No %s was found." % what)
+    at = (opts.nth or 1) - 1
+    if at >= len(found):
+        raise Stop("There are only %d of those." % len(found))
+    if len(found) > 1:
+        say("There are %d; this is number %d (--nth 2 takes the second)." % (len(found), at + 1))
+    return found[at]["value"]
+
+
+def hand_over(readings, opts):
+    text = "\n".join(x for r in readings for x in r["lines"])
+    if opts.translate:
+        if not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?", opts.translate):
+            raise Stop("--translate takes a language's code: es, fr, vi, zh-CN.")
+        if len(text) > 4500:
+            note("Only the first 4500 characters go along: Google Translate takes no more at once.")
+        say("Opening Google Translate. The text goes to Google.")
+        open_url("https://translate.google.com/?" + urllib.parse.urlencode({"sl": "auto", "tl": opts.translate, "op": "translate", "text": text[:4500]},
+                                                                           quote_via=urllib.parse.quote))
+    if opts.shortcut:
+        say("Handing the text to your Shortcut \"%s\"." % opts.shortcut)
+        open_url("shortcuts://run-shortcut?" + urllib.parse.urlencode({"name": opts.shortcut, "input": "text", "text": text}, quote_via=urllib.parse.quote))
+    if opts.open:
+        url = the_one(readings, "links", "web address", opts)
+        say("Opening " + url)
+        open_url(url)
+    if opts.map:
+        place = the_one(readings, "addresses", "street address", opts)
+        say("Opening Maps at " + place)
+        open_url("https://maps.apple.com/?" + urllib.parse.urlencode({"q": place}, quote_via=urllib.parse.quote))
+    for wanted, scheme, word in ((opts.call, "tel:", "Calling"), (opts.sms, "sms:", "A new message to")):
+        if wanted:
+            number = the_one(readings, "phones", "phone number", opts)
+            say("%s %s: the iPhone asks before anything is sent or dialed." % (word, number))
+            open_url(scheme + (number if number.startswith("+") else "+1" + re.sub(r"\D", "", number)))
+    if opts.mail:
+        address = the_one(readings, "emails", "e-mail address", opts)
+        say("A new e-mail to %s: nothing is sent until you send it." % address)
+        open_url("mailto:" + urllib.parse.quote(address, safe="@"))
+    return calendar(readings, opts) if opts.calendar else 0
+
+
+def calendar(readings, opts):
+    """An .ics file with every date that is still to come."""
+    today, events = datetime.date.today(), []
+    for r in readings:
+        for n, value, _ in dates(r["lines"], opts):
+            line = r["lines"][n - 1]
+            if len(value) == 5:         # no year: the next one there is
+                day = None
+                for year in range(today.year, today.year + 5):
+                    if a_date(year, int(value[:2]), int(value[3:])) and datetime.date(year, int(value[:2]), int(value[3:])) >= today:
+                        day = datetime.date(year, int(value[:2]), int(value[3:]))
+                        break
+            else:
+                day = datetime.date.fromisoformat(value)
+            if day is None or day < today:
+                continue
+            around = [line] + ([r["lines"][n]] if n < len(r["lines"]) else [])
+            at = next((v for x in around for _, v, _ in times([x], opts)), None)
+            title = line if len(re.findall(r"[^\W\d_]", re.sub(MONTH, "", line, flags=re.I))) >= 6 or n < 2 else "%s (%s)" % (r["lines"][n - 2], line)
+            if (day, at) not in [e[:2] for e in events]:
+                events.append((day, at, title))
+    if not events:
+        say("No date that is still to come was found, so no calendar file was made.")
+        return 1
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ictrl-ocr//EN"]
+    for day, at, title in sorted(events, key=lambda e: (e[0], e[1] or "")):
+        text = re.sub(r"([\\;,])", r"\\\1", title)
+        out += ["BEGIN:VEVENT", "UID:%s@ictrl-ocr" % hashlib.sha256(("%s %s %s" % (day, at, title)).encode()).hexdigest()[:24], "DTSTAMP:" + stamp]
+        if at:
+            start = datetime.datetime.combine(day, datetime.time(int(at[:2]), int(at[3:])))
+            out += ["DTSTART:" + start.strftime("%Y%m%dT%H%M%S"), "DTEND:" + (start + datetime.timedelta(hours=1)).strftime("%Y%m%dT%H%M%S")]
+        else:
+            out += ["DTSTART;VALUE=DATE:" + day.strftime("%Y%m%d"), "DTEND;VALUE=DATE:" + (day + datetime.timedelta(days=1)).strftime("%Y%m%d")]
+        out += ["SUMMARY:" + text, "END:VEVENT"]
+        say("%s%s  %s" % (day, " " + at if at else "", title))
+    folded_ = []
+    for line in out + ["END:VCALENDAR"]:        # the format wants lines of at most 75 bytes
+        raw, first = line, True
+        while raw:
+            cut, room = 0, 75 if first else 74
+            while cut < len(raw) and len(raw[:cut + 1].encode()) <= room:
+                cut += 1
+            folded_.append(("" if first else " ") + raw[:cut])
+            raw, first = raw[cut:], False
+    path = free_name(os.path.join(DOCS, "dates.ics"))
+    written(path, "w", "\r\n".join(folded_) + "\r\n")
+    say("Calendar file: %s\nOpen it in the Files app to add these to Calendar." % shown_path(path))
+    return 0
+
+
+def shortcut_steps(opts):
+    say("""A one-tap Shortcut: it reads the newest screenshot and puts the text on the
+clipboard. Make it once, in Apple's Shortcuts app:
+
+1. Tap + for a new Shortcut.
+2. Add the action "Get Latest Screenshots".
+3. Add a-Shell's action "Put File". Its file: Latest Screenshots.
+   "Overwrite existing file?": on.
+4. Add a-Shell's action "Execute Command". The command:
+     ictrl-ocr last --copy --once
+   "Open the app to execute the commands?": yes.
+5. Name it Read Screenshot and tap Done.
+
+Put it on the Home Screen (Share, Add to Home Screen), on the Action Button
+(Settings, Action Button, Shortcut) or on Back Tap (Settings, Accessibility,
+Touch, Back Tap). --once deletes the copy that step 3 made.""")
+    if command(["pbcopy"], data=b"ictrl-ocr last --copy --once", timeout=30)[0] == 0:
+        say("\nThe command in step 4 is on the clipboard now.")
+    if opts.open:
+        open_url("shortcuts://create-shortcut")
+    else:
+        say("To start in Shortcuts: ictrl-ocr shortcut --open")
+    return 0
+
+
+# ------------------------------------------------------------- reading it twice, and learning
+
+def bare(word):
+    return re.sub(r"^\W+|\W+$", "", word).lower()
+
+
+def doubted(lines, other):
+    """The words of `lines` that a second reading saw differently: {(line, word)}."""
+    words = [(i, j, bare(w)) for i, line in enumerate(lines) for j, w in enumerate(line.split())]
+    second = [bare(w) for line in other for w in line.split()]
+    out = set()
+    for kind, a, b, _, _ in difflib.SequenceMatcher(None, [w for _, _, w in words], second, autojunk=False).get_opcodes():
+        if kind in ("replace", "delete"):
+            out.update((i, j) for i, j, w in words[a:b] if w)
+    return out
+
+
+def read_twice(lines, path, opts, work, once):
+    """--doubt marks the words two readings disagree on; --sure keeps the lines without any."""
+    lines = [tidy(x) for x in lines]
+    made = magick(path, ["-colorspace", "Gray"] + STRETCH + ["-resize", "150%"], work)
+    other, _ = once(made, picture_size(made))
+    unsure = doubted(lines, [tidy(x) for x in other])
+    if opts.sure:
+        return [x for i, x in enumerate(lines) if not any(i == a for a, _ in unsure)]
+    return [" ".join(w + "[?]" if (i, j) in unsure else w for j, w in enumerate(x.split())) for i, x in enumerate(lines)]
+
+
+LEARNED = os.path.join(HOME, "learned.json")
+
+
+def learned():
+    try:
+        with open(LEARNED, encoding="utf-8") as f:
+            known = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in known.items() if isinstance(v, str) and k} if isinstance(known, dict) else {}
+
+
+def keep_learned(known):
+    try:
+        os.makedirs(HOME, exist_ok=True)
+        with open(LEARNED + ".new", "w", encoding="utf-8") as f:
+            json.dump(known, f, ensure_ascii=False, indent=1)
+        os.replace(LEARNED + ".new", LEARNED)
+    except OSError as e:
+        raise Stop("That can't be saved: %s." % (e.strerror or e)) from None
+
+
+def learn(words):
+    if len(words) != 2 or not words[0].strip() or words[0] == words[1]:
+        raise Stop("Learn takes what is read and what it should be: ictrl-ocr learn \"Hehert\" \"Hebert\"")
+    known = learned()
+    known[words[0].strip()] = words[1].strip()
+    keep_learned(known)
+    say("From now on \"%s\" is given as \"%s\"." % (words[0].strip(), words[1].strip()))
+    return 0
+
+
+def show_learned():
+    known = learned()
+    for wrong, right in sorted(known.items()):
+        say("%s -> %s" % (wrong, right))
+    if not known:
+        say("Nothing has been learned yet: ictrl-ocr learn WRONG RIGHT")
+    return 0 if known else 1
+
+
+def unlearn(words):
+    known = learned()
+    wrong = " ".join(words)
+    if wrong not in known:
+        raise Stop("\"%s\" isn't in the list. The list: ictrl-ocr learned" % wrong)
+    del known[wrong]
+    keep_learned(known)
+    say("\"%s\" is left as it is read again." % wrong)
+    return 0
+
+
+def with_learned(lines):
+    known = learned()
+    for wrong, right in known.items():
+        lines = [re.sub(r"(?<!\w)%s(?!\w)" % re.escape(wrong), lambda m, r=right: r, x) for x in lines]
+    return lines
+
+
+def list_of_names(path):
+    """The names in a text file (one a line) or a .vcf of contacts."""
+    path = os.path.expanduser(path)
+    try:
+        with open(path if os.path.isabs(path) or os.path.exists(path) else os.path.join(DOCS, path), encoding="utf-8-sig", errors="replace") as f:
+            text = f.read()
+    except OSError as e:
+        raise Stop("--names-from: %s: %s." % (path, e.strerror or e)) from None
+    lines = re.findall(r"^FN[^:\n]*:(.*)$", text, re.M) if "BEGIN:VCARD" in text else text.splitlines()
+    return [x.strip() for x in lines if x.strip()]
+
+
+def with_names(lines, names):
+    """Words that are one of these names but for a misread letter, spelled as the name is."""
+    known = {w for name in names for w in re.findall(r"[^\W\d_][\w'\u2019-]{2,}", name)}
+    same = {}
+    for w in known:
+        same.setdefault(folded(w).lower(), w)
+
+    def mend(m):
+        word = m.group(0)
+        if word in known or word.lower() in {w.lower() for w in known}:
+            return word
+        if folded(word).lower() in same and re.search(r"[^\W\d_]", word):
+            return same[folded(word).lower()]
+        near = [w for w in known if len(w) >= 5 and len(w) == len(word) and w[1:2] == word[1:2] and sum(a != b for a, b in zip(w.lower(), word.lower())) == 1
+                and word[0].isupper() and not re.search(r"\d", word)]
+        return near[0] if len(near) == 1 else word
+    return [re.sub(r"[^\W_][\w'\u2019|!-]{2,}", mend, line) for line in lines]
+
+
+def without_caps(line):
+    """A LINE IN CAPITALS as an ordinary sentence. Words with digits stay."""
+    letters = re.findall(r"[^\W\d_]", line)
+    if len(letters) < 8 or len(line.split()) < 2 or any(c.islower() for c in letters):
+        return line
+    line = " ".join(w if re.search(r"\d", w) else w.lower() for w in line.split(" "))
+    line = re.sub(r"(^\W*|[.!?]\s+)([^\W\d_])", lambda m: m.group(1) + m.group(2).upper(), line)
+    return re.sub(r"\bi\b(?!\.)", "I", line)
+
+
+# ------------------------------------------------------------- the pictures read before
+
+def recent(words, opts):
+    count = int(words[0]) if words and words[0].isdigit() else 10
+    after = since(opts.since) if opts.since else 0
+    rows, plain = [], []
+    for n, r in enumerate(saved()[:count], 1):
+        when = int(r.get("when") or 0)
+        if when < after:
+            continue
+        first = next((tidy(str(x)) for x in r["lines"] if len(re.findall(r"[^\W\d_]", str(x))) >= 3), "")
+        day = time.strftime("%Y-%m-%d %H:%M", time.localtime(when))
+        rows.append([n, day, str(r.get("file")), first])
+        plain.append("%d  %s  %s: %s" % (n, day, r.get("file"), first[:60]))
+    if not rows:
+        say("Nothing has been read yet.")
+        return 1
+    hand_out(["number", "when", "file", "begins"], rows, plain, opts)
+    return 0
+
+
+def show(words, opts, work):
+    kept = saved()
+    n = int(words[0]) if words and re.fullmatch(r"\d{1,4}", words[0]) else 1
+    if not 1 <= n <= len(kept):
+        raise Stop("There is no number %d. The list: ictrl-ocr recent" % n)
+    r = kept[n - 1]
+    return read(["show"], opts, work, [dict({k: r[k] for k in ("chat", "table") if isinstance(r.get(k), list)}, file=str(r.get("file")),
+                                            lines=[str(x) for x in r["lines"]], how="read before", seconds=0.0)])
+
+
+def looks(path, work):
+    """(shape, 32 x 32 grays) of a picture, for telling whether two look the same."""
+    size = picture_size(path)
+    if size is None:
+        path = magick(path, [], work)
+        size = picture_size(path)
+    w, h, rgb = raster(path, ["-colorspace", "Gray", "-resize", "%.5f%%x%.5f%%" % (6400 / size[0], 6400 / size[1])], work)
+    gray = rgb[::3]
+    cells = []
+    for y in range(32):
+        for x in range(32):
+            y0, y1 = y * h // 32, max((y + 1) * h // 32, y * h // 32 + 1)
+            x0, x1 = x * w // 32, max((x + 1) * w // 32, x * w // 32 + 1)
+            part = [v for yy in range(y0, y1) for v in gray[yy * w + x0:yy * w + x1]]
+            cells.append(sum(part) / max(1, len(part)))
+    return size[0] / size[1], cells
+
+
+def same(words, opts, work):
+    if not words:
+        raise Stop("Say which: ictrl-ocr same FOLDER, or two or more pictures")
+    failed, seen, groups = [], [], []
+    for name, kind, path in sources(words, opts, work, failed):
+        try:
+            if kind != "picture" or path.lower().endswith(".pdf"):
+                raise OSError("only pictures are compared")
+            shape, cells = looks(plain_path(path, work), work)
+        except OSError as e:
+            failed.append((name, e.strerror or str(e)))
+            continue
+        for i, (_, other, those) in enumerate(seen):
+            gaps = [abs(a - b) for a, b in zip(cells, those)]
+            if abs(shape / other - 1) < 0.02 and max(gaps) <= 16 and sum(gaps) / len(gaps) <= 3:
+                groups[i].append(name)
+                break
+        else:
+            seen.append((name, shape, cells))
+            groups.append([name])
+    alike_ = [g for g in groups if len(g) > 1]
+    for g in alike_:
+        say("The same picture: " + ", ".join(g))
+    if not alike_ and len(seen) > 1:
+        say("No two of these %d look the same." % len(seen))
+    return after_failures(failed, 0 if alike_ else 1)
+
+
+def sort_kind(lines, opts):
+    """The folder a picture belongs in, by what it says."""
+    text = "\n".join(lines)
+    if list(due(lines, opts)):
+        return "Bills"
+    if list(total(lines, opts)) and (list(dates(lines, opts)) or re.search(r"\b(?:sub-?\s?total|tax|change|cash|visa|master\s?card|debit|receipt|items?)\b", text, re.I)):
+        return "Receipts"
+    if re.search(r"\b(?:flight|boarding|seat|gate|admit|ticket|confirmation)\b", text, re.I) and re.search(r"\b(?:flight|boarding|seat|admit)\b", text, re.I):
+        return "Tickets"
+    if re.search(r"^(?:Dear|Re:|To Whom|Sincerely)\b", text, re.M):
+        return "Letters"
+    if len(text.split()) < 3:
+        return "Pictures"
+    return "Other"
+
+
+def sort_files(words, opts, work):
+    if not words:
+        raise Stop("Say which: ictrl-ocr sort FOLDER")
+    failed, moves, taken = [], [], set()
+    for name, kind, path in sources(words, opts, work, failed):
+        if kind != "picture" or path.startswith(work):
+            failed.append((name, "only files on this iPhone can be sorted"))
+            continue
+        try:
+            lines = [tidy(x) for x in read_picture(path, opts, work)[0]]
+        except OSError as e:
+            failed.append((name, e.strerror or str(e)))
+            continue
+        base, end = os.path.splitext(os.path.join(os.path.dirname(os.path.abspath(path)), sort_kind(lines, opts), os.path.basename(path)))
+        new, n = base + end, 2
+        while os.path.exists(new) or new in taken:
+            new, n = "%s-%d%s" % (base, n, end), n + 1
+        taken.add(new)
+        moves.append((name, path, new))
+    for name, old, new in moves:
+        say("%s -> %s" % (name, os.path.join(*new.split(os.sep)[-2:])))
+        if opts.yes:
+            os.makedirs(os.path.dirname(new), exist_ok=True)
+            os.rename(old, new)
+    if moves and not opts.yes:
+        say("Nothing is moved yet. To do it, add --yes")
+    return after_failures(failed, 0 if moves else 1)
+
+
+# ------------------------------------------------------------- the tool itself
+
+RAW = (os.environ.get("ICTRL_RAW") or "https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/").rstrip("/")
+SAYS = "Reading works on this iPhone"
+SAMPLE = """
+iVBORw0KGgoAAAANSUhEUgAAAoAAAABkAQAAAAA+/LwzAAADkElEQVR42u2Yu27jRhSGv5EIe4pFyNJAHImPoFJFYM2jaN/AKQIsAiMaL1SkCOC8wRp5jmAx
+8hab0nmCUM4WLilji5FB8aQY6k4biWIECcCpqLl885/LnKGohJdtLRpgA2yADbABNsAG2AAbYAP894Bz+9PelPlux8Oy79ea0RYwU/ZAOXNl6hVe/w3Iw9av
+23rg/cEu+7zbEQGIPpQ3iuoVXqw7zv8S6BiAPpzVA83BJqf1wJKZYWqYWmBmebscvoQZIBEwsSzC+pmFaRAhzA1TgyQsktAjkstUbCzEYk9GVzPXLXktcuUH
+H0oGM+tl4hmJ0C3Oj0WsmrmuF3ss8tGPcp/FYuOy35asLSKyTGz7WfDYHDB5iQMPPJJh4cbjWJBzWwQP5WCLauW1F+u5L8kWGydFYsfgQo7fgHR90cmqFDjL
+pQvjvAC6no/vAaTrkdhVwKsL4gv++J0P+SptyL7sdXB3nAzfwVDzugXGg59ohohuty3FMOIkhW9Gs6GGXh+A/KRnyt4ZrxJ+/NbapcIWJlZQpgmA8dYAZC7H
+AmUvw+AxEPyOoaykKEgLUtAkkVuZ7ApYza68UyhQFFiKEFBbksrmDIAMU2KEhNFm2oyxGgSjq21DeuiQod4+kXPADSspaWsFVNXRKyojcoD0AXsHwG90CPlo
+lmbSCmG7tFi83dgsKOx5pZkmO7ufV6tvkP36VtWTV6uOcrJWSFZjUbl6GpP8sMtT87BHr/bolTmw9/EhW0ZJo/eqNqG0j1wtUHlEyjjfGkmi5RaeI/ZsHvrd
+noG47fK1o17oV0+/oLI9JZ3iuUvKPFvDOnCa7Tnx/XPAjrYUy3O4zHBH2gEghhbET1ZCbVkn0uY1muN8ZW0GWj8CbrWgyoXalu8qjCPH3u1gU4QIiIID7ZMv
+BU4BKt9SmAkua2V5ZUNAmAQLtLIM0LhK/naWQhS0e9ZR1m/vH8gM99UF/a4yUg80oPJPjynR9XgzB8zPaytvbwC+W9i1QjVPWtNEzcOJiO5SiBLgJgF4s9AG
+puHE67BksoGfjQEG0drkyFmlSLHJsjyGYB+FWH4NljbbZ319lyurQ9jNhg/Pv8A5hsMw4zKYbFVw5lf9NuDC4BEAbbtxDoY9gNO2BVT998NPp//1F87sZYEl
+7nCJUtOK74/l0FYblEW0Uxv/uQ+Tgy2uTxslLxxlaf5JNcAG2AAbYANsgA3wfwn8EwtVlX6vLbr4AAAAAElFTkSuQmCC
+"""
+
+
+def self_test(work):
+    """Reads a small picture that is kept in here: proof that all of it works on this phone."""
+    path = os.path.join(work, "sample.png")
+    with open(path, "wb") as f:
+        f.write(base64.b64decode(SAMPLE))
+    opts = parsed(["x", "--private"])
+    fine = True
+    try:
+        lines = engine(path, opts)
+        good = key(" ".join(lines)) == key(SAYS)
+        say("Text recognition: " + ("works" if good else "read the test picture as \"%s\"" % " ".join(lines)))
+        fine = good
+    except OSError as e:
+        say("Text recognition: it can't read the test picture (%s)" % e)
+        fine = False
+    try:
+        lines = engine(magick(path, ["-colorspace", "Gray"] + STRETCH, work), opts)
+        good = key(" ".join(lines)) == key(SAYS)
+        say("Cleaning up pictures: " + ("works" if good else "works, but the cleaned picture read as \"%s\"" % " ".join(lines)))
+    except OSError as e:
+        say("Cleaning up pictures: not here (%s). Plain reading doesn't need it." % e)
+    say("ictrl-ocr %s is ready. Try: ictrl-ocr last" % VERSION if fine else "ictrl-ocr %s is installed, but reading doesn't work yet." % VERSION)
+    return 0 if fine else 2
+
+
+def update():
+    """Puts the newest version in this one's place, once it has proved to be a whole and working one."""
+    url, here = RAW + "/ictrl_ocr.py", os.path.abspath(__file__)
+    try:
+        if not url.startswith("https://") and urllib.parse.urlsplit(url).hostname != "127.0.0.1":
+            raise OSError("only https addresses")
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "ictrl-ocr/" + VERSION}), timeout=30, context=tls_context()) as r:
+            body = r.read(5 << 20)
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise Stop("The newest version can't be fetched (%s)." % " ".join(str(getattr(e, "reason", None) or e).split())) from None
+    try:
+        text = body.decode("utf-8")
+        ast.parse(text)
+        if not text.rstrip().endswith("sys.exit(main(sys.argv[1:]))"):      # a download cut short can still be valid Python
+            raise ValueError
+        new = re.search(r'^VERSION = "(\d+(?:\.\d+)+)"$', text, re.M).group(1)
+    except (UnicodeDecodeError, SyntaxError, ValueError, AttributeError):
+        raise Stop("What came back isn't a whole copy of ictrl-ocr. Nothing was changed.") from None
+    if [int(p) for p in new.split(".")] < [int(p) for p in VERSION.split(".")]:
+        raise Stop("The published version (%s) is older than this one (%s). Nothing was changed." % (new, VERSION))
+    with open(here, "rb") as f:
+        if f.read() == body:
+            say("ictrl-ocr %s is the newest." % VERSION)
+            return 0
+    try:
+        with open(here + ".new", "wb") as f:
+            f.write(body)
+        os.chmod(here + ".new", 0o755)
+        os.replace(here + ".new", here)
+    except OSError as e:
+        raise Stop("It can't be put in place: %s." % (e.strerror or e)) from None
+    say("Updated: ictrl-ocr %s -> %s. To check it: ictrl-ocr test" % (VERSION, new))
+    return 0
+
+
+def uninstall(opts):
+    here = os.path.abspath(__file__)
+    things = [p for p in (here, HOME) if os.path.exists(p)]
+    for path in things:
+        say(("Deleted: " if opts.yes else "Would delete: ") + shown_path(path))
+        if opts.yes:
+            if os.path.isdir(path):
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                os.remove(path)
+    if os.path.isdir(EVIDENCE):
+        say("Kept: %s (your evidence log)" % shown_path(EVIDENCE))
+    say("ictrl-ocr is gone." if opts.yes else "Nothing is deleted yet. To do it, add --yes")
+    return 0
 
 
 # ------------------------------------------------------------- the commands
@@ -1470,16 +3804,21 @@ def options():
     on = ("help", "version", "deep", "fast", "best", "again", "private", "gray", "invert", "contrast", "sharpen", "straighten",
           "denoise", "no-bars", "border", "flatten", "keep-prepared", "raw", "straight", "join", "dedupe", "no-clock", "no-repeats",
           "no-page-numbers", "fix-numbers", "fix-links", "bullets", "stitch", "one-line", "day-first", "rows", "everything", "near",
-          "regex", "count", "json", "csv", "md", "html", "copy", "names", "numbers", "stats", "say", "redact", "yes")
+          "regex", "count", "json", "csv", "md", "html", "copy", "names", "numbers", "stats", "say", "redact", "yes",
+          "chat", "unanswered", "blocks", "columns", "table", "trim", "auto", "items", "checksums", "open", "map", "call", "sms", "mail",
+          "calendar", "once", "doubt", "sure", "no-caps", "all-words", "any-word", "new", "split", "large")
     for name in on + tuple(n for n, _ in FINDERS):
         p.add_argument("--" + name, action="store_true")
     p.add_argument("-h", dest="help", action="store_true")
     p.add_argument("--lang", default="en")
-    for name in ("since", "app", "find", "out", "append", "contact"):
+    for name in ("since", "app", "find", "out", "append", "contact", "me", "them", "xlsx", "docx", "note", "case", "translate", "shortcut",
+                 "names-from", "tag", "voice"):
         p.add_argument("--" + name)
     p.add_argument("--not", dest="without")
     p.add_argument("--between", nargs=2)
     p.add_argument("--part", choices=sorted(PARTS))
+    p.add_argument("--only", choices=("me", "them"))
+    p.add_argument("--by", choices=("month", "store", "kind"))
     p.add_argument("--crop", type=box)
     p.add_argument("--rotate", type=whole(-360, 360), default=0)
     p.add_argument("--bigger", type=ratio)
@@ -1489,6 +3828,10 @@ def options():
     p.add_argument("--width", type=whole(10, 1000), default=0)
     p.add_argument("--context", type=whole(0, 100), default=0)
     p.add_argument("--nth", type=whole(1, 1000))
+    p.add_argument("--rate", type=whole(1, 100), default=0)
+    p.add_argument("--first", type=whole(1, 10000), default=0)
+    p.add_argument("--top-words", type=whole(1, 1000), default=0)
+    p.add_argument("--short", type=whole(1, 1000), default=0)
     return p
 
 
@@ -1530,6 +3873,17 @@ def parsed(argv):
         raise Stop("--lang takes codes such as en or en,es.")
     if sum(map(bool, (opts.json, opts.csv, opts.md, opts.html))) > 1:
         raise Stop("One of --json, --csv, --md and --html at a time.")
+    opts.pairs = False          # receipts sets it: prices belong with what they are the price of
+    if sum(map(bool, (opts.chat, opts.blocks, opts.columns, opts.table, opts.rows))) > 1:
+        raise Stop("One of --chat, --blocks, --columns, --table and --rows at a time.")
+    for name in ("me", "them", "only", "unanswered"):
+        if getattr(opts, name) and not opts.chat:
+            raise Stop("--%s goes with --chat." % name)
+    if opts.tag and (opts.private or opts.redact):
+        raise Stop("--tag labels a reading that is kept: leave out --private and --redact.")
+    for name in ("tag", "me", "them", "xlsx", "docx", "shortcut"):
+        if getattr(opts, name) is not None and not getattr(opts, name).strip():
+            raise Stop("--%s takes something after it." % name)
     return opts
 
 
@@ -1546,24 +3900,28 @@ def show_help():
 
 
 def search(words, opts):
-    if not words:
+    if not words and not opts.tag:
         raise Stop("Say what to look for: ictrl-ocr search rent")
-    has = matcher(" ".join(words), opts)
-    found = 0
+    apart_ = opts.any_word or opts.all_words
+    wanted = [matcher(w, opts) for w in (words if apart_ else [" ".join(words)] if words else [])]
+    after = since(opts.since) if opts.since else 0
+    rows, plain = [], []
     for r in saved():
-        lines = [tidy(str(x)) for x in r["lines"]]
-        hits = [(n, x) for n, x in enumerate(lines, 1) if has(x)]
-        if not hits:
+        if int(r.get("when") or 0) < after or (opts.tag and opts.tag not in (r.get("tags") or [])):
             continue
-        found += 1
-        say("%s  %s" % (time.strftime("%Y-%m-%d", time.localtime(int(r.get("when") or 0))), r.get("file")))
-        for n, x in hits[:5]:
-            say("  %d: %s" % (n, x))
-        if len(hits) > 5:
-            say("  and %d more" % (len(hits) - 5))
-    if not found:
+        lines = [tidy(str(x)) for x in r["lines"]]
+        hits = [(n, x) for n, x in enumerate(lines, 1) if not wanted or any(has(x) for has in wanted)]
+        if not hits or (opts.all_words and not all(any(has(x) for x in lines) for has in wanted)):
+            continue
+        day = time.strftime("%Y-%m-%d", time.localtime(int(r.get("when") or 0)))
+        plain.append("%s  %s" % (day, r.get("file")))
+        plain += ["  %d: %s" % hit for hit in hits[:5]] + (["  and %d more" % (len(hits) - 5)] if len(hits) > 5 else [])
+        rows += [[day, str(r.get("file")), n, x] for n, x in hits]
+    if not rows:
         say("Nothing read before has that.")
-    return 0 if found else 1
+        return 1
+    hand_out(["date", "file", "line", "text"], rows, plain, opts)
+    return 0
 
 
 def compare(words, opts, work):
@@ -1574,7 +3932,7 @@ def compare(words, opts, work):
         readings += read_all([word], opts, work, failed)[:1]
     if failed or len(readings) != 2:
         for name, why in failed:
-            note("%s: %s." % (name, why))
+            note("%s: %s." % (name, str(why).rstrip(".")))
         return 2
     a, b = [cleaned(r["lines"], opts) for r in readings]
     changes = 0
@@ -1625,7 +3983,7 @@ def rename(words, opts, work):
         if opts.yes:
             os.rename(old, new)
     for name, why in failed:
-        note("%s: %s." % (name, why))
+        note("%s: %s." % (name, str(why).rstrip(".")))
     if todo_ and not opts.yes:
         say("Nothing is renamed yet. To do it, add --yes")
     return 2 if failed else 0 if todo_ else 1
@@ -1640,17 +3998,26 @@ def forget():
     return 0
 
 
-def read(words, opts, work):
+def read(words, opts, work, readings=None):
     if not words:
         raise Stop("Say what to read: ictrl-ocr last, or ictrl-ocr photo.png\nEvery option: ictrl-ocr --help")
     failed = []
-    readings = read_all(words, opts, work, failed)
+    if readings is None:
+        readings = read_all(words, opts, work, failed)
+        if opts.new and not readings and not failed:
+            say("Nothing new: all of these were read before.")
+            return 1
+    names = [n for n, _ in FINDERS if (opts.everything and n in EVERYTHING) or getattr(opts, n)]
+    if opts.chat or opts.table:
+        found = conversation(readings, names, opts) if opts.chat else tables(readings, opts)
+        if not found and readings:
+            note("Nothing like that was found.")
+        return after_failures(failed, 0 if found else 1)
     if opts.stitch and len(readings) > 1:
         whole_ = []
         for r in readings:
             whole_ = overlap(whole_, without_clock([tidy(x) for x in r["lines"]]), 6)
         readings = [{"file": "%d pictures" % len(readings), "lines": whole_, "how": "stitched", "seconds": sum(r["seconds"] for r in readings)}]
-    names = [n for n, _ in FINDERS if opts.everything or getattr(opts, n)]
     anything = False
     for r in readings:
         r["lines"] = cleaned(r["lines"], opts)
@@ -1658,6 +4025,9 @@ def read(words, opts, work):
         # The finders look through the lines --find or --not left, or all of them.
         some = [x for _, x, hit in r["picked"] if hit] if opts.find is not None or opts.without is not None else r["lines"]
         r["found"] = finds(some, names + ([n for n in ("phones", "emails") if n not in names] if opts.contact else []), opts)
+        if opts.first:
+            r["found"] = r["found"][:opts.first]
+            r["picked"] = [p for p in r["picked"] if p[2]][:opts.first]
         anything = anything or bool(r["found"] if names or opts.contact else any(hit for _, _, hit in r["picked"]))
     if opts.contact is not None:
         everyone = [f for r in readings for f in r["found"] if f["kind"] in ("phones", "emails")]
@@ -1674,28 +4044,57 @@ def read(words, opts, work):
             say("Open it in the Files app to add it to Contacts.")
         elif readings:
             say("No phone number or e-mail address was found, so no card was made.")
+    elif readings and any(getattr(opts, name) for name in HAND_OVER):
+        status = hand_over(readings, opts)
+        return after_failures(failed, status)
     elif readings:
-        text = rendered(readings, names, opts)
         if anything or opts.json or opts.csv or opts.count:
-            deliver(text, opts)
+            publish(readings, names, opts)
             if opts.say:
-                aloud("\n".join(x for r in readings for x in plain_lines(r, names, opts)), work)
+                aloud("\n".join(x for r in readings for x in plain_lines(r, names, opts)), opts)
         else:
             note("No text was found." if not any(r["lines"] for r in readings) else "Nothing like that was found.")
     for name, why in failed:
-        note("%s: %s." % (name, why))
+        note("%s: %s." % (name, str(why).rstrip(".")))
     return 2 if failed else 0 if anything else 1
+
+
+def publish(readings, names, opts):
+    """The result as files, if any were asked for, else as text."""
+    if opts.xlsx:
+        header, rows = as_rows(readings, names)
+        path = named_file(opts.xlsx, ".xlsx")
+        write_xlsx(path, header, [typed(row) for row in rows] if names else rows)
+        say("Saved: " + shown_path(path))
+    if opts.docx:
+        path = named_file(opts.docx, ".docx")
+        write_docx(path, [(r["file"] if opts.names or len(readings) > 1 else "", plain_lines(r, names, opts)) for r in readings])
+        say("Saved: " + shown_path(path))
+    if opts.split:
+        for r in readings:
+            stem = re.sub(r"[^\w .-]+", "_", os.path.splitext(os.path.basename(r["file"]))[0]).strip(" .") or "text"
+            path = free_name(os.path.join(DOCS, stem + ".txt"))
+            written(path, "w", "\n".join(plain_lines(r, names, opts)) + "\n")
+            say("Saved: " + shown_path(path))
+    if not (opts.xlsx or opts.docx or opts.split) or opts.out or opts.append or opts.copy or opts.json or opts.csv:
+        deliver(rendered(readings, names, opts), opts)
+
+
+WITH_WORK = {"receipts": receipts, "evidence": evidence, "timeline": timeline, "check": check, "about": about, "clean-copy": clean_copy,
+             "show": show, "same": same, "sort": sort_files}
 
 
 def main(argv):
     work = tempfile.mkdtemp(prefix="ictrl-ocr-")
     try:
         opts = parsed(argv)
+        opts.work = work
         words = opts.words
         if opts.version:
             say("ictrl-ocr " + VERSION)
             return 0
-        first = words[0] if words and not os.path.exists(words[0]) else ""
+        # A command's name is the command, also beside a folder of that name: ./receipts is the folder.
+        first = words[0] if words else ""
         if opts.help or first == "help":
             return show_help()
         if first == "features":
@@ -1708,6 +4107,24 @@ def main(argv):
             return rename(words[1:], opts, work)
         if first == "forget":
             return forget()
+        if first in WITH_WORK:
+            return WITH_WORK[first](words[1:], opts, work)
+        if first == "recent":
+            return recent(words[1:], opts)
+        if first == "learn":
+            return learn(words[1:])
+        if first == "unlearn":
+            return unlearn(words[1:])
+        if first == "learned":
+            return show_learned()
+        if first == "shortcut":
+            return shortcut_steps(opts)
+        if first == "test":
+            return self_test(work)
+        if first == "update":
+            return update()
+        if first == "uninstall":
+            return uninstall(opts)
         if first == "tap":
             if len(words) < 2:
                 raise Stop("Say what to tap: ictrl-ocr tap \"Settings\"")
@@ -1727,11 +4144,20 @@ def main(argv):
     except KeyboardInterrupt:
         note("Stopped.")
         return 130
+    except BrokenPipeError:     # "| head -3" has seen enough
+        return 0
     except Exception as e:      # never a Python traceback on the phone
         note("ictrl-ocr hit an error it didn't expect: %s: %s" % (type(e).__name__, " ".join(str(e).split())[:200]))
         return 2
     finally:
         shutil.rmtree(work, ignore_errors=True)
+        try:
+            sys.stdout.flush()
+        except (OSError, ValueError):
+            try:
+                sys.stdout.close()      # nobody reads it any more; Python would complain about it as it ends
+            except (OSError, ValueError):
+                pass
 
 
 if __name__ == "__main__":

@@ -3,8 +3,10 @@
 # pictures, PDFs and screenshots on the iPhone itself. It needs none of the
 # rest (no siboot, no SideStore, no runner). Paste into a-Shell:
 #   curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/ocr.sh | sh
+# It ends by reading a picture it carries, to show that it works on this iPhone.
 # Written as install.sh is: a-Shell's sh runs inside the app, so no exit, no
-# cd, no pipes, no heredocs.
+# cd, no pipes, no heredocs, and the tool is started on the last line, once
+# dash has read the whole script.
 ICTRL_BASE="${ICTRL_BASE:-https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl}"
 OCR_BIN="$HOME/Documents/bin"
 ocr_ok=1
@@ -24,10 +26,13 @@ if [ "$ocr_ok" = 1 ]; then
   if [ -s "$OCR_BIN/ictrl-ocr.new" ]; then
     chmod 755 "$OCR_BIN/ictrl-ocr.new"
     mv -f "$OCR_BIN/ictrl-ocr.new" "$OCR_BIN/ictrl-ocr"
-    echo "Installed. Take a screenshot, share it to a-Shell's folder in Files, then type:"
-    echo "  ictrl-ocr last"
-    echo "All 100 features: ictrl-ocr features"
+    echo "Installed. All 200 features: ictrl-ocr features"
+    echo "Trying it on the picture it carries:"
   else
     echo "Couldn't download it. Check the connection and try again."
+    ocr_ok=0
   fi
+fi
+if [ "$ocr_ok" = 1 ]; then
+  python3 "$OCR_BIN/ictrl-ocr" test
 fi

@@ -1,0 +1,47 @@
+# ictrl-ocr's checks on Apple's own text recognition: a-Shell's ocr function,
+# compiled for the Mac this runs on. Apart from the daily run, because a Mac
+# isn't always to be had from GitHub, and that says nothing about the code.
+name: ictrl-ocr on Apple's recognition
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ictrl/ictrl_ocr.py"
+      - "ictrl/checks/ocr_checks.py"
+      - "ictrl/checks/apple_ocr.sh"
+      - ".github/workflows/ictrl-apple.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: This repository, at the commit that started the run
+        run: |
+          git init --quiet .
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet FETCH_HEAD
+      - name: The tools the checks use
+        run: |
+          sw_vers
+          brew list imagemagick > /dev/null 2>&1 || brew install --quiet imagemagick
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow pillow-heif openpyxl python-docx html5lib cryptography matplotlib
+      - name: Upstream sources, at the commits the checks were written against
+        run: sh ictrl/checks/upstream.sh "$RUNNER_TEMP/up"
+      - name: a-Shell's ocr command, built for this Mac
+        run: sh ictrl/checks/apple_ocr.sh "$RUNNER_TEMP/up" "$RUNNER_TEMP/apple-ocr"
+      - name: ictrl-ocr with Apple's own text recognition
+        run: |
+          export PATH="$RUNNER_TEMP/venv/bin:$PATH" ICTRL_UPSTREAM="$RUNNER_TEMP/up" ICTRL_APPLE_OCR="$RUNNER_TEMP/apple-ocr"
+          export ICTRL_FONT="$(python -c 'import matplotlib; print(matplotlib.get_data_path() + "/fonts/ttf/DejaVuSans.ttf")')"
+          mkdir -p "$RUNNER_TEMP/a" "$RUNNER_TEMP/b"
+          TMPDIR="$RUNNER_TEMP/a" OCR_PART=0/2 python ictrl/checks/ocr_checks.py & half=$!
+          status=0
+          TMPDIR="$RUNNER_TEMP/b" OCR_PART=1/2 python ictrl/checks/ocr_checks.py || status=1
+          wait $half || status=1
+          exit $status
