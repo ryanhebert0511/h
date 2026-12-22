@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start iCTRL</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root { color-scheme: light dark; --ink: #14171a; --soft: #5b6470; --line: #d9dee4; --paper: #f6f7f9; --card: #fff; --go: #0b6b4f; --go-ink: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #eef1f4; --soft: #9aa4b0; --line: #2c333b; --paper: #0f1215; --card: #171b20; --go: #2fbf8f; --go-ink: #04140e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 30rem; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+  h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 0.5rem; }
+  p { margin: 0.5rem 0; }
+  .soft { color: var(--soft); font-size: 0.94rem; }
+  .go { display: block; margin: 1.25rem 0 0.5rem; padding: 1.4rem 1rem; border-radius: 16px; background: var(--go); color: var(--go-ink); text-align: center; text-decoration: none; font-weight: 650; font-size: 1.3rem; }
+  .alt { display: block; margin-top: 0.6rem; padding: 0.8rem; border-radius: 12px; border: 1px solid var(--line); text-align: center; text-decoration: none; font-weight: 600; color: inherit; }
+  ol { margin: 0.25rem 0 0; padding-left: 1.25rem; }
+  li { margin: 0.35rem 0; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Start iCTRL</h1>
+  <p class="soft">For after a restart of the iPhone, once everything is installed.</p>
+  <ol>
+    <li>Turn Loopback on in WireGuard.</li>
+    <li>Tap Start. a-Shell mounts the disk image and starts the runner.</li>
+  </ol>
+  <a class="go" id="start" href="#">Start</a>
+  <a class="alt" id="status" href="#">Status</a>
+  <a class="alt" href="./">The full setup page</a>
+  <p class="soft" style="margin-top:1.5rem"><b>Put this on the Home Screen:</b> Share &rsaquo; Add to Home Screen. If the buttons then do nothing from that icon, add it again with the sheet's Open as Web App switch off, if it shows one, so the icon opens in Safari.</p>
+  <p class="soft">Not installed yet? Use the full setup page first: these buttons run commands it installs.</p>
+</main>
+<script>
+  document.getElementById("start").href = "ashell:" + encodeURIComponent("ictrl-setup go");
+  document.getElementById("status").href = "ashell:" + encodeURIComponent("ictrl-setup status");
+</script>
+</body>
+</html>

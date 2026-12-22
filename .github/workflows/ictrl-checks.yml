@@ -1,0 +1,38 @@
+# Runs every check on the iCTRL installer once a day, and whenever its files
+# change. A failed run means either a file here broke, or siboot, iCTRL,
+# SideStore or Minis published something newer than the checks ran against:
+# the failing check's name says which.
+name: ictrl checks
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+  push:
+    paths:
+      - "ictrl/**"
+      - ".github/workflows/ictrl-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: This repository, at the commit that started the run
+        run: |
+          git init --quiet .
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet FETCH_HEAD
+      - name: The tools the checks use
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyflakes ruff bandit vermin html5lib pyyaml shellcheck-py cryptography
+      - name: Upstream sources, at the commits the checks were written against
+        run: sh ictrl/checks/upstream.sh "$RUNNER_TEMP/up"
+      - name: All checks
+        run: |
+          export PATH="$RUNNER_TEMP/venv/bin:$PATH" ICTRL_UPSTREAM="$RUNNER_TEMP/up"
+          python ictrl/checks/run_checks.py

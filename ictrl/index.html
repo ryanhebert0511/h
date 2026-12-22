@@ -26,6 +26,8 @@
   a { color: inherit; }
   code, textarea { font: 0.82rem/1.4 ui-monospace, Menlo, monospace; }
   textarea { width: 100%; margin-top: 0.5rem; padding: 0.6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); resize: none; }
+  .say { display: block; font-style: italic; }
+  .cp { margin: 0.25rem 0 0.5rem; padding: 0.3rem 0.7rem; font-size: 0.85rem; }
   button { margin-top: 0.5rem; padding: 0.55rem 0.9rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 0.94rem; }
 </style>
 </head>
@@ -74,8 +76,13 @@
   <details class="card">
     <summary>Other buttons</summary>
     <p class="soft">These open a-Shell and run one command each. They exist after the setup has installed its commands.</p>
+    <a class="alt" id="status" href="#">Status: where everything stands</a>
     <a class="alt" id="finish" href="#">Pair and test</a>
     <a class="alt" id="check" href="#">Check the runner</a>
+    <a class="alt" id="runner" href="#">Hand the runner to SideStore again</a>
+    <a class="alt" id="report" href="#">Copy a report to paste when asking for help</a>
+    <a class="alt" id="help" href="#">Show the steps (they are kept on the phone)</a>
+    <p class="soft">The report holds the status and siboot's last log lines, with e-mail addresses and long numbers blanked. It holds no password and no key. The steps are also in Files: On My iPhone &rsaquo; a-Shell &rsaquo; ictrl &rsaquo; README.txt, readable offline.</p>
   </details>
 
   <details class="card">
@@ -83,6 +90,8 @@
     <p class="soft">Minis is the OpenMinis project's on-phone AI agent; iCTRL's README says it is tuned for iCTRL. It is now published as a package you sign yourself. The button opens it in SideStore by itself, once, right after the runner is paired. Use these buttons only to install it again or to switch packages.</p>
     <a class="alt" id="minis" href="#">Install Minis with SideStore</a>
     <a class="alt" id="minis-basic" href="#">Smaller package, if the first won't open</a>
+    <a class="alt" id="minis-verified" href="#">Download it here, check it, then install that file</a>
+    <p class="soft">The first two let SideStore download Minis itself, after checking that the release's own checksum list still gives the checksum recorded here on 13 Dec 2026; if it does not, SideStore is not opened. The third downloads the package into a-Shell, keeps it only if its SHA-256 is the recorded one, and tells you where to pick that exact file in SideStore.</p>
     <ol>
       <li>Confirm the install in SideStore (129 MB). It takes the third and last free sideloading slot, and 4 of the 10 App IDs a free account gets each 7 days. Out of App IDs? Use the smaller package: it takes 1.</li>
       <li>In Minis, add a model account or API key.</li>
@@ -100,17 +109,45 @@
       <li><code>ictrl call screen_text</code></li>
       <li><code>ictrl call launch_app '{"bundle_id":"com.apple.Preferences"}'</code></li>
     </ol>
+    <p class="soft">Short forms for the common ones:</p>
+    <ol>
+      <li><code>ictrl tap "Settings"</code> taps what is labelled Settings; <code>ictrl tap 120 300</code> taps a point.</li>
+      <li><code>ictrl type "hello"</code>, <code>ictrl home</code>, <code>ictrl text</code>, <code>ictrl info</code></li>
+      <li><code>ictrl launch com.apple.Preferences</code>, <code>ictrl open https://example.com</code></li>
+      <li><code>ictrl screenshot</code> saves Documents/screenshot.jpg.</li>
+    </ol>
     <p class="soft">iOS pauses a-Shell a few seconds after another app comes to the front, so long scripts run from a-Shell can stall.</p>
+    <p class="soft"><b>JIT:</b> siboot 2.4.0 can open an app with JIT. <code>ictrl-setup jit BUNDLE-ID</code> runs siboot's own <code>openjit</code> for the app with that bundle id. <code>ictrl call list_apps</code> can show Minis's id as installed; iCTRL says newer iOS can refuse that list.</p>
   </details>
 
   <details class="card">
     <summary>Keeping it running</summary>
     <ol>
-      <li><b>After a reboot:</b> turn Loopback on in WireGuard, then tap Install / Continue. It mounts the disk image again and restarts the runner.</li>
-      <li><b>Every 7 days</b> (free Apple Account): refresh the apps in SideStore, or the runner stops opening.</li>
+      <li><b>After a reboot:</b> turn Loopback on in WireGuard, then tap Install / Continue. It mounts the disk image again and restarts the runner. <a href="start.html">A start button for the Home Screen</a> does the same in one tap.</li>
+      <li><b>Every 7 days</b> (free Apple Account): in SideStore, My Apps &rsaquo; Refresh All, or the runner and Minis stop opening. SideStore itself, when siboot installed it: type <code>siboot refresh</code> in a-Shell. The Status button shows the dates it knows.</li>
+      <li><b>So you don't forget:</b> Shortcuts &rsaquo; Automation &rsaquo; + &rsaquo; Time of Day &rsaquo; Weekly, then add SideStore's action <i>Refresh All Apps</i>. Loopback must be on when it runs.</li>
+      <li><b>A newer iCTRL:</b> the setup says so in one line when there is one. <code>ictrl-setup update-runner</code> takes it only if the download matches the checksum GitHub lists for it; <code>ictrl-setup pinned-runner</code> goes back. This page's checks ran with v1.98.16 only.</li>
       <li><b>Runner opens and closes at once:</b> the disk image is not mounted, or SideStore is out of date. Tap Install / Continue; if it repeats, update SideStore and install the runner again.</li>
       <li><b>The disk image will not mount:</b> check Wi-Fi and Loopback, and swipe SideStore away: with its EMProxy (WireGuard) Server on, it holds Loopback's port while open.</li>
     </ol>
+  </details>
+
+  <details class="card">
+    <summary>Things to tell Minis</summary>
+    <p class="soft">Starting points to copy into Minis. They have not been run on an iPhone: change them to suit.</p>
+    <ol>
+      <li><span class="say">My iPhone is running iCTRL at 127.0.0.1:8200. Read its /schema, pair with it, and tell me what you can do.</span><button class="cp" type="button">Copy</button></li>
+      <li><span class="say">Before any tap that sends, buys, deletes or posts something, stop and ask me first.</span><button class="cp" type="button">Copy</button></li>
+      <li><span class="say">Using iCTRL, take a screenshot and tell me what is on the screen.</span><button class="cp" type="button">Copy</button></li>
+      <li><span class="say">Using iCTRL, open Settings and tell me which iOS version this iPhone runs and how much storage is free.</span><button class="cp" type="button">Copy</button></li>
+      <li><span class="say">Using iCTRL, open Safari, go to example.com and read me the heading.</span><button class="cp" type="button">Copy</button></li>
+      <li><span class="say">Using iCTRL, open Notes and make a note titled Test with today's date in it. Show me the note before you finish.</span><button class="cp" type="button">Copy</button></li>
+    </ol>
+  </details>
+
+  <details class="card">
+    <summary>Start over</summary>
+    <p class="soft"><code>ictrl-setup reset</code> lists what a reset removes from a-Shell: the runner package, the client and its pairing key, and the setup's commands. <code>ictrl-setup reset yes</code> removes them. siboot, SideStore, the runner app, Minis and WireGuard are apps: delete those from the Home Screen.</p>
   </details>
 
   <details class="card">
@@ -121,16 +158,21 @@
   </details>
 
   <p class="soft" style="margin-top:1.5rem">The setup downloads iCTRL from <a href="https://github.com/OpenMinis/iCTRL">OpenMinis/iCTRL</a> and siboot from <a href="https://github.com/FrizzleM/siboot">FrizzleM/siboot</a>. Your Apple Account password is typed into siboot, never into this page or its script.</p>
-  <p class="soft">Setup 2.12 for iCTRL v1.98.16. First run on an iPhone 18 Pro (13 Dec 2026): the bootstrap, siboot, Loopback and pairing worked, and siboot stopped at its device link. The port search, the self-starting install and the steps after it have run only against stand-ins, not on an iPhone: each prints what to do by hand if it fails.</p>
+  <p class="soft">Setup 2.13 for iCTRL v1.98.16. First run on an iPhone 18 Pro (13 Dec 2026): the bootstrap, siboot, Loopback and pairing worked, and siboot stopped at its device link. The port search, the self-starting install, the steps after it and everything added in 2.13 have run only against stand-ins, not on an iPhone: each prints what to do by hand if it fails.</p>
 </main>
 <script>
   const line = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/install.sh | sh";
   document.getElementById("go").href = "ashell:" + encodeURIComponent(line);
-  document.getElementById("finish").href = "ashell:" + encodeURIComponent("ictrl-setup finish");
-  document.getElementById("check").href = "ashell:" + encodeURIComponent("ictrl-setup check");
-  const minis = "https://github.com/OpenMinis/OpenMinis/releases/download/ios-v1.17-beta-build16/";
-  document.getElementById("minis").href = "sidestore://install?url=" + minis + "Minis-1.17-16-group-jit.ipa";
-  document.getElementById("minis-basic").href = "sidestore://install?url=" + minis + "Minis-1.17-16-basic-jit.ipa";
+  for (const name of ["finish", "check", "status", "runner", "report", "help", "minis", "minis-basic", "minis-verified"]) {
+    document.getElementById(name).href = "ashell:" + encodeURIComponent("ictrl-setup " + name);
+  }
+  for (const button of document.querySelectorAll(".cp")) {
+    button.addEventListener("click", async () => {
+      const text = button.previousElementSibling.textContent;
+      try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; }
+      catch (err) { button.textContent = "Select the text and copy it"; }
+    });
+  }
   const box = document.getElementById("line");
   box.value = line;
   document.getElementById("copy").addEventListener("click", async (e) => {
