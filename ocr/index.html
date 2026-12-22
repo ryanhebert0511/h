@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' data:; img-src 'self' blob: data:; media-src blob:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' data: https://huggingface.co https://*.hf.co; img-src 'self' blob: data:; media-src blob:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <title>OCR Plus</title>
 <meta name="description" content="Reads chat screenshots on your phone and lists who is waiting on a reply.">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -32,7 +32,7 @@
   .pick:focus-within, a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   .busy { opacity: 0.45; pointer-events: none; }
   progress { width: 100%; height: 8px; accent-color: var(--ink); }
-  #trouble, .warn { color: var(--old); font-weight: 600; }
+  #trouble, .warn { color: var(--old); font-weight: 600; overflow-wrap: anywhere; }
   #results { margin-top: 2.4rem; }
   .people { list-style: none; margin: 0.8rem 0 0; padding: 0; }
   .who { display: grid; grid-template-columns: 3.6rem 1fr auto; gap: 0.2rem 0.9rem; align-items: start; padding: 0.95rem 0; border-top: 1px solid var(--line); transition: opacity 0.2s; }
@@ -44,6 +44,10 @@
   .name { font-weight: 650; overflow-wrap: anywhere; }
   .tag { font-style: normal; font-size: 0.78rem; font-weight: 600; border: 1px solid currentColor; border-radius: 6px; padding: 0 0.35rem; margin-left: 0.45rem; color: var(--soft); }
   .body p { margin: 0.1rem 0; overflow-wrap: anywhere; }
+  .wide { width: 100%; margin: 0.3rem 0 0.2rem; min-height: 50px; border-radius: 14px; }
+  .react { font-size: 0.82rem; color: var(--soft); margin: -0.15rem 0.6rem 0.35rem; } .react.mine { text-align: right; }
+  .quote { display: block; font-size: 0.85rem; opacity: 0.75; border-left: 3px solid currentColor; padding-left: 0.5rem; margin-bottom: 0.25rem; }
+  .steps { padding-left: 1.3rem; } .steps li { margin: 0.35rem 0; }
   button, .btn { font: inherit; font-size: 0.95rem; font-weight: 600; min-height: 44px; padding: 0.5rem 0.9rem; border-radius: 10px; border: 1px solid var(--line); background: var(--lift); color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
   .acts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1.1rem 0; }
   #numbers { background: var(--lift); border-radius: 14px; padding: 1rem 1.1rem; margin: 1.1rem 0; }
@@ -69,7 +73,8 @@
   <h1>See who's waiting on you</h1>
   <p>Pick your chat and inbox screenshots, or a screen recording of you scrolling. They're read here on your phone and never uploaded.</p>
   <label class="pick" id="pick"><span>Choose screenshots</span><input type="file" id="files" accept="image/*,video/*" multiple aria-label="Choose screenshots or recordings"></label>
-  <p class="soft">Facebook Dating, Messenger, Messages and WhatsApp, light or dark.</p>
+  <button id="paste" class="wide">Paste a screenshot</button>
+  <p class="soft">Facebook Dating, Messenger, Messages, WhatsApp, Tinder, Hinge and most other chat apps, light or dark.</p>
   <div id="work" hidden role="status"><progress id="bar"></progress><p class="soft" id="line"></p></div>
   <p id="trouble" hidden role="alert"></p>
   <noscript><p>This page needs JavaScript turned on.</p></noscript>
@@ -79,16 +84,30 @@
     <p class="soft" id="asof"></p>
     <div id="numbers" hidden><h2>Phone numbers</h2><ul id="numlist"></ul><button id="card">Save contact card</button></div>
     <ol class="people" id="waiting"></ol>
-    <div class="acts"><button id="copylist">Copy this list</button><button id="copyall">Copy full report</button><button id="save">Save as spreadsheet</button></div>
+    <div class="acts"><button id="copylist">Copy this list</button><button id="copyall">Copy full report</button><button id="copytime">Copy timeline</button><button id="save">Save as spreadsheet</button><button id="plans">Add plans to Calendar</button><button id="remind">Remind me to answer</button></div>
     <div id="more"></div>
   </section>
 
   <section class="rest">
+    <details id="voice"><summary>Turn a voice message into text</summary>
+      <p>Pick a sound file, or a screen recording made while the voice message played. English only. The first time downloads about 55 MB, so use Wi-Fi. The sound stays on this phone.</p>
+      <label class="pick" id="pickvoice"><span>Choose a recording</span><input type="file" id="sound" accept="audio/*,video/*" aria-label="Choose a recording with sound"></label>
+      <div id="vwork" hidden role="status"><progress id="vbar"></progress><p class="soft" id="vline"></p></div>
+      <p class="warn" id="vtrouble" hidden role="alert"></p>
+      <div id="vout" hidden><div id="vtext"></div><div class="acts"><button id="vcopy">Copy the words</button></div><p class="soft">Heard by a small speech model. Check names and numbers against the recording.</p></div>
+    </details>
     <details><summary>Settings</summary>
       <label for="number">Your own number</label><input type="tel" id="number" autocomplete="off" placeholder="So it never counts as hers">
       <label for="ignore">Names to keep off the list</label><input type="text" id="ignore" autocomplete="off" placeholder="Separate with commas">
+      <label for="days">Remind me when someone has waited this many days</label><input type="tel" id="days" inputmode="numeric" autocomplete="off" placeholder="3">
       <p class="soft">These settings and the list of who's waiting are kept in this browser only.</p>
       <button id="forget">Forget everything</button>
+    </details>
+    <details><summary>Send screenshots here from the Share menu</summary>
+      <p>Make this once in the Shortcuts app:</p>
+      <ol class="steps"><li>Tap +, then the info button, and turn on Show in Share Sheet. Set it to receive Images.</li><li>Add the action Copy to Clipboard.</li><li>Add the action Open URLs and give it this page's address.</li></ol>
+      <div class="acts"><button id="copyurl">Copy this page's address</button></div>
+      <p>Then in Photos: Share, tap the shortcut, and tap Paste a screenshot here. Without a shortcut, use Copy and Delete right after you take the screenshot.</p>
     </details>
     <details><summary>Put it on your Home Screen</summary><p>In Safari, tap Share, then Add to Home Screen. After the first run it opens and reads with no signal.</p></details>
     <details><summary>Install it in a-Shell too</summary>
@@ -96,7 +115,7 @@
       <div class="acts"><a class="btn" id="ashell" href="#">Install in a-Shell</a><button id="copyline">Copy the line instead</button></div>
     </details>
     <details id="features"><summary>Everything it does</summary><ol id="featurelist"></ol></details>
-    <p class="soft">It only reads. It never sends a message for you. Text reading by <a href="https://github.com/naptha/tesseract.js">Tesseract.js</a>, Python by <a href="https://pyodide.org">Pyodide</a>. <a href="NOTICES.txt">Notices</a></p>
+    <p class="soft">It only reads. It never sends a message for you. Text reading by <a href="https://github.com/naptha/tesseract.js">Tesseract.js</a>, Python by <a href="https://pyodide.org">Pyodide</a>, speech by <a href="https://github.com/huggingface/transformers.js">Transformers.js</a> and Whisper. <a href="NOTICES.txt">Notices</a></p>
   </section>
 </main>
 <script src="lib/tesseract.min.js"></script>

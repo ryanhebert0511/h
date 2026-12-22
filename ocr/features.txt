@@ -211,3 +211,103 @@ Checks the settings file and names what is wrong
 Searches messages or shows one person (--find, --who)
 Reads the screenshots you allow a-Shell to see (--photos)
 Updates itself and checks the download before swapping it in (--update)
+Reads any chat app by its flat bubbles instead of known colours
+Reads iMessage in dark mode
+Reads Hinge's plum and purple bubbles
+Reads Tinder in light and dark
+Reads yellow bubbles with black letters
+Reads bubbles whose colour changes down the screen
+Reads Android's own messages app, times beside the bubbles included
+Follows a slow change of colour inside one bubble
+Picks white or black writing by what is really in the bubble
+Keeps very pale bubbles apart from a white page
+Cuts two touching bubbles apart at the waist
+Finds her side and your side by where the bubbles line up
+Leaves round profile photos beside the bubbles out
+Leaves the typing box out of the messages
+Cuts the keyboard off
+Cuts the row of app buttons above the keyboard off
+Leaves pieces of photos out of the messages
+Reads centred notices apart from the messages
+Notices a bubble the header cut, in any app
+Ignores slivers too thin to be a bubble
+Takes the faint clock out of every WhatsApp bubble
+Gives each message its own time when the app prints one
+Reads a quoted message apart and keeps it as what was answered
+Takes end-of-line clocks out in other apps that print them
+Uses the time printed beside a bubble
+Uses the time printed under a bubble
+Understands 24-hour clocks
+Reads day lines without a time: Today, Monday, December 7
+Drops Read and Delivered lines but remembers them
+Finds the name whether it is centred or beside the photo
+Skips the status bar, back counts, online notes and tab words when finding the name
+Takes the name from the You matched with line when the header hides it
+Reads group chat titles
+Puts each sender's name on group messages
+Carries a sender's name on to her next bubble
+Drops group lines such as named the conversation
+Keeps group chats off the waiting list unless you are named
+Marks group rows in a chat list
+Names over 1,700 emoji by a small colour print
+Tells skin tones apart
+Names several emoji side by side, one by one
+Knows how Android draws the common emoji
+Undoes iPhone wide colours before naming an emoji
+Cuts a letter or full stop that touches an emoji away first
+Leaves [emoji] when it is not sure which one it is
+Reads big emoji sent without a bubble
+Tells by its side who sent a big emoji
+Reads reactions that hang on a bubble
+Finds black and white emoji by their solid shape
+Keeps coloured writing and links as text
+Keeps emoji that were typed side by side together
+Puts the named emoji back in its place in the line
+Reads a lone letter such as r or k by itself
+Keeps the soft edge of a bubble from being read as writing
+Names more apps: Hinge, Tinder, Bumble, Instagram
+Leaves Facebook Dating to its own longer tuned reader
+Reads the Messages chat list
+Reads the WhatsApp chat list
+Reads the Messenger chat list
+Joins previews that run over two or three lines
+Reads dates that stand at the right of the name
+Knows from the ticks that you wrote last on WhatsApp
+Sees unread dots and badges in any chat list
+Says so when Messages does not show who wrote last, and does not guess
+Keeps list rows whose long name leaves no room for a date
+Keeps list rows whose name is blank or painted over
+Reads photo, video and voice rows as what they are
+Joins a link that was split over two preview lines
+Looks inside a frame someone drew on the screenshot
+Names the app a chat list comes from
+Counts You sent a GIF as your turn done
+Knows the app's own prompts from her messages
+Knows a hidden-name row when the screen cut its name off
+Takes her name from Hey its Nora when the app hides it
+Checks 180 scam and pressure phrases
+Finds questions written without a question mark
+Notices when she is ending it
+Notices when she says her number is there but none was read
+No longer takes send me your number for a money request
+Knows 400 towns and their distance from Baton Rouge
+Takes where she lives from her own words
+Marks people about 90 miles away or more
+Knows 170 pieces of app wording that are not messages
+Reads dates such as Dec 27, 12/27 and the 27th
+Reads holidays, Mardi Gras included
+Reads this weekend, next Friday and in 3 days
+Reads half past 7, quarter to 8, noon and 6ish
+Reads in 2 hours and in 45 minutes
+Leaves last Friday and every Sunday out of the plans
+Reads dinner at 9 as evening and breakfast at 9 as morning
+Joins your saved text messages with the screenshots (--texts)
+Turns every kind of time stamp into local time
+Prints one timeline per person across all apps (--timeline)
+Joins one person across apps by phone, photo or your own link (--same)
+Lists who has waited 3 days or more (--remind)
+Makes a calendar reminder with an alert for them
+Reminds at 3, 7, 14 and 30 days, once each
+Reads papers, PDFs, zips and links too (doc)
+Lists everything it recognises (--entries)
+Remembers linked names, your own names and the reminder day in the settings file
