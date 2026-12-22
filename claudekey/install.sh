@@ -1,0 +1,22 @@
+#!/bin/sh
+# One-tap install of claudekey for a-Shell (free on the App Store).
+# Tap Install on https://ryanhebert0511.github.io/h/claudekey/ or paste this line into a-Shell:
+#   curl -fsSL https://ryanhebert0511.github.io/h/claudekey/install.sh | sh
+# It downloads one Python file into Documents. That file checks itself against
+# the fingerprint below, swaps itself in and runs a practice run. An older copy
+# stays in place until the new one has passed. Run it again at any time to update.
+CK_BASE="${CK_BASE:-https://ryanhebert0511.github.io/h/claudekey}"
+CK_SHA="b300ae8c72ad7ed877d4b71b62d933b4eaaae5b095fbc27d5a65cc75e05e0c26"
+CK_DIR="$HOME/Documents"
+ck_ok=1
+if [ ! -d "$CK_DIR" ]; then
+  CK_DIR="$HOME"
+fi
+echo "Downloading claudekey 1.2.0 ..."
+rm -f "$CK_DIR/claudekey.new"
+if ! curl -fsSL "$CK_BASE/claudekey.py" -o "$CK_DIR/claudekey.new"; then
+  echo "The download failed. Check the internet connection, then tap Install again."
+  rm -f "$CK_DIR/claudekey.new"
+  ck_ok=0
+fi
+if [ "$ck_ok" = 1 ]; then python3 "$CK_DIR/claudekey.new" finish-install "$CK_SHA"; fi

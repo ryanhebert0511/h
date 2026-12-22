@@ -16,10 +16,14 @@ The key is typed or pasted on the device only. It is never printed in full,
 never put in a report, and never sent anywhere except api.anthropic.com.
 """
 import base64
+import contextlib
 import getpass
+import hashlib
+import io
 import json
 import os
 import re
+import runpy
 import socket
 import ssl
 import struct
@@ -35,14 +39,16 @@ import warnings
 import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 ENV_NAME = "ANTHROPIC_API_KEY"
 API_HOST = "https://api.anthropic.com"
 API_VERSION = "2026-10-21"
 KEY_PAGE = "https://platform.claude.com/settings/keys"
+PLUS_PAGE = "https://ryanhebert0511.github.io/h/ocr/"
 BLOCK_START = "# >>> claudekey (managed block, edit with claudekey.py) >>>"
 BLOCK_END = "# <<< claudekey <<<"
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_PDF_BYTES = 20 * 1024 * 1024
 MAX_JOIN_PICTURES = 8
 MAX_JOIN_BYTES = 20 * 1024 * 1024
 OLD_KEY_DAYS = 90
@@ -51,6 +57,7 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 _KEY_CHARS = re.compile(r"^[A-Za-z0-9_\-]+$")
 _KEY_FINDER = re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}")
 _SETS_ENV = re.compile(r"^\s*(?:export\s+%s\s*=|setenv\s+%s\s)" % (ENV_NAME, ENV_NAME))
+_NAME_OK = re.compile(r"^[A-Za-z0-9_\-]{1,30}$")
 _PHONE = re.compile(r"(?<![\w.])(?:\+?1[\s.\-]?)?(?:\(\d{3}\)|\d{3})[\s.\-]?\d{3}[\s.\-]?\d{4}(?!\w)")
 
 _secrets = set()
@@ -118,6 +125,18 @@ def usage_path():
 
 def cap_path():
     return os.path.join(key_dir(), "cap")
+
+
+def dollar_cap_path():
+    return os.path.join(key_dir(), "cap_dollars")
+
+
+def rates_path():
+    return os.path.join(key_dir(), "rates.json")
+
+
+def keys_dir():
+    return os.path.join(key_dir(), "keys")
 
 
 def write_private(path, text):
@@ -489,7 +508,7 @@ def verify_key(key, root=None):
             "note": reply["note"], "models": models}
 
 
-def pick_model(models, need_images=True):
+def pick_model(models, need_images=True, need_pdf=False):
     """Cheapest suitable model: the haiku line first, then sonnet, then anything."""
     forced = os.environ.get("CLAUDEKEY_MODEL", "").strip()
     if forced:
@@ -499,8 +518,10 @@ def pick_model(models, need_images=True):
         if model.get("lifecycle") not in (None, "", "active"):
             continue
         caps = model.get("capabilities")
-        if need_images and isinstance(caps, dict):
-            if not (caps.get("image_input") or {}).get("supported", True):
+        if isinstance(caps, dict):
+            if need_images and not (caps.get("image_input") or {}).get("supported", True):
+                continue
+            if need_pdf and not (caps.get("pdf_input") or {}).get("supported", True):
                 continue
         usable.append(model)
 
@@ -579,11 +600,43 @@ def load_cap():
         return 0
 
 
+def load_rates():
+    """Your own prices, in dollars per million tokens: (in, out), or None."""
+    try:
+        with open(rates_path(), "r", encoding="utf-8") as stream:
+            row = json.load(stream)
+        pair = (float(row["in"]), float(row["out"]))
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    return pair if pair[0] >= 0 and pair[1] >= 0 else None
+
+
+def month_dollars():
+    """This month's estimated cost at your rates, or None when no rates are set."""
+    rates = load_rates()
+    if not rates:
+        return None
+    used = month_usage()
+    return used["in"] / 1e6 * rates[0] + used["out"] / 1e6 * rates[1]
+
+
+def load_dollar_cap():
+    try:
+        with open(dollar_cap_path(), "r", encoding="utf-8") as stream:
+            return max(0.0, float(stream.read().strip()))
+    except (OSError, ValueError):
+        return 0.0
+
+
 def cap_problem():
     cap = load_cap()
     if cap and month_usage()["requests"] >= cap:
         return ("this month's limit of %d paid requests is used up. "
                 "Raise it with: python3 claudekey.py cap %d" % (cap, cap * 2))
+    dollars, limit = month_dollars(), load_dollar_cap()
+    if limit and dollars is not None and dollars >= limit:
+        return ("this month's limit of $%.2f is used up (about $%.2f so far). "
+                "Raise it with: python3 claudekey.py cap --dollars %g" % (limit, dollars, limit * 2))
     return ""
 
 
@@ -591,6 +644,9 @@ def cap_warning():
     cap, used = load_cap(), month_usage()["requests"]
     if cap and used * 5 >= cap * 4:
         return "Heads up: %d of this month's %d paid requests are used." % (used, cap)
+    dollars, limit = month_dollars(), load_dollar_cap()
+    if limit and dollars is not None and dollars * 5 >= limit * 4:
+        return "Heads up: about $%.2f of this month's $%.2f limit is used." % (dollars, limit)
     return ""
 
 
@@ -620,31 +676,39 @@ def image_type(head):
     return ""
 
 
+def is_pdf(head):
+    return head.startswith(b"%PDF-")
+
+
 def is_heic(head):
     return head[4:8] == b"ftyp" and head[8:12] in (b"heic", b"heix", b"hevc", b"mif1", b"msf1", b"heim", b"heis")
 
 
 def load_image(path):
-    """Return (media_type, bytes, problem). problem is '' when the file is usable."""
+    """Return (media_type, bytes, problem) for a picture or PDF. problem is '' when usable."""
     try:
         size = os.path.getsize(path)
         with open(path, "rb") as stream:
-            data = stream.read(MAX_IMAGE_BYTES + 1)
+            data = stream.read(MAX_PDF_BYTES + 1)
     except OSError as error:
         return "", b"", "cannot open it (%s)" % (error.strerror or "no such file")
     if size == 0:
         return "", b"", "the file is empty"
+    if is_pdf(data[:8]):
+        if size > MAX_PDF_BYTES:
+            return "", b"", "it is %.0f MB; the limit for a PDF is 20 MB" % (size / 1048576.0)
+        return "application/pdf", data, ""
     kind = image_type(data[:16])
     if not kind:
         if is_heic(data[:16]):
             return "", b"", "it is a HEIC photo; save it as JPEG or PNG first (screenshots are already PNG)"
-        return "", b"", "it is not a PNG, JPEG, GIF or WebP picture"
+        return "", b"", "it is not a PNG, JPEG, GIF or WebP picture or a PDF"
     if size > MAX_IMAGE_BYTES:
         return "", b"", "it is %.1f MB; the limit is 5 MB, so crop it or take a smaller screenshot" % (size / 1048576.0)
     return kind, data, ""
 
 
-PLAIN_PROMPT = ("Transcribe all the text in this image exactly as written, top to bottom. "
+PLAIN_PROMPT = ("Transcribe all the text in this picture or document exactly as written, top to bottom. "
                 "Keep the line breaks. Do not correct, add or guess words; write [unreadable] "
                 "where you cannot read. Output only the text.")
 CHAT_PROMPT = ("This is a screenshot of a chat. Transcribe every message in order. Start a message "
@@ -694,12 +758,14 @@ def read_pictures(key, model, paths, chat=False, root=None):
         if problem:
             return "", "", "%s: %s" % (os.path.basename(path), problem) if len(paths) > 1 else problem
         total += len(data)
-        blocks.append({"type": "image", "source": {"type": "base64", "media_type": kind,
-                                                   "data": base64.b64encode(data).decode("ascii")}})
+        blocks.append({"type": "document" if kind == "application/pdf" else "image",
+                       "source": {"type": "base64", "media_type": kind,
+                                  "data": base64.b64encode(data).decode("ascii")}})
     if total > MAX_JOIN_BYTES:
         return "", "", "together they are %.0f MB; the limit is 20 MB, so join fewer at a time" % (total / 1048576.0)
     prompt = (CHAT_PROMPT if chat else PLAIN_PROMPT) + (JOIN_NOTE if len(paths) > 1 else "")
-    body = {"model": model, "max_tokens": 2000 if len(paths) == 1 else 4000,
+    long_job = len(paths) > 1 or any(block["type"] == "document" for block in blocks)
+    body = {"model": model, "max_tokens": 4000 if long_job else 2000,
             "messages": [{"role": "user", "content": blocks + [{"type": "text", "text": prompt}]}]}
     reply = paid_call(key, body, timeout=120 if len(paths) == 1 else 240, root=root)
     if reply["status"] != 200 or not reply["data"]:
@@ -783,15 +849,101 @@ def save_contact(full_name, numbers):
     return name
 
 
-def run_cleaner(text_path):
-    """Pass a saved transcript through ocr_plus.py when that tool is in the a-Shell folder."""
-    script = os.path.join(docs_dir(), "ocr_plus.py")
-    if not os.path.isfile(script):
-        return "", "ocr_plus.py is not in the a-Shell folder, so the text was left as read"
-    cleaned = _run_tool(["python3", script, "chat", text_path], patience=60)
-    if cleaned is None or not cleaned.strip():
-        return "", "ocr_plus.py did not return cleaned text, so the text was left as read"
-    return cleaned.strip(), ""
+DRAFT_PROMPT = ("Below is a chat. ME is the person asking for help and THEM is the other person. Write three "
+                "different short replies ME could send next. Make each one specific to what THEM last said, "
+                "natural and honest, one or two sentences, with no emojis unless THEM used them. Number them "
+                "1 to 3 and output only the three replies.\n\n")
+
+
+def has_sides(text):
+    return bool(re.search(r"^\s*(?:ME|THEM):", text or "", re.I | re.M))
+
+
+def draft_replies(key, model, transcript, root=None):
+    """Ask Claude for three replies to pick from. Nothing is ever sent for you."""
+    body = {"model": model, "max_tokens": 400,
+            "messages": [{"role": "user", "content": DRAFT_PROMPT + transcript}]}
+    reply = paid_call(key, body, timeout=90, root=root)
+    if reply["status"] != 200 or not reply["data"]:
+        verdict = verdict_of(reply)
+        detail = VERDICTS.get(verdict, verdict)
+        if verdict in ("unexpected", "rejected", "capped") and reply["note"]:
+            detail = "%s (%s)" % (detail, reply["note"])
+        return "", "", detail
+    text = reply_text(reply["data"]).strip()
+    return text, usage_line(reply["data"]), "" if text else "Claude returned nothing"
+
+
+def plus_path():
+    """Where OCR Plus lives once its own page has installed it."""
+    for place in (os.path.join(docs_dir(), "ocrplus", "ocr_plus.py"), os.path.join(docs_dir(), "ocr_plus.py")):
+        if os.path.isfile(place):
+            return place
+    return ""
+
+
+def transcript_boxes(text, width=1206):
+    """Turn a ME:/THEM: transcript into word boxes, left for them and right for you,
+    which is the form OCR Plus reads to know who said what."""
+    boxes, top, side = [], 300, "them"
+    for raw in (text or "").split("\n"):
+        line, where = raw.strip(), side
+        if line.upper().startswith("ME:"):
+            side = where = "me"
+            line = line[3:].strip()
+        elif line.upper().startswith("THEM:"):
+            side = where = "them"
+            line = line[5:].strip()
+        elif line.startswith("[") and line.endswith("]"):
+            where, line = "middle", line[1:-1].strip()
+        if not line:
+            continue
+        wide = min(width * 0.7, 22.0 * len(line))
+        left = 60.0 if where == "them" else (width - 60.0 - wide if where == "me" else (width - wide) / 2.0)
+        boxes.append({"text": line, "x": left, "y": float(top), "w": wide, "h": 44.0, "conf": 96})
+        top += 120
+    return {"words": boxes}
+
+
+def run_plus(text, app="", my_number=""):
+    """Hand a transcript to OCR Plus and return (its report, problem)."""
+    script = plus_path()
+    if not script:
+        return "", "it is not installed; its page is %s" % PLUS_PAGE
+    handle, temp = tempfile.mkstemp(prefix=".tmp-claudekey-", suffix=".json" if has_sides(text) else ".txt", dir=docs_dir())
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            if has_sides(text):
+                json.dump(transcript_boxes(text), stream)
+                argv = ["--boxes", temp, "--force", "chat"]
+            else:
+                stream.write(text + "\n")
+                argv = ["--text", temp]
+        if app:
+            argv += ["--app", app]
+        if my_number:
+            argv += ["--my-number", my_number]
+        out, err = io.StringIO(), io.StringIO()
+        old_argv = sys.argv
+        try:
+            sys.argv = [script] + argv
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                runpy.run_path(script, run_name="__main__")
+        except SystemExit:
+            pass
+        except Exception as error:  # the other tool failed; say so and carry on
+            return "", "it stopped with %s" % type(error).__name__
+        finally:
+            sys.argv = old_argv
+    finally:
+        try:
+            os.remove(temp)
+        except OSError:
+            pass
+    report = out.getvalue().strip()
+    if not report:
+        return "", "it returned nothing%s" % (" (%s)" % err.getvalue().strip()[:120] if err.getvalue().strip() else "")
+    return report, ""
 
 
 # ---------------------------------------------------------------- commands
@@ -930,6 +1082,11 @@ def cmd_check(args):
             problems += 1
     used, cap = month_usage(), load_cap()
     lines.append("paid requests this month: %d%s" % (used["requests"], " of your limit of %d" % cap if cap else " (no limit set)"))
+    if month_dollars() is not None:
+        lines.append("estimated cost this month: $%.4f%s" % (month_dollars(), " of your $%.2f limit" % load_dollar_cap() if load_dollar_cap() else ""))
+    if _saved_names():
+        lines.append("named keys saved: %s" % ", ".join(_saved_names()))
+    lines.append("OCR Plus: %s" % ("found" if plus_path() else "not installed"))
     lines.append("clipboard tools: %s" % ("ok" if clip_read() is not None else "not available here"))
     if key and "--offline" not in args:
         result = verify_key(key)
@@ -968,12 +1125,12 @@ def _key_or_complain():
     return key
 
 
-def _model_or_complain(key, need_images):
+def _model_or_complain(key, need_images, need_pdf=False):
     result = verify_key(key)
     if result["verdict"] != "valid":
         say("Key check: %s" % VERDICTS[result["verdict"]])
         return ""
-    model = pick_model(result["models"], need_images)
+    model = pick_model(result["models"], need_images, need_pdf)
     if not model:
         say("This key cannot use any model that fits. Check the workspace in the Claude Console.")
     return model
@@ -1007,7 +1164,7 @@ def cmd_test(args):
     return 1
 
 
-READ_FLAGS = ("--chat", "--no-save", "--join", "--latest", "--clean")
+READ_FLAGS = ("--chat", "--no-save", "--join", "--latest", "--plus", "--clean", "--drafts")
 READ_VALUES = ("--name", "--app", "--skip")
 
 
@@ -1032,16 +1189,18 @@ def split_args(args, flags, valued):
     return on, values, others, ""
 
 
-def _show_reading(text, note, out_path, options, values):
-    """Print one transcript, then its numbers, contact card and saved copies."""
+def _show_reading(text, note, out_path, options, values, key="", model=""):
+    """Print one transcript, then its numbers, contact card, drafts and saved copies."""
     say(text)
-    theirs, yours = numbers_by_side(text, skip=values.get("--skip", []))
+    skip = values.get("--skip", [])
+    theirs, yours = numbers_by_side(text, skip=skip)
+    app = (values.get("--app") or [""])[-1]
     if theirs:
         say("")
         say("PHONE NUMBER(S) IN THIS PICTURE: %s" % ", ".join(theirs))
     if yours:
         say("(your own side also shows %s; left out of any contact card)" % ", ".join(yours))
-    person = contact_name((values.get("--name") or [""])[-1], (values.get("--app") or [""])[-1])
+    person = contact_name((values.get("--name") or [""])[-1], app)
     if theirs and values.get("--name"):
         card = save_contact(person, theirs)
         if card:
@@ -1050,24 +1209,38 @@ def _show_reading(text, note, out_path, options, values):
             say("Could not save a contact card.")
     elif theirs:
         say("To make a contact card, add: --name Her-name --app App-name")
-    if "--no-save" in options and "--clean" not in options:
+    if "--drafts" in options:
+        say("")
+        if theirs:
+            say("They sent a phone number, so no reply was drafted. Text or call instead.")
+        elif not has_sides(text):
+            say("Replies are only drafted for chats. Add --chat.")
+        else:
+            drafts, used, problem = draft_replies(key, model, text)
+            if problem:
+                say("No drafts: %s" % problem)
+            else:
+                say("THREE REPLY DRAFTS (nothing is sent; you paste the one you pick):")
+                say(drafts)
+                say("(%s)" % used)
+    wants_plus = "--plus" in options or "--clean" in options
+    if "--no-save" in options:
         say("(%s)" % note)
-        return
-    try:
-        with open(out_path, "w", encoding="utf-8") as stream:
-            stream.write(text + "\n")
-        say("(saved as %s; %s)" % (os.path.basename(out_path), note))
-    except OSError:
-        say("(could not save a text copy; %s)" % note)
-        return
-    if "--clean" in options:
-        cleaned, problem = run_cleaner(out_path)
+    else:
+        try:
+            with open(out_path, "w", encoding="utf-8") as stream:
+                stream.write(text + "\n")
+            say("(saved as %s; %s)" % (os.path.basename(out_path), note))
+        except OSError:
+            say("(could not save a text copy; %s)" % note)
+    if wants_plus:
+        report, problem = run_plus(text, app, skip[0] if skip else "")
         say("")
         if problem:
-            say("Not cleaned: %s." % problem)
+            say("OCR Plus not run: %s." % problem)
         else:
-            say("== cleaned by ocr_plus.py")
-            say(cleaned)
+            say("== OCR Plus report")
+            say(report)
 
 
 def cmd_read(args):
@@ -1091,7 +1264,7 @@ def cmd_read(args):
     key = _key_or_complain()
     if not key:
         return 1
-    model = _model_or_complain(key, need_images=True)
+    model = _model_or_complain(key, need_images=True, need_pdf=any(p.lower().endswith(".pdf") for p in paths))
     if not model:
         return 1
     chat = "--chat" in options
@@ -1103,7 +1276,7 @@ def cmd_read(args):
             say("Could not read them: %s" % problem)
             failures += 1
         else:
-            _show_reading(text, note, paths[0] + ".joined.txt", options, values)
+            _show_reading(text, note, paths[0] + ".joined.txt", options, values, key, model)
     else:
         for path in paths:
             say("== %s" % os.path.basename(path))
@@ -1112,7 +1285,7 @@ def cmd_read(args):
                 say("Could not read it: %s" % problem)
                 failures += 1
                 continue
-            _show_reading(text, note, path + ".txt", options, values)
+            _show_reading(text, note, path + ".txt", options, values, key, model)
     if cap_warning():
         say("")
         say(cap_warning())
@@ -1122,17 +1295,52 @@ def cmd_read(args):
 def cmd_usage(args):
     used, cap = month_usage(), load_cap()
     say("This month (%s): %d paid requests, %d tokens in, %d out." % (month_now(), used["requests"], used["in"], used["out"]))
+    dollars, limit = month_dollars(), load_dollar_cap()
+    if dollars is None:
+        say("No prices set, so no dollar estimate. Set yours with: python3 claudekey.py rates IN OUT")
+    else:
+        rates = load_rates()
+        say("About $%.4f at your rates ($%g in, $%g out per million tokens)." % (dollars, rates[0], rates[1]))
     if cap:
         say("Your limit: %d paid requests a month. Change it with: python3 claudekey.py cap NUMBER" % cap)
-    else:
+    if limit:
+        say("Your limit: $%.2f a month. Change it with: python3 claudekey.py cap --dollars NUMBER" % limit)
+    if not cap and not limit:
         say("No monthly limit set. Set one with: python3 claudekey.py cap 100")
     say("This counts only requests made with this tool. The bill itself is in the Claude Console.")
     return 0
 
 
+def _number(word):
+    try:
+        value = float(word)
+    except (TypeError, ValueError):
+        return None
+    return value if 0 <= value < 1e7 and value == value else None
+
+
 def cmd_cap(args):
     if not args:
         return cmd_usage(args)
+    if args[0] == "--dollars":
+        word = args[1].lower() if len(args) == 2 else ""
+        if word in ("off", "none", "0"):
+            try:
+                os.remove(dollar_cap_path())
+            except OSError:
+                pass
+            say("Dollar limit removed.")
+            return 0
+        amount = _number(word)
+        if amount is None or amount <= 0:
+            say("Give an amount, or off. Example: python3 claudekey.py cap --dollars 5")
+            return 2
+        if not load_rates():
+            say("Set your prices first, so dollars can be worked out: python3 claudekey.py rates IN OUT")
+            return 1
+        write_private(dollar_cap_path(), "%.2f\n" % amount)
+        say("Monthly limit set: $%.2f. This tool stops sending when its estimate reaches it." % amount)
+        return 0
     word = args[0].lower()
     if word in ("off", "none", "0"):
         try:
@@ -1149,6 +1357,132 @@ def cmd_cap(args):
     return 0
 
 
+def cmd_rates(args):
+    """Your own prices in dollars per million tokens, used only for the estimate."""
+    if not args:
+        rates = load_rates()
+        if rates:
+            say("Your rates: $%g in, $%g out, per million tokens." % rates)
+        else:
+            say("No rates set. Copy the two prices for your model from Claude's pricing page, then:")
+            say("  python3 claudekey.py rates IN OUT")
+        return 0
+    if args[0].lower() in ("off", "none"):
+        for path in (rates_path(), dollar_cap_path()):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        say("Rates removed, and the dollar limit with them.")
+        return 0
+    pair = [_number(word) for word in args]
+    if len(pair) != 2 or None in pair:
+        say("Give two prices in dollars per million tokens: input first, then output.")
+        say("Example: python3 claudekey.py rates 1 5")
+        return 2
+    write_private(rates_path(), json.dumps({"in": pair[0], "out": pair[1]}) + "\n")
+    say("Rates saved: $%g in, $%g out, per million tokens." % (pair[0], pair[1]))
+    return 0
+
+
+def _named_key_path(name):
+    return os.path.join(keys_dir(), name) if _NAME_OK.match(name or "") else ""
+
+
+def _saved_names():
+    try:
+        return sorted(name for name in os.listdir(keys_dir()) if _NAME_OK.match(name))
+    except OSError:
+        return []
+
+
+def cmd_keys(args):
+    active = load_saved_key()
+    remember_secret(active)
+    names = _saved_names()
+    say("In use now: %s" % (redact(active) if active else "no key"))
+    if not names:
+        say("No extra keys saved. Keep the current one under a name with: python3 claudekey.py save-as NAME")
+        return 0
+    for name in names:
+        try:
+            with open(_named_key_path(name), "r", encoding="utf-8") as stream:
+                key = clean_key(stream.read())
+        except OSError:
+            key = ""
+        remember_secret(key)
+        say("  %s: %s%s" % (name, redact(key), "  (in use)" if key and key == active else ""))
+    say("Switch with: python3 claudekey.py use NAME")
+    return 0
+
+
+def cmd_save_as(args):
+    path = _named_key_path(args[0]) if len(args) == 1 else ""
+    if not path:
+        say("Give one name made of letters, digits, - or _. Example: python3 claudekey.py save-as work")
+        return 2
+    key = _key_or_complain()
+    if not key:
+        return 1
+    os.makedirs(keys_dir(), exist_ok=True)
+    try:
+        os.chmod(keys_dir(), 0o700)
+    except OSError:
+        pass
+    write_private(path, key + "\n")
+    say("Saved the key in use (%s) under the name %s." % (redact(key), args[0]))
+    return 0
+
+
+def cmd_use(args):
+    path = _named_key_path(args[0]) if len(args) == 1 else ""
+    if not path:
+        say("Give the name of a saved key. See them with: python3 claudekey.py keys")
+        return 2
+    try:
+        with open(path, "r", encoding="utf-8") as stream:
+            key = clean_key(stream.read())
+    except OSError:
+        say("There is no saved key named %s. See them with: python3 claudekey.py keys" % args[0])
+        return 1
+    remember_secret(key)
+    ok, reason = check_shape(key)
+    if not ok:
+        say("The key saved as %s has a problem: %s." % (args[0], reason))
+        return 1
+    save_key(key)
+    profile_set(key)
+    say("Now using %s (%s). Open a NEW a-Shell window, then run: python3 claudekey.py check" % (args[0], redact(key)))
+    return 0
+
+
+def cmd_finish_install(args):
+    """Second half of the one-tap install: check the download, swap it in, practice run."""
+    me = os.path.abspath(__file__)
+    target = os.path.join(os.path.dirname(me), "claudekey.py")
+    want = args[0].strip().lower() if args else ""
+    try:
+        with open(me, "rb") as stream:
+            got = hashlib.sha256(stream.read()).hexdigest()
+    except OSError:
+        say("Could not read the download. Tap Install again.")
+        return 1
+    if want and got != want:
+        if me != target:
+            try:
+                os.remove(me)
+            except OSError:
+                pass
+        say("The download does not match this page yet (the site may still be updating).")
+        say("Nothing was changed. Tap Install again in a few minutes.")
+        return 1
+    if me != target:
+        os.replace(me, target)
+    say("Installed claudekey %s. Running a practice run ..." % VERSION)
+    say("")
+    return cmd_selftest([])
+
+
 def forget_everything():
     removed = []
     key = load_saved_key()
@@ -1158,15 +1492,24 @@ def forget_everything():
         removed.append("saved key file")
     except OSError:
         pass
-    for extra in (usage_path(), cap_path()):
+    names = _saved_names()
+    for name in names:
+        try:
+            os.remove(_named_key_path(name))
+        except OSError:
+            pass
+    if names:
+        removed.append("%d named key(s)" % len(names))
+    for extra in (usage_path(), cap_path(), dollar_cap_path(), rates_path()):
         try:
             os.remove(extra)
         except OSError:
             pass
-    try:
-        os.rmdir(key_dir())
-    except OSError:
-        pass
+    for folder in (keys_dir(), key_dir()):
+        try:
+            os.rmdir(folder)
+        except OSError:
+            pass
     if profile_remove():
         removed.append("line in .profile")
     if os.environ.pop(ENV_NAME, None) is not None:
@@ -1190,11 +1533,13 @@ def cmd_forget(args):
 
 PRACTICE_MODELS = [
     {"id": "claude-opus-practice", "line": "opus", "lifecycle": "active", "type": "model",
-     "capabilities": {"image_input": {"supported": True}}},
+     "capabilities": {"image_input": {"supported": True}, "pdf_input": {"supported": True}}},
+    {"id": "claude-haiku-nopdf", "line": "haiku", "lifecycle": "active", "type": "model",
+     "capabilities": {"image_input": {"supported": False}, "pdf_input": {"supported": False}}},
     {"id": "claude-haiku-retired", "line": "haiku", "lifecycle": "retired", "type": "model",
      "capabilities": {"image_input": {"supported": True}}},
     {"id": "claude-haiku-practice", "line": "haiku", "lifecycle": "active", "type": "model",
-     "capabilities": {"image_input": {"supported": True}}},
+     "capabilities": {"image_input": {"supported": True}, "pdf_input": {"supported": True}}},
 ]
 PRACTICE_CHAT = "[Today 9:41 AM]\nME: Hey there\nTHEM: Call me at (225) 555-0142"
 PRACTICE_JOINED = "[Today 9:41 AM]\nME: Hey there, text me at 225-555-0199\nTHEM: Mine is (225) 555-0142\nTHEM: See you at 8"
@@ -1259,6 +1604,8 @@ class PracticeHandler(BaseHTTPRequestHandler):
             self._send(400, {"type": "error", "error": {"type": "invalid_request_error", "message": "bad body"}})
             return
         text, stop = "OK", "end_turn"
+        if isinstance(content, str) and "three different short replies" in content:
+            text = "1. Saturday works for me.\n2. Sounds fun, where?\n3. I am in. What time?"
         if isinstance(content, list):
             image = [b for b in content if isinstance(b, dict) and b.get("type") == "image"]
             words = " ".join(str(b.get("text", "")) for b in content if isinstance(b, dict))
@@ -1274,7 +1621,20 @@ class PracticeHandler(BaseHTTPRequestHandler):
                     return
                 if len(picture) > 4000:
                     stop = "max_tokens"
-            if len(image) > 1:
+            papers = [b for b in content if isinstance(b, dict) and b.get("type") == "document"]
+            for one in papers:
+                source = one.get("source") or {}
+                try:
+                    paper = base64.b64decode(source.get("data", ""), validate=True)
+                except Exception:
+                    paper = b""
+                if not is_pdf(paper[:8]) or source.get("media_type") != "application/pdf":
+                    self._send(400, {"type": "error", "error": {"type": "invalid_request_error",
+                                                               "message": "document is not a PDF"}})
+                    return
+            if papers:
+                text = "Page 1\nCall the office at (225) 555-0177"
+            elif len(image) > 1:
                 joined = "single text" in words
                 text = (PRACTICE_JOINED if "THEM:" in words else "Hey there\nSee you at 8") if joined else "NOT ASKED TO JOIN"
             elif image:
@@ -1363,8 +1723,22 @@ def cmd_selftest(args):
             check("writes a contact card", b"FN:Anna Hinge\r\nTEL;TYPE=CELL:+12255550142\r\n" in stream.read())
         check("finds the newest picture", newest_picture() == second or os.path.getmtime(picture) == os.path.getmtime(second))
         check("counts paid requests", month_usage()["requests"] == 2)
-        write_private(cap_path(), "2\n")
-        check("monthly limit stops paid requests", "limit" in read_image(good, "m", picture)[2] and month_usage()["requests"] == 2)
+        paper = os.path.join(workdir, "letter.pdf")
+        with open(paper, "wb") as stream:
+            stream.write(b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n")
+        check("reads a PDF", "Page 1" in read_image(good, "claude-haiku-practice", paper)[0])
+        check("drafts three replies", draft_replies(good, "claude-haiku-practice", PRACTICE_CHAT)[0].count("\n") == 2)
+        write_private(rates_path(), json.dumps({"in": 1000000.0, "out": 0.0}) + "\n")
+        check("estimates cost from your rates", abs(month_dollars() - month_usage()["in"]) < 1e-6)
+        os.remove(rates_path())
+        boxes = transcript_boxes(PRACTICE_JOINED)["words"]
+        check("marks who said what for OCR Plus", len(boxes) == 4 and boxes[1]["x"] > boxes[2]["x"] == 60.0)
+        os.makedirs(keys_dir(), exist_ok=True)
+        write_private(_named_key_path("spare"), good + "\n")
+        check("keeps a second key by name", _saved_names() == ["spare"])
+        sent = month_usage()["requests"]
+        write_private(cap_path(), "%d\n" % sent)
+        check("monthly limit stops paid requests", "limit" in read_image(good, "m", picture)[2] and month_usage()["requests"] == sent)
         os.remove(cap_path())
         with open(picture, "wb") as stream:
             stream.write(b"\x00\x00\x00\x18ftypheic" + b"\x00" * 32)
@@ -1423,9 +1797,14 @@ HELP = """claudekey %s: Claude API key for iPhone (a-Shell)
       --join A.png B.png            read several pictures as one text, overlaps written once
       --name Anna --app Hinge       save a contact card when her number is in the picture
       --skip 2255550100             a number to ignore (your own)
-      --clean                       also run the text through ocr_plus.py if it is in the folder
+      --drafts                      three reply drafts to pick from (nothing is sent for you)
+      --plus                        also pass the chat to OCR Plus for its full report
+  python3 claudekey.py read letter.pdf      read a PDF the same way
   python3 claudekey.py usage        paid requests this month
   python3 claudekey.py cap 100      stop after 100 paid requests a month (cap off removes it)
+  python3 claudekey.py rates 1 5    your prices per million tokens, for a dollar estimate
+  python3 claudekey.py cap --dollars 5      stop at about $5 a month (needs rates)
+  python3 claudekey.py keys         saved keys; save-as NAME keeps one, use NAME switches
   python3 claudekey.py selftest     practice run, no key or internet needed
   python3 claudekey.py forget       remove the key from this device
 
@@ -1434,7 +1813,8 @@ The key is never shown in full and never put in a report.""" % (VERSION, KEY_PAG
 
 COMMANDS = {"setup": cmd_setup, "check": cmd_check, "doctor": cmd_check, "test": cmd_test,
             "read": cmd_read, "ocr": cmd_read, "forget": cmd_forget, "selftest": cmd_selftest,
-            "usage": cmd_usage, "cap": cmd_cap}
+            "usage": cmd_usage, "cap": cmd_cap, "rates": cmd_rates, "keys": cmd_keys,
+            "save-as": cmd_save_as, "use": cmd_use, "finish-install": cmd_finish_install}
 
 
 def main(argv=None):

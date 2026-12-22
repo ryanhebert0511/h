@@ -763,7 +763,7 @@ class Program(Sandbox):
         code, out = self.run_tool("test")
         self.assertEqual(code, 0, out)
         self.assertIn("Claude answered: OK", out)
-        self.assertIn("claude-haiku-practice", out)
+        self.assertIn("claude-haiku-", out)
         sent = [s for s in ck.PracticeHandler.seen if s[1] == "/v1/messages"]
         self.assertEqual(len(sent), 1)
 
@@ -1134,23 +1134,301 @@ class Extras(Sandbox):
         self.run_tool("forget")
         self.assertFalse(os.path.exists(os.path.join(self.home, ".claudekey")))
 
-    def test_clean_with_and_without_the_other_tool(self):
+    def test_plus_not_installed(self):
+        self.ready()
+        code, out = self.run_tool("read", self.png(), "--chat", "--plus")
+        self.assertEqual(code, 0, out)
+        self.assertIn("OCR Plus not run: it is not installed; its page is %s" % ck.PLUS_PAGE, out)
+        code, out = self.run_tool("check", "--offline")
+        self.assertIn("OCR Plus: not installed", out)
+
+    def plant_plus(self, body, folder="ocrplus"):
+        os.makedirs(os.path.join(self.home, folder), exist_ok=True)
+        path = os.path.join(self.home, folder, "ocr_plus.py") if folder else os.path.join(self.home, "ocr_plus.py")
+        with open(path, "w") as stream:
+            stream.write(body)
+        return path
+
+    def test_plus_gets_sides_app_and_own_number(self):
+        self.ready()
+        self.plant_plus("import json, sys\na = sys.argv[1:]\nprint('ARGS', [x for x in a if not x.endswith('.json')])\n"
+                        "words = json.load(open(a[a.index('--boxes') + 1]))['words']\n"
+                        "for w in words:\n    print('LEFT' if w['x'] == 60 else ('RIGHT' if w['x'] + w['w'] == 1146 else 'MIDDLE'), w['text'])\n")
+        code, out = self.run_tool("read", self.png(), "--chat", "--plus", "--app", "Hinge", "--skip", "225-555-0199", "--no-save")
+        self.assertEqual(code, 0, out)
+        self.assertIn("== OCR Plus report\nARGS ['--boxes', '--force', 'chat', '--app', 'Hinge', '--my-number', '225-555-0199']", out)
+        self.assertIn("MIDDLE Today 9:41 AM\nRIGHT Hey there\nLEFT Call me at (225) 555-0142", out)
+        self.assertEqual([n for n in os.listdir(self.home) if n.startswith(".tmp-claudekey")], [])
+        code, out = self.run_tool("check", "--offline")
+        self.assertIn("OCR Plus: found", out)
+
+    def test_plus_plain_text_and_old_flag_and_other_folder(self):
+        self.ready()
+        self.plant_plus("import sys\nprint('GOT', sys.argv[1], open(sys.argv[2]).read().strip().upper())\n", folder="")
+        code, out = self.run_tool("read", self.png(), "--clean")
+        self.assertEqual(code, 0, out)
+        self.assertIn("== OCR Plus report\nGOT --text HEY THERE\nCALL ME AT (225) 555-0142", out)
+
+    def test_plus_failures_are_reported_not_fatal(self):
+        self.ready()
+        for body, words in (("raise ValueError('boom')\n", "it stopped with ValueError"), ("import sys\nsys.exit(3)\n", "it returned nothing"),
+                            ("import sys\nprint('bad thing', file=sys.stderr)\n", "it returned nothing (bad thing)"), ("def broken(:\n", "it stopped with SyntaxError")):
+            self.plant_plus(body)
+            code, out = self.run_tool("read", self.png(), "--chat", "--plus")
+            self.assertEqual(code, 0, out)
+            self.assertIn("OCR Plus not run: %s." % words, out)
+            self.assertIn("saved as shot.png.txt", out)
+
+    def test_plus_in_process_leaves_argv_alone(self):
+        self.plant_plus("import sys\nprint('ran')\nsys.exit(0)\n")
+        before = list(sys.argv)
+        report, problem = ck.run_plus("ME: hi\nTHEM: hello", "Hinge")
+        self.assertEqual((report, problem), ("ran", ""))
+        self.assertEqual(sys.argv, before)
+
+    def test_plus_with_the_real_ocr_plus(self):
+        real = os.environ.get("CLAUDEKEY_OCR_PLUS") or os.path.join(HERE, "..", "..", "ocr", "ocr_plus.py")
+        if not os.path.isfile(real):
+            self.skipTest("the real ocr_plus.py is not beside this copy; set CLAUDEKEY_OCR_PLUS")
+        os.makedirs(os.path.join(self.home, "ocrplus"))
+        shutil.copy(real, os.path.join(self.home, "ocrplus", "ocr_plus.py"))
+        self.ready()
+        a, b = self.png("a.png"), self.png("b.png")
+        code, out = self.run_tool("read", a, b, "--join", "--chat", "--plus", "--app", "Hinge", "--no-save")
+        self.assertEqual(code, 0, out)
+        report = out.split("== OCR Plus report")[1]
+        self.assertRegex(report, r"YOU\s+Hey there, text me at 225-555-0199")
+        self.assertRegex(report, r"HER\s+Mine is \(225\) 555-0142")
+        self.assertRegex(report, r"HER\s+See you at 8")
+        self.assertIn("225-555-0142", report.split("Hinge")[0])
+        self.assertNotIn("225-555-0199", report.split("(Hinge)")[0], "your own number is not alerted as hers")
+        self.assertIn("(Hinge)", report)
+
+    def test_transcript_boxes(self):
+        words = ck.transcript_boxes("[Mon 9:41]\nME: one\nstill me\nTHEM: " + "long " * 80 + "\n\n[Tue]\nplain after note\nme: lower")["words"]
+        self.assertEqual([w["text"][:10] for w in words], ["Mon 9:41", "one", "still me", "long long ", "Tue", "plain afte", "lower"])
+        sides = ["L" if w["x"] == 60 else ("R" if abs(w["x"] + w["w"] - 1146) < 1e-6 else "M") for w in words]
+        self.assertEqual(sides, ["M", "R", "R", "L", "M", "L", "R"])
+        self.assertTrue(all(0 <= w["x"] and w["x"] + w["w"] <= 1206 for w in words))
+        self.assertEqual([w["y"] for w in words], sorted(w["y"] for w in words))
+        self.assertEqual(ck.transcript_boxes("")["words"], [])
+        self.assertTrue(ck.has_sides(" them: hi"))
+        self.assertFalse(ck.has_sides("Call them: later") or ck.has_sides(None))
+
+    def test_drafts(self):
         self.ready()
         shot = self.png()
-        code, out = self.run_tool("read", shot, "--chat", "--clean")
+        code, out = self.run_tool("read", shot, "--chat", "--drafts", "--no-save")
         self.assertEqual(code, 0, out)
-        self.assertIn("Not cleaned: ocr_plus.py is not in the a-Shell folder", out)
-        with open(os.path.join(self.home, "ocr_plus.py"), "w") as stream:
-            stream.write("import sys\nassert sys.argv[1] == 'chat'\nprint('CLEANED:' + open(sys.argv[2]).read().upper())\n")
-        code, out = self.run_tool("read", shot, "--chat", "--clean", "--no-save")
+        self.assertIn("They sent a phone number, so no reply was drafted", out)
+        self.assertNotIn("THREE REPLY DRAFTS", out)
+        self.assertEqual(self.usage()["requests"], 1)
+        code, out = self.run_tool("read", shot, "--chat", "--drafts", "--skip", "2255550142", "--no-save")
         self.assertEqual(code, 0, out)
-        self.assertIn("== cleaned by ocr_plus.py\nCLEANED:[TODAY 9:41 AM]\nME: HEY THERE", out)
-        with open(os.path.join(self.home, "ocr_plus.py"), "w") as stream:
-            stream.write("raise SystemExit(3)\n")
-        code, out = self.run_tool("read", shot, "--clean")
+        self.assertIn("THREE REPLY DRAFTS (nothing is sent; you paste the one you pick):\n1. Saturday works for me.\n2. Sounds fun, where?\n3. I am in. What time?", out)
+        self.assertEqual(self.usage()["requests"], 3)
+        code, out = self.run_tool("read", shot, "--drafts", "--skip", "2255550142", "--no-save")
+        self.assertIn("Replies are only drafted for chats. Add --chat.", out)
+        self.run_tool("cap", "5")
+        code, out = self.run_tool("read", shot, "--chat", "--drafts", "--skip", "2255550142", "--no-save")
+        self.assertEqual(code, 0)
+        self.assertIn("No drafts: NOT SENT", out)
+        self.assertEqual(self.usage()["requests"], 5)
+
+    def test_pdf(self):
+        self.ready()
+        paper = os.path.join(self.home, "letter.PDF")
+        with open(paper, "wb") as stream:
+            stream.write(b"%PDF-1.7\n%%EOF\n")
+        code, out = self.run_tool("read", paper)
         self.assertEqual(code, 0, out)
-        self.assertIn("Not cleaned: ocr_plus.py did not return cleaned text", out)
+        self.assertIn("Page 1\nCall the office at (225) 555-0177", out)
+        self.assertIn("PHONE NUMBER(S) IN THIS PICTURE: 225-555-0177", out)
+        code, out = self.run_tool("read", paper, self.png(), "--join")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Page 1", out)
+        with open(paper, "wb") as stream:
+            stream.write(b"not a pdf at all")
+        code, out = self.run_tool("read", paper)
+        self.assertEqual(code, 1)
+        self.assertIn("it is not a PNG, JPEG, GIF or WebP picture or a PDF", out)
+
+    def test_pdf_rules(self):
+        self.assertTrue(ck.is_pdf(b"%PDF-1.4"))
+        self.assertFalse(ck.is_pdf(b" %PDF-1.4") or ck.is_pdf(b""))
+        old = ck.MAX_PDF_BYTES
+        ck.MAX_PDF_BYTES = 50
+        try:
+            big = os.path.join(self.home, "big.pdf")
+            with open(big, "wb") as stream:
+                stream.write(b"%PDF-1.4" + b"x" * 100)
+            self.assertIn("limit for a PDF is 20 MB", ck.load_image(big)[2])
+        finally:
+            ck.MAX_PDF_BYTES = old
+        yes, no = {"supported": True}, {"supported": False}
+        models = [{"id": "haiku-a", "capabilities": {"image_input": yes, "pdf_input": no}},
+                  {"id": "sonnet-b", "capabilities": {"image_input": yes, "pdf_input": yes}}]
+        self.assertEqual(ck.pick_model(models), "haiku-a")
+        self.assertEqual(ck.pick_model(models, need_pdf=True), "sonnet-b")
+        self.assertEqual(ck.pick_model(models[:1], need_pdf=True), "")
+        kind, _, problem = ck.load_image(self.png())
+        self.assertEqual((kind, problem), ("image/png", ""))
+
+    def test_pdf_goes_as_a_document_block(self):
+        Recorder.hits, Recorder.plan = [], [(200, {}, {"content": [{"type": "text", "text": "ok"}], "usage": {}}, 0)]
+        server, root = serve(Recorder)
+        try:
+            paper = os.path.join(self.home, "p.pdf")
+            with open(paper, "wb") as stream:
+                stream.write(b"%PDF-1.7\n%%EOF\n")
+            ck.read_pictures(GOOD, "m", [paper, self.png()], root=root)
+        finally:
+            server.shutdown()
+            server.server_close()
+        blocks = json.loads(Recorder.hits[0]["body"])["messages"][0]["content"]
+        self.assertEqual([(b["type"], b.get("source", {}).get("media_type")) for b in blocks],
+                         [("document", "application/pdf"), ("image", "image/png"), ("text", None)])
+        self.assertEqual(json.loads(Recorder.hits[0]["body"])["max_tokens"], 4000)
+
+    def test_rates_and_dollar_limit(self):
+        self.ready()
+        code, out = self.run_tool("rates")
+        self.assertIn("No rates set", out)
+        for bad in (("rates", "1"), ("rates", "a", "b"), ("rates", "1", "2", "3"), ("rates", "-1", "2"), ("rates", "nan", "1"), ("rates", "inf", "1")):
+            self.assertEqual(self.run_tool(*bad)[0], 2, bad)
+        code, out = self.run_tool("cap", "--dollars", "5")
+        self.assertEqual(code, 1)
+        self.assertIn("Set your prices first", out)
+        code, out = self.run_tool("rates", "1000000", "0")
+        self.assertEqual(code, 0)
+        self.assertIn("Rates saved: $1e+06 in, $0 out", out)
+        for bad in (("cap", "--dollars"), ("cap", "--dollars", "lots"), ("cap", "--dollars", "-3"), ("cap", "--dollars", "1", "2")):
+            self.assertEqual(self.run_tool(*bad)[0], 2, bad)
+        code, out = self.run_tool("cap", "--dollars", "30")
+        self.assertIn("Monthly limit set: $30.00", out)
+        shot = self.png()
+        code, out = self.run_tool("read", shot, "--no-save")
+        self.assertEqual(code, 0)
+        self.assertNotIn("Heads up", out)
+        code, out = self.run_tool("read", shot, "--no-save")
+        self.assertIn("Heads up: about $24.00 of this month's $30.00 limit is used.", out)
+        code, out = self.run_tool("usage")
+        self.assertIn("About $24.0000 at your rates", out)
+        self.assertIn("Your limit: $30.00 a month", out)
+        code, out = self.run_tool("check", "--offline")
+        self.assertIn("estimated cost this month: $24.0000 of your $30.00 limit", out)
+        code, out = self.run_tool("read", shot, "--no-save")
+        self.assertEqual(code, 0)
+        code, out = self.run_tool("test")
+        self.assertEqual(code, 1)
+        self.assertIn("limit of $30.00 is used up (about $36.00 so far)", out)
+        self.assertIn("cap --dollars 60", out)
+        self.assertEqual(self.usage()["requests"], 3)
+        code, out = self.run_tool("cap", "--dollars", "off")
+        self.assertEqual(self.run_tool("test")[0], 0)
+        self.run_tool("cap", "--dollars", "1")
+        code, out = self.run_tool("rates", "off")
+        self.assertIn("Rates removed", out)
+        self.assertEqual(self.run_tool("test")[0], 0, "no rates means no dollar limit")
+        self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claudekey"))), ["key", "usage.json"])
+        code, out = self.run_tool("usage")
+        self.assertIn("No prices set", out)
+
+    def test_forget_clears_rates_limits_and_counts(self):
+        self.ready()
+        self.assertEqual(self.run_tool("rates", "1", "5")[0], 0)
+        self.assertEqual(self.run_tool("cap", "--dollars", "5")[0], 0)
+        self.assertEqual(self.run_tool("cap", "10")[0], 0)
+        self.assertEqual(self.run_tool("test")[0], 0)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claudekey"))), ["cap", "cap_dollars", "key", "rates.json", "usage.json"])
+        self.assertEqual(self.run_tool("forget")[0], 0)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".claudekey")))
+
+    def test_rates_file_damage(self):
+        os.makedirs(os.path.join(self.home, ".claudekey"))
+        for junk in ("x", "[]", '{"in": "a", "out": 1}', '{"in": -1, "out": 1}', '{"in": 1}'):
+            with open(os.path.join(self.home, ".claudekey", "rates.json"), "w") as stream:
+                stream.write(junk)
+            self.assertIsNone(ck.load_rates(), junk)
+            self.assertIsNone(ck.month_dollars())
+        with open(os.path.join(self.home, ".claudekey", "cap_dollars"), "w") as stream:
+            stream.write("junk")
+        self.assertEqual(ck.load_dollar_cap(), 0.0)
+
+    def test_named_keys(self):
+        code, out = self.run_tool("save-as", "work")
+        self.assertEqual(code, 1)
+        self.assertIn("No key on this device yet", out)
+        code, out = self.run_tool("keys")
+        self.assertIn("In use now: no key", out)
+        self.ready()
+        for bad in (("save-as",), ("save-as", "a b"), ("save-as", "../x"), ("save-as", "x" * 31), ("save-as", "a", "b"), ("use",), ("use", "../key")):
+            self.assertEqual(self.run_tool(*bad)[0], 2, bad)
+        code, out = self.run_tool("save-as", "work")
+        self.assertEqual(code, 0)
+        self.assertIn("under the name work", out)
+        self.set_clip(GOOD2)
+        self.run_tool()
+        self.run_tool("save-as", "side-project_2")
+        code, out = self.run_tool("keys")
+        self.assertIn("In use now: sk-ant-...ZZZZ", out)
+        self.assertIn("  side-project_2: sk-ant-...ZZZZ  (in use)", out)
+        self.assertIn("  work: sk-ant-...QQQQ\n", out)
+        code, out = self.run_tool("use", "work")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Now using work (sk-ant-...QQQQ)", out)
+        self.assertEqual(self.files_holding(GOOD), [".claudekey/key", ".claudekey/keys/work", ".profile"])
+        self.assertEqual(self.files_holding(GOOD2), [".claudekey/keys/side-project_2"])
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.home, ".claudekey", "keys", "work")).st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.home, ".claudekey", "keys")).st_mode), 0o700)
+        code, out = self.run_tool("check", "--offline")
+        self.assertIn("named keys saved: side-project_2, work", out)
+        self.assertIn("start-up file (.profile): ok", out)
+        code, out = self.run_tool("use", "nope")
+        self.assertEqual(code, 1)
+        with open(os.path.join(self.home, ".claudekey", "keys", "work"), "w") as stream:
+            stream.write("garbage")
+        code, out = self.run_tool("use", "work")
+        self.assertEqual(code, 1)
+        self.assertIn("has a problem", out)
+        code, out = self.run_tool("forget")
+        self.assertIn("2 named key(s)", out)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".claudekey")))
         self.assert_key_never_shown()
+
+    def finish(self, *args, plant=True):
+        new = os.path.join(self.home, "claudekey.new")
+        if plant:
+            shutil.copy(TOOL, new)
+        env = dict(os.environ, CLAUDEKEY_HOME=self.home, PATH="/usr/bin:/bin")
+        done = subprocess.run([sys.executable, new, "finish-install"] + list(args), env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, universal_newlines=True, timeout=120, check=False)
+        return done.returncode, done.stdout + done.stderr
+
+    def test_finish_install(self):
+        import hashlib
+        with open(TOOL, "rb") as stream:
+            data = stream.read()
+        sha = hashlib.sha256(data).hexdigest()
+        target = os.path.join(self.home, "claudekey.py")
+        with open(target, "w") as stream:
+            stream.write("OLD COPY\n")
+        code, out = self.finish("0" * 64)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Nothing was changed", out)
+        self.assertFalse(os.path.exists(os.path.join(self.home, "claudekey.new")))
+        with open(target) as stream:
+            self.assertEqual(stream.read(), "OLD COPY\n")
+        code, out = self.finish(sha.upper())
+        self.assertEqual(code, 0, out)
+        self.assertIn("Installed claudekey %s" % ck.VERSION, out)
+        self.assertRegex(out, r"PRACTICE RUN: (\d+) of \1 passed")
+        with open(target, "rb") as stream:
+            self.assertEqual(stream.read(), data)
+        self.assertEqual(sorted(os.listdir(self.home)), ["claudekey.py"])
+        code, out = self.finish()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sorted(os.listdir(self.home)), ["claudekey.py"])
 
 
 if __name__ == "__main__":

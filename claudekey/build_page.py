@@ -18,6 +18,36 @@ import urllib.parse
 import zlib
 
 SAFE_COMMAND = re.compile(r"^[A-Za-z0-9 _\-=.,'()\"]+$")
+SITE = "https://ryanhebert0511.github.io/h/claudekey"
+INSTALL_LINE = "curl -fsSL %s/install.sh | sh" % SITE
+TOOL_ON_PHONE = "python3 ~/Documents/claudekey.py"
+
+# a-Shell's sh is dash running inside the app. The scripts already on this site
+# keep to these rules, so this one does too: no exit, no cd, no pipes, no
+# heredocs, no python3 -c, and Python starts on the last line.
+INSTALL_SH = """#!/bin/sh
+# One-tap install of claudekey for a-Shell (free on the App Store).
+# Tap Install on __SITE__/ or paste this line into a-Shell:
+#   __LINE__
+# It downloads one Python file into Documents. That file checks itself against
+# the fingerprint below, swaps itself in and runs a practice run. An older copy
+# stays in place until the new one has passed. Run it again at any time to update.
+CK_BASE="${CK_BASE:-__SITE__}"
+CK_SHA="__SHA__"
+CK_DIR="$HOME/Documents"
+ck_ok=1
+if [ ! -d "$CK_DIR" ]; then
+  CK_DIR="$HOME"
+fi
+echo "Downloading claudekey __VERSION__ ..."
+rm -f "$CK_DIR/claudekey.new"
+if ! curl -fsSL "$CK_BASE/claudekey.py" -o "$CK_DIR/claudekey.new"; then
+  echo "The download failed. Check the internet connection, then tap Install again."
+  rm -f "$CK_DIR/claudekey.new"
+  ck_ok=0
+fi
+if [ "$ck_ok" = 1 ]; then python3 "$CK_DIR/claudekey.new" finish-install "$CK_SHA"; fi
+"""
 
 BOOTSTRAP = '''
 import hashlib, os, runpy, sys
@@ -39,10 +69,6 @@ sys.argv = [path, "selftest"]
 runpy.run_path(path, run_name="__main__")
 '''
 
-RUNNER = ("__import__('runpy').run_path(__import__('os').path.join("
-          "__import__('os').path.expanduser(chr(126)),'Documents','claudekey.py'),run_name='__main__')")
-
-
 def ashell_link(command):
     """An ashell: link. a-Shell strips the scheme, percent-decodes, and runs the rest."""
     if not SAFE_COMMAND.match(command):
@@ -59,7 +85,25 @@ def install_command(source):
 
 
 def run_command(*args):
-    return ("python3 -c \"%s\" %s" % (RUNNER, " ".join(args))).rstrip()
+    return (TOOL_ON_PHONE + " " + " ".join(args)).rstrip()
+
+
+def plain_link(command):
+    """An ashell: link for an ordinary command line, built the way this site's other pages do."""
+    return "ashell:" + urllib.parse.quote(command, safe="")
+
+
+def make_icon(path):
+    """A 180 pixel Home Screen icon: a white key on the page's blue."""
+    from PIL import Image, ImageDraw
+    big = 720
+    image = Image.new("RGB", (big, big), "#1c5cb8")
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((120, 240, 360, 480), outline="white", width=56)
+    draw.rectangle((340, 332, 620, 388), fill="white")
+    draw.rectangle((500, 388, 548, 470), fill="white")
+    draw.rectangle((572, 388, 620, 446), fill="white")
+    image.resize((180, 180), Image.LANCZOS).save(path, "PNG")
 
 
 PAGE = r'''<!DOCTYPE html>
@@ -68,6 +112,8 @@ PAGE = r'''<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claude key setup</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Claude key">
 <meta name="claude:search" content="Install page for claudekey, a one-file tool that puts a Claude API key into the a-Shell app on iPhone. It has numbered steps with tap buttons that install the tool, save the key and run a check, plus typed commands as a fallback. Also called an API key installer or ANTHROPIC_API_KEY setup.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
@@ -127,10 +173,12 @@ textarea{width:100%;height:7rem;font:400 .7rem/1.3 var(--mono);background:var(--
 
 <li>
 <h2>Install the tool</h2>
-<p>Safari asks to open a-Shell: tap Open. A long line of letters scrolls past, then a practice run prints <code>PRACTICE RUN: __CHECKS__ of __CHECKS__ passed</code>. No key or internet is needed for this step.</p>
+<p>Safari asks to open a-Shell: tap Open. It downloads the tool, checks it, then a practice run prints <code>PRACTICE RUN: __CHECKS__ of __CHECKS__ passed</code>. No key is needed for this step.</p>
 <a class="go" id="install" href="__INSTALL_LINK__">Install in a-Shell</a>
 <div class="else">
-<p><b>If the button does nothing:</b> tap Copy installer, open a-Shell, and type these two lines.</p>
+<p><b>If that fails:</b> this second button carries the whole tool in the link, so it needs no download. A long line of letters scrolls past first.</p>
+<a class="go quiet" id="install-offline" href="__OFFLINE_LINK__">Install without a download</a>
+<p><b>If neither button does anything:</b> tap Copy installer, open a-Shell, and type these two lines.</p>
 <button class="go quiet" id="copy" type="button">Copy installer</button>
 <p class="said" id="copied" role="status"></p>
 <textarea id="source" readonly hidden aria-label="Installer code"></textarea>
@@ -192,7 +240,13 @@ textarea{width:100%;height:7rem;font:400 .7rem/1.3 var(--mono);background:var(--
 <li>Add <code>--name Anna --app Hinge</code> to save a contact card when her number is in the picture. Your own number is left out.</li>
 <li><code>python3 claudekey.py read a.png b.png --join --chat</code> reads several screenshots as one conversation.</li>
 <li><code>python3 claudekey.py cap 100</code> stops the tool after 100 paid requests in a month. <code>python3 claudekey.py usage</code> shows the count.</li>
-<li><code>python3 claudekey.py forget</code> removes the key from this iPhone.</li>
+<li>Add <code>--drafts</code> for three reply drafts to pick from. Nothing is sent for you, and none are written when her number is in the picture.</li>
+<li>Add <code>--plus</code> to pass the chat to <a href="https://ryanhebert0511.github.io/h/ocr/">OCR Plus</a> for its full report, if OCR Plus is installed.</li>
+<li><code>python3 claudekey.py read letter.pdf</code> reads a PDF the same way.</li>
+<li><code>python3 claudekey.py rates 1 5</code> saves your prices per million tokens, so <code>usage</code> shows dollars and <code>cap --dollars 5</code> can stop at about $5 a month.</li>
+<li><code>python3 claudekey.py save-as work</code> keeps the key in use under a name. <code>python3 claudekey.py use work</code> switches back to it.</li>
+<li><code>python3 claudekey.py forget</code> removes every key from this iPhone.</li>
+<li>For a Home Screen icon, open this page in Safari, tap Share, then Add to Home Screen.</li>
 </ul>
 <p class="fine">The key is stored only in a-Shell's own folder on this iPhone and is sent only to api.anthropic.com. This page holds the tool's code and nothing else. Tool fingerprint (SHA-256): <code>__SHA__</code></p>
 </section>
@@ -252,10 +306,11 @@ def build(tool_path, out_dir):
         "__VERSION__": html.escape(version),
         "__CHECKS__": checks,
         "__SHA__": sha,
-        "__INSTALL_LINK__": html.escape(ashell_link(install_command(source)), quote=True),
-        "__SAVE_LINK__": html.escape(ashell_link(run_command()), quote=True),
-        "__CHECK_LINK__": html.escape(ashell_link(run_command("check", "--copy")), quote=True),
-        "__LATEST_LINK__": html.escape(ashell_link(run_command("read", "--latest", "--chat")), quote=True),
+        "__INSTALL_LINK__": html.escape(plain_link(INSTALL_LINE), quote=True),
+        "__OFFLINE_LINK__": html.escape(ashell_link(install_command(source)), quote=True),
+        "__SAVE_LINK__": html.escape(plain_link(run_command()), quote=True),
+        "__CHECK_LINK__": html.escape(plain_link(run_command("check", "--copy")), quote=True),
+        "__LATEST_LINK__": html.escape(plain_link(run_command("read", "--latest", "--chat")), quote=True),
         "__SOURCE_B64__": base64.b64encode(source.encode("utf-8")).decode("ascii"),
     }
     for mark in fill:
@@ -268,6 +323,14 @@ def build(tool_path, out_dir):
         stream.write(page)
     with open(os.path.join(out_dir, "claudekey.py"), "w", encoding="utf-8", newline="") as stream:
         stream.write(source)
+    script = INSTALL_SH
+    for mark, value in (("__SITE__", SITE), ("__LINE__", INSTALL_LINE), ("__SHA__", sha), ("__VERSION__", version)):
+        script = script.replace(mark, value)
+    with open(os.path.join(out_dir, "install.sh"), "w", encoding="utf-8", newline="\n") as stream:
+        stream.write(script)
+    icon = os.path.join(out_dir, "icon-180.png")
+    if not os.path.exists(icon):
+        make_icon(icon)
     return {"version": version, "checks": checks, "sha": sha, "page_bytes": len(page.encode("utf-8")),
             "install_link_chars": len(fill["__INSTALL_LINK__"])}
 

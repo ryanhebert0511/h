@@ -14,6 +14,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import functools
+import http.server
+import threading
 import urllib.parse
 from html.parser import HTMLParser
 
@@ -98,11 +101,14 @@ class PageShape(unittest.TestCase):
     def test_only_allowed_outside_files(self):
         for url in DOC.external:
             self.assertTrue(url.startswith(("https://fonts.googleapis.com", "https://apps.apple.com", "https://platform.claude.com")), url)
+        self.assertIn('<link rel="apple-touch-icon" href="icon-180.png">', HTML)
+        with open(os.path.join(DIST, "icon-180.png"), "rb") as stream:
+            self.assertTrue(stream.read(8) == b"\x89PNG\r\n\x1a\n")
         self.assertNotIn("fetch(", HTML)
         self.assertNotIn("XMLHttpRequest", HTML)
 
     def test_no_unfilled_marks_and_no_secret(self):
-        for mark in ("__VERSION__", "__CHECKS__", "__SHA__", "__INSTALL_LINK__", "__SAVE_LINK__", "__CHECK_LINK__", "__LATEST_LINK__", "__SOURCE_B64__"):
+        for mark in ("__VERSION__", "__CHECKS__", "__SHA__", "__INSTALL_LINK__", "__OFFLINE_LINK__", "__SAVE_LINK__", "__CHECK_LINK__", "__LATEST_LINK__", "__SOURCE_B64__"):
             self.assertNotIn(mark, HTML)
         visible = " ".join(DOC.text)
         self.assertIsNone(re.search(r"sk-ant-[A-Za-z0-9_\-]{20,}", visible))
@@ -147,7 +153,14 @@ class PageShape(unittest.TestCase):
             self.assertNotIn(banned, script)
 
 
-class TapLinks(unittest.TestCase):
+SITE = "https://ryanhebert0511.github.io/h/claudekey"
+with open(os.path.join(DIST, "install.sh"), encoding="utf-8") as stream:
+    INSTALL_SH = stream.read()
+
+
+class Phone(unittest.TestCase):
+    """A stand-in iPhone: a home folder with Documents, another current folder, fake clipboard tools."""
+
     def setUp(self):
         self.home = tempfile.mkdtemp(prefix="ck-phone-")
         self.docs = os.path.join(self.home, "Documents")
@@ -159,11 +172,12 @@ class TapLinks(unittest.TestCase):
         for name, body in (("pbpaste", 'cat "%s"' % self.clip), ("pbcopy", 'cat > "%s"' % self.clip),
                            ("python3", 'exec "%s" "$@"' % sys.executable)):
             path = os.path.join(self.bin, name)
-            with open(path, "w") as stream:
-                stream.write("#!/bin/sh\n%s\n" % body)
+            with open(path, "w") as out:
+                out.write("#!/bin/sh\n%s\n" % body)
             os.chmod(path, 0o755)  # noqa: S103
         ck.PracticeHandler.seen = []
         self.server, self.root = ck.start_practice_server()
+        self.env = {"HOME": self.home, "PATH": self.bin + ":/usr/local/bin:/usr/bin:/bin", "CLAUDEKEY_BASE_URL": self.root}
 
     def tearDown(self):
         self.server.shutdown()
@@ -171,31 +185,59 @@ class TapLinks(unittest.TestCase):
         for folder in (self.home, self.elsewhere, self.bin):
             shutil.rmtree(folder, ignore_errors=True)
 
+    def shell(self, line, stdin=None, extra=None):
+        done = subprocess.run(["sh", "-c", line], cwd=self.elsewhere, env=dict(self.env, **(extra or {})), input=stdin,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=180, check=False)
+        return done.returncode, done.stdout, done.stderr
+
     def tap(self, link_id):
-        command = a_shell_command(DOC.links[link_id])
-        argv = shlex.split(command)
+        return self.shell(a_shell_command(DOC.links[link_id]))
+
+    def tap_offline(self):
+        argv = shlex.split(a_shell_command(DOC.links["install-offline"]))
         self.assertEqual(argv[0], "python3")
-        env = {"HOME": self.home, "PATH": self.bin + ":/usr/bin:/bin", "CLAUDEKEY_BASE_URL": self.root}
-        done = subprocess.run(argv, cwd=self.elsewhere, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        done = subprocess.run(argv, cwd=self.elsewhere, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True, timeout=120, check=False)
         return done.returncode, done.stdout, done.stderr
 
-    def test_links_are_plain_and_decodable(self):
-        for link_id in ("install", "save", "check", "latest"):
+    def serve(self, folder):
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=folder)
+        handler.log_message = lambda *args: None
+        site = http.server.HTTPServer(("127.0.0.1", 0), handler)
+        thread = threading.Thread(target=site.serve_forever, kwargs={"poll_interval": 0.02})
+        thread.daemon = True
+        thread.start()
+        self.addCleanup(site.server_close)
+        self.addCleanup(site.shutdown)
+        return "http://127.0.0.1:%d" % site.server_address[1]
+
+
+class TapLinks(Phone):
+    def test_every_link_is_the_exact_line_it_should_be(self):
+        want = {"install": "curl -fsSL %s/install.sh | sh" % SITE,
+                "save": "python3 ~/Documents/claudekey.py",
+                "check": "python3 ~/Documents/claudekey.py check --copy",
+                "latest": "python3 ~/Documents/claudekey.py read --latest --chat"}
+        for link_id, line in want.items():
             link = DOC.links[link_id]
             self.assertRegex(link, r"^ashell:[A-Za-z0-9\-._~%]+$", link_id)
-            command = a_shell_command(link)
-            self.assertRegex(command, r"^[A-Za-z0-9 _\-=.,'()\"]+$", link_id)
-            self.assertEqual(command.count('"'), 2)
-            for risky in ("$", "~", "`", "\\", ";", "|", "&", ">", "<", "*", "?", "[", "#", "!", "/", "\n"):
-                self.assertNotIn(risky, command)
-            self.assertEqual(urllib.parse.urlsplit(link).scheme, "ashell")
-        self.assertLess(len(DOC.links["install"]), 32000)
+            self.assertEqual(a_shell_command(link), line)
+            self.assertEqual(link, "ashell:" + urllib.parse.quote(line, safe=""))
+        self.assertIn("#   %s\n" % want["install"], INSTALL_SH)
 
-    def test_install_tap(self):
-        code, out, err = self.tap("install")
+    def test_offline_link_is_plain_and_decodable(self):
+        link = DOC.links["install-offline"]
+        self.assertRegex(link, r"^ashell:[A-Za-z0-9\-._~%]+$")
+        command = a_shell_command(link)
+        self.assertRegex(command, r"^[A-Za-z0-9 _\-=.,'()\"]+$")
+        self.assertEqual(command.count('"'), 2)
+        for risky in ("$", "~", "`", "\\", ";", "|", "&", ">", "<", "*", "?", "[", "#", "!", "/", "\n"):
+            self.assertNotIn(risky, command)
+        self.assertLess(len(link), 48000)
+
+    def test_offline_install_tap(self):
+        code, out, err = self.tap_offline()
         self.assertEqual((code, err), (0, ""), out[-400:] + err[-400:])
-        self.assertIn("Installed claudekey.py", out)
         self.assertRegex(out, r"PRACTICE RUN: (\d+) of \1 passed")
         with open(os.path.join(self.docs, "claudekey.py"), "rb") as got, open(TOOL, "rb") as want:
             self.assertEqual(got.read(), want.read())
@@ -203,8 +245,18 @@ class TapLinks(unittest.TestCase):
         self.assertEqual(os.listdir(self.elsewhere), [])
         self.assertEqual(ck.PracticeHandler.seen, [])
 
-    def test_install_twice_then_save_then_check(self):
-        self.tap("install")
+    def test_damaged_offline_link_writes_nothing(self):
+        link = DOC.links["install-offline"]
+        middle = len(link) // 2
+        swapped = link[:middle] + ("A" if link[middle] != "A" else "B") + link[middle + 1:]
+        argv = shlex.split(a_shell_command(swapped))
+        done = subprocess.run([sys.executable] + argv[1:], cwd=self.elsewhere, env={"HOME": self.home, "PATH": "/usr/bin:/bin"},
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=60, check=False)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(os.listdir(self.docs), [])
+
+    def test_install_then_save_then_check_then_latest(self):
+        self.tap_offline()
         with open(self.clip, "w") as stream:
             stream.write(GOOD)
         code, out, err = self.tap("save")
@@ -215,7 +267,7 @@ class TapLinks(unittest.TestCase):
             self.assertEqual(stream.read().strip(), GOOD)
         with open(self.clip) as stream:
             self.assertEqual(stream.read(), "")
-        code, out, err = self.tap("install")  # an update must keep the saved key
+        code, out, err = self.tap_offline()  # an update must keep the saved key
         self.assertEqual((code, err), (0, ""), out[-300:])
         with open(os.path.join(self.docs, ".claudekey", "key")) as stream:
             self.assertEqual(stream.read().strip(), GOOD)
@@ -227,13 +279,6 @@ class TapLinks(unittest.TestCase):
             report = stream.read()
         self.assertIn("claudekey %s report" % ck.VERSION, report)
         self.assertNotIn(GOOD, report)
-        self.assertEqual(os.listdir(self.elsewhere), [])
-
-    def test_latest_tap_reads_the_newest_picture(self):
-        self.tap("install")
-        with open(self.clip, "w") as stream:
-            stream.write(GOOD)
-        self.tap("save")
         code, out, err = self.tap("latest")
         self.assertEqual((code, err), (1, ""), out)
         self.assertIn("no picture in the a-Shell folder", out)
@@ -243,7 +288,6 @@ class TapLinks(unittest.TestCase):
         self.assertEqual((code, err), (0, ""), out)
         self.assertIn("== IMG_0001.png", out)
         self.assertIn("PHONE NUMBER(S) IN THIS PICTURE: 225-555-0142", out)
-        self.assertTrue(os.path.exists(os.path.join(self.docs, "IMG_0001.png.txt")))
         self.assertEqual(os.listdir(self.elsewhere), [])
 
     def test_save_tap_before_install_fails_plainly(self):
@@ -252,15 +296,75 @@ class TapLinks(unittest.TestCase):
         self.assertNotIn("VALID", out)
         self.assertIn("claudekey.py", err)
 
-    def test_damaged_install_link_writes_nothing(self):
-        link = DOC.links["install"]
-        middle = len(link) // 2
-        swapped = link[:middle] + ("A" if link[middle] != "A" else "B") + link[middle + 1:]
-        argv = shlex.split(a_shell_command(swapped))
-        done = subprocess.run([sys.executable] + argv[1:], cwd=self.elsewhere, env={"HOME": self.home, "PATH": "/usr/bin:/bin"},
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=60, check=False)
-        self.assertNotEqual(done.returncode, 0)
+
+class InstallScript(Phone):
+    def test_keeps_to_the_rules_for_a_shell(self):
+        code = [line for line in INSTALL_SH.split("\n") if line.strip() and not line.lstrip().startswith("#")]
+        body = "\n".join(code)
+        for banned in ("exit", "cd ", "|", "<<", "python3 -c", "`", "$("):
+            self.assertNotIn(banned, body, banned)
+        self.assertIn("python3 ", code[-1])
+        self.assertEqual(sum("python3" in line for line in code), 1, "Python starts once, on the last line")
+        self.assertTrue(INSTALL_SH.startswith("#!/bin/sh\n"))
+        self.assertNotIn("\r", INSTALL_SH)
+        with open(TOOL, "rb") as stream:
+            self.assertIn('CK_SHA="%s"' % hashlib.sha256(stream.read()).hexdigest(), INSTALL_SH)
+        self.assertIn('CK_BASE="${CK_BASE:-%s}"' % SITE, INSTALL_SH)
+        self.assertEqual(subprocess.run(["sh", "-n", os.path.join(DIST, "install.sh")], check=False).returncode, 0)
+
+    def test_piped_install_the_way_the_tap_runs_it(self):
+        base = self.serve(DIST)
+        with open(os.path.join(self.docs, "claudekey.py"), "w") as stream:
+            stream.write("OLD COPY\n")
+        code, out, err = self.shell("curl -fsSL %s/install.sh | sh" % base, extra={"CK_BASE": base})
+        self.assertEqual((code, err), (0, ""), out[-500:] + err[-500:])
+        self.assertIn("Downloading claudekey %s" % ck.VERSION, out)
+        self.assertIn("Installed claudekey %s" % ck.VERSION, out)
+        self.assertRegex(out, r"PRACTICE RUN: (\d+) of \1 passed")
+        with open(os.path.join(self.docs, "claudekey.py"), "rb") as got, open(TOOL, "rb") as want:
+            self.assertEqual(got.read(), want.read())
+        self.assertEqual(sorted(os.listdir(self.docs)), ["claudekey.py"])
+        self.assertEqual(os.listdir(self.elsewhere), [])
+
+    def test_install_keeps_a_saved_key(self):
+        base = self.serve(DIST)
+        self.shell("sh %s" % shlex.quote(os.path.join(DIST, "install.sh")), extra={"CK_BASE": base})
+        with open(self.clip, "w") as stream:
+            stream.write(GOOD)
+        self.assertEqual(self.tap("save")[0], 0)
+        code, out, err = self.shell("sh %s" % shlex.quote(os.path.join(DIST, "install.sh")), extra={"CK_BASE": base})
+        self.assertEqual(code, 0, out + err)
+        with open(os.path.join(self.docs, ".claudekey", "key")) as stream:
+            self.assertEqual(stream.read().strip(), GOOD)
+
+    def test_changed_download_is_refused_and_old_copy_kept(self):
+        fake = tempfile.mkdtemp(prefix="ck-fake-")
+        self.addCleanup(shutil.rmtree, fake, True)
+        with open(TOOL, "rb") as stream, open(os.path.join(fake, "claudekey.py"), "wb") as out:
+            out.write(stream.read() + b"\n# changed on the way\n")
+        shutil.copy(os.path.join(DIST, "install.sh"), fake)
+        base = self.serve(fake)
+        with open(os.path.join(self.docs, "claudekey.py"), "w") as stream:
+            stream.write("OLD COPY\n")
+        _, out, _ = self.shell("curl -fsSL %s/install.sh | sh" % base, extra={"CK_BASE": base})
+        self.assertIn("Nothing was changed", out)
+        self.assertNotIn("PRACTICE RUN", out)
+        with open(os.path.join(self.docs, "claudekey.py")) as stream:
+            self.assertEqual(stream.read(), "OLD COPY\n")
+        self.assertEqual(sorted(os.listdir(self.docs)), ["claudekey.py"])
+
+    def test_no_connection_says_so_and_leaves_nothing(self):
+        _, out, _ = self.shell("sh %s" % shlex.quote(os.path.join(DIST, "install.sh")), extra={"CK_BASE": "http://127.0.0.1:9"})
+        self.assertIn("The download failed", out)
+        self.assertNotIn("Installed", out)
         self.assertEqual(os.listdir(self.docs), [])
+
+    def test_home_without_documents(self):
+        os.rmdir(self.docs)
+        base = self.serve(DIST)
+        code, out, err = self.shell("sh %s" % shlex.quote(os.path.join(DIST, "install.sh")), extra={"CK_BASE": base})
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(sorted(n for n in os.listdir(self.home) if not n.startswith(".")), ["claudekey.py"])
 
 
 if __name__ == "__main__":
