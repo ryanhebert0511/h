@@ -117,11 +117,11 @@ async function readVideo(file, name, say) {
     }
     // not a chat: every word it shows, with times
     const gap = chatty ? 0.5 : step, { picks, found } = JSON.parse(await python("scenes", chatty ? [new Uint8Array(0), 0, 0, gap] : [grey, w, h, gap], chatty ? [] : [grey.buffer]));
-    for (const [i, k] of picks.entries()) {
+    for (const [i, [k, since]] of picks.entries()) {
       if (enough) break;
       say(`reading the words in it, picture ${i + 1} of ${picks.length}`);
       const p = await grab(k * gap, Math.min(1600, v.videoWidth));
-      await readAll(await python("frame", [...p, k * gap, name], [p[0].buffer]));
+      await readAll(await python("frame", [...p, since * gap, k * gap, name], [p[0].buffer]));
     }
     const note = enough ? "you stopped it early" : tall && !chatty ? "over two minutes, so it was read as plain words and not sorted into chats" : "";
     if (await python("words", [name, long, found, note])) clips.push(file);

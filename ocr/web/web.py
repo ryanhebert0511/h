@@ -129,10 +129,10 @@ def scenes(grey, w, h, gap):
     return json.dumps({"picks": picks, "found": found})
 
 
-def frame(rgb, w, h, t, name):
+def frame(rgb, w, h, t, end, name):
     """One full-size frame of a video that is not a chat."""
     im = o.Pix(w, h, bytes(rgb))
-    job.update(gen=job["reader"].steps(im, t), end=lambda lines: None, name=name)
+    job.update(gen=job["reader"].steps(im, t, end), end=lambda lines: None, name=name)
     return _pump(lambda: next(job["gen"]))
 
 

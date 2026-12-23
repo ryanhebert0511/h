@@ -34,7 +34,7 @@ import unicodedata
 import zlib
 from difflib import SequenceMatcher
 
-VERSION = "3.1.0"
+VERSION = "3.1.1"
 BASE = os.path.dirname(os.path.abspath(globals().get("__file__", "ocr_plus.py")))
 APP_DEFAULT = "Facebook Dating"
 ME, HER, UNK, SYS = "ME", "HER", "?", "SYSTEM"
@@ -7183,7 +7183,7 @@ def box_ink(im):
 
 def _tidy(s):
     """The usual misreadings: a bar for I, two words run together, a stray mark. A typed command is left as it is."""
-    return s if re.match(r"[$#>%] ", s) else clean_text(s, guess=False)[0]
+    return s if re.match(r"[$#>%] ", s) else clean_text(s, split=False, guess=False)[0]
 
 
 def _mend(s):
@@ -7295,7 +7295,7 @@ class FrameReader:
     def __init__(self, mode):
         self.mode, self.turn, self.tries, self.reads = mode, 0, 0, []
 
-    def steps(self, im, t):
+    def steps(self, im, t, end):
         lines = yield from frame_steps(turned(im, self.turn) if self.turn else im, self.mode)
         if self.tries < 3 and _real(lines) >= 12:
             self.tries = 3                  # it reads the right way up: settled
@@ -7306,7 +7306,7 @@ class FrameReader:
                 if _real(got) >= max(12, 3 * _real(lines)):
                     self.turn, self.tries, lines = q, 3, got
                     break
-        self.reads.append((t, lines))
+        self.reads.append((t, end, lines))
 
 
 def _moved(a, b, w, h, cols=6, bands=20):
@@ -7326,7 +7326,8 @@ def _moved(a, b, w, h, cols=6, bands=20):
 
 
 def pick_scenes(frames, w, h, gap, most=SCENES):
-    """Small grey frames, `gap` seconds apart -> the ones worth reading: one for each screen or caption. Also how many there were."""
+    """Small grey frames, `gap` seconds apart -> [(frame to read, frame where that screen first came up)], one for each screen or caption.
+    Also how many there were."""
     runs, start = [], 0
     for n in range(1, len(frames) + 1):
         if n == len(frames) or _moved(frames[start], frames[n], w, h) > STIR:
@@ -7334,21 +7335,19 @@ def pick_scenes(frames, w, h, gap, most=SCENES):
             start = n
     picks, last = [], -1e9
     for a, b in runs:
-        at = b
         if b == a and (a - last) * gap < 0.95 and a != runs[-1][0]:
             continue                        # the picture never rests: about one frame a second is enough
-        if any(_moved(frames[at], frames[p], w, h) <= STIR for p, _ in picks[-4:]):
+        if any(_moved(frames[b], frames[p], w, h) <= STIR for p, _ in picks[-4:]):
             continue
-        picks.append((at, b - a + 1))
+        picks.append((b, a))                # the last frame of a screen is the most complete
         last = b
     found = len(picks)
     if found > most:
-        rest = sorted(picks, key=lambda p: (-min(p[1], 4), p[0]))
-        still = [p for p in rest if p[1] > 1][:most]
-        move = [p for p in picks if p[1] == 1]
+        still = [p for p in sorted(picks, key=lambda p: (-min(p[0] - p[1], 3), p[0])) if p[0] > p[1]][:most]
+        move = [p for p in picks if p[0] == p[1]]
         room = most - len(still)
         picks = still + [move[i * len(move) // room] for i in range(min(room, len(move)))]
-    return sorted(p for p, _ in picks), found
+    return sorted(picks), found
 
 
 def _digits(s):
@@ -7392,9 +7391,9 @@ def _part_of(a, b):
 
 
 def video_lines(reads):
-    """[(seconds, [line])] in order -> every line once, with the time it first showed."""
+    """[(first seen, last seen, [line])] in order, in seconds -> every line once, with the time it first showed."""
     out, before = [], []
-    for t, lines in reads:
+    for t, end, lines in reads:
         now, left = [], []
         for s in lines:
             s = " ".join(s.split())
@@ -7422,7 +7421,7 @@ def video_lines(reads):
                 gone = [e for e in gone if e is not old]
             now[at] = old
         for e in now:
-            e["until"] = round(t, 1)
+            e["until"] = round(end, 1)
         before = now
     for e in out:
         e["text"] = _mend(e["text"])
@@ -7504,11 +7503,11 @@ def read_video(path, opts=None, note=""):
         job = FrameReader(mode)
         for i in range(0, len(picks), 24):  # a few at a time, so a long video never fills the phone
             part = picks[i:i + 24]
-            for k, f in zip(part, full_frames(path, tmp, 1.0 / gap, part, "scale='min(1600,iw)':-2")):
+            for (k, since), f in zip(part, full_frames(path, tmp, 1.0 / gap, [k for k, _ in part], "scale='min(1600,iw)':-2")):
                 with open(f, "rb") as g:
                     im = read_ppm(g.read())
                 os.remove(f)
-                drive(job.steps(im, k * gap), reader)
+                drive(job.steps(im, since * gap, k * gap), reader)
                 if opts.get("tick"):
                     opts["tick"](len(job.reads), len(picks))
     return video_result(os.path.basename(path), secs or n * gap, job, found, note)
@@ -10535,15 +10534,17 @@ def any_video(T, td):
         return bytes(d)
     a, b, c = small((20, 20, 120, 34, 240)), small((20, 60, 150, 74, 240)), small((60, 100, 100, 108, 200))
     noisy = bytes(min(255, v + (n * 7) % 3) for n, v in enumerate(a))
-    T(322, pick_scenes([a, noisy, a, b, b, b, b, c, c], w, h, 0.5) == ([2, 6, 8], 3), pick_scenes([a, noisy, a, b, b, b, b, c, c], w, h, 0.5))
+    T(322, pick_scenes([a, noisy, a, b, b, b, b, c, c], w, h, 0.5) == ([(2, 0), (6, 3), (8, 7)], 3), pick_scenes([a, noisy, a, b, b, b, b, c, c], w, h, 0.5))
     T(322, pick_scenes([a, a, b, b, a, a], w, h, 0.5)[1] == 2)
     stir = [small((n * 9 % 200, n * 5 % 120, n * 9 % 200 + 40, n * 5 % 120 + 16, 230)) for n in range(24)]
     picks, found = pick_scenes(stir, w, h, 0.5)
+    picks = [k for k, _ in picks]
     T(322, 10 <= len(picks) <= 14 and picks[-1] == 23 and max(q - p for p, q in zip(picks, picks[1:])) <= 3, picks)
     picks, found = pick_scenes(stir, w, h, 1.0, most=8)
+    picks = [k for k, _ in picks]
     T(322, len(picks) == 8 and found == 24 and picks == sorted(set(picks)) and picks[0] < 3 and picks[-1] > 18, (picks, found))
 
-    L = lambda *reads: [(e["t"], e["until"], e["text"]) for e in video_lines(list(reads))]
+    L = lambda *reads: [(e["t"], e["until"], e["text"]) for e in video_lines([(q[0], q[0], q[1]) for q in reads])]
     T(316, L((0, ["Garden plan", "Order seeds"]), (1, ["Garden plan", "Order seeds"]), (2, ["Order seeds"]), (9, ["Garden plan"])) == [(0, 9, "Garden plan"), (0, 2, "Order seeds")])
     T(316, L((0, ["Then drain wh8t is left"]), (1, ["Then drain what is left"])) == [(0, 1, "Then drain what is left")], L((0, ["Then drain wh8t is left"]), (1, ["Then drain what is left"])))
     T(315, [e[0] for e in L((0.5, ["First thing"]), (62.4, ["Second thing"]))] == [0.5, 62.4] and (clock(62.4), clock(3725), clock(0)) == ("1:02", "1:02:05", "0:00"))
@@ -10552,7 +10553,7 @@ def any_video(T, td):
     for p, q in (("You can skip this step", "You can't skip this step"), ("Invoice 1041 is paid", "Invoice 1042 is paid"), ("Turn it to the left side", "Turn it to the right side"), ("You do like this one", "You do not like this one")):
         T(318, len(L((0, [p]), (1, [q]))) == 2, (p, q, L((0, [p]), (1, [q]))))
     T(318, len(L((0, ["Take the old washer out now"]), (1, ["Take the o1d washer out now"]))) == 1 and len(L((0, ["Take the old washer out now"]), (1, ["Take tbe old washer out now"]))) == 1)
-    T(318, _mend("Haul bags of soll to Soll and reader.soll") == "Haul bags of soil to Soll and reader.soll" and _tidy("$ ls build") == "$ ls build" and _tidy("Can | use it") == "Can I use it")
+    T(318, _mend("Haul bags of soll to Soll and reader.soll") == "Haul bags of soil to Soll and reader.soll" and _tidy("$ ls build") == "$ ls build" and _tidy("Can | use it") == "Can I use it" and _tidy("Bring the wheelbarrow and cornbread") == "Bring the wheelbarrow and cornbread")
 
     pic = _Page((90, 60, 140), 400, 200)
     pic.box(40, 40, 60, 60, (250, 250, 250))
@@ -10576,7 +10577,7 @@ def any_video(T, td):
         def reader(req):
             n[0] += 1
             return left.pop(0) if left else ([[]] if mode == "lines" else [])
-        return drive(job.steps(page, 1.0) if job else frame_steps(page, mode), reader), n[0]
+        return drive(job.steps(page, 1.0, 2.5) if job else frame_steps(page, mode), reader), n[0]
     got, n = ask([_w("Garden plan for spring", 20, 20) + _w("Order the seeds", 20, 90)])
     T(314, got == ["Garden plan for spring", "Order the seeds"] and n == 2, (got, n))
     got, n = ask([_w("Tnen drn", 20, 20, conf=41), _w("Then drain what is left", 20, 20)])
@@ -10597,7 +10598,7 @@ def any_video(T, td):
     job = FrameReader("boxes")
     side = _w("The pool closes on October 15", 10, 20)
     ask([[], [], [], side], job=job)
-    T(321, job.turn in (1, 3) and job.reads[0][1] == ["The pool closes on October 15"], (job.turn, job.reads))
+    T(321, job.turn in (1, 3) and job.reads[0] == (1.0, 2.5, ["The pool closes on October 15"]), (job.turn, job.reads))
     r = video_result("clip.mov", 6, job, 1)
     T(321, "turned sideways" in str(r["notes"]), r)
     job = FrameReader("boxes")
@@ -10629,10 +10630,10 @@ def any_video(T, td):
         clip = os.path.join(vd, "a.mov")
         out = os.path.join(td, "vidout")
         r, e, n = run([clip], default_opts())
-        T(314, n == 1 and [(x["t"], x["text"]) for x in r["videos"][0]["lines"]] == [(1.5, "Garden plan for spring"), (2.5, "Order the seeds")], (r["videos"], e, r["not_chats"]))
+        T(314, n == 1 and [(x["t"], x["text"]) for x in r["videos"][0]["lines"]] == [(0.0, "Garden plan for spring"), (2.0, "Order the seeds")], (r["videos"], e, r["not_chats"]))
         T(325, "over two minutes" in str(r["videos"][0]["notes"]) and not e and not r["not_chats"], r["videos"])
         rep = report(r, e)
-        T(315, "WORDS IN a.mov (3:20 long)" in rep and "  0:01  Garden plan for spring" in rep and "2 line(s) from 1 video(s)" in rep, rep)
+        T(315, "WORDS IN a.mov (3:20 long)" in rep and "  0:00  Garden plan for spring" in rep and "  0:02  Order the seeds" in rep and [x["until"] for x in r["videos"][0]["lines"]] == [1.5, 2.5] and "2 line(s) from 1 video(s)" in rep, rep)
         made = write_outputs(r, e, out, ["text", "html", "json"])
         T(323, "words a.txt" in made and "words a.srt" in made and "Garden plan" in read_text(os.path.join(out, "words a.srt")) and "Words in a.mov" in read_text(os.path.join(out, "report.html")) and json.loads(read_text(os.path.join(out, "report.json")))["videos"], made)
         r, e, n = run([clip], default_opts(chats_only=True))
