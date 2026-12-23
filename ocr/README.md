@@ -1,6 +1,6 @@
 # OCR Plus
 
-Reads screenshots and scrolling screen recordings of chats on an iPhone, and lists who is waiting on a reply, oldest first.
+Reads screenshots and scrolling screen recordings of chats on an iPhone, and lists who is waiting on a reply, oldest first. Give it any other video and it returns the words on screen, with times.
 
 **Use it now, nothing to install:** https://ryanhebert0511.github.io/h/ocr/
 

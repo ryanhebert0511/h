@@ -71,11 +71,11 @@
 <body>
 <main>
   <h1>See who's waiting on you</h1>
-  <p>Pick your chat and inbox screenshots, or a screen recording of you scrolling. They're read here on your phone and never uploaded.</p>
-  <label class="pick" id="pick"><span>Choose screenshots</span><input type="file" id="files" accept="image/*,video/*" multiple aria-label="Choose screenshots or recordings"></label>
+  <p>Pick chat and inbox screenshots, or a screen recording of you scrolling through them. Any other video works too: you get the words it shows, with times. Everything is read here on your phone and never uploaded.</p>
+  <label class="pick" id="pick"><span>Choose screenshots or video</span><input type="file" id="files" accept="image/*,video/*,.mov,.mp4,.m4v,.webm" multiple aria-label="Choose screenshots or video"></label>
   <button id="paste" class="wide">Paste a screenshot</button>
   <p class="soft">Facebook Dating, Messenger, Messages, WhatsApp, Tinder, Hinge and most other chat apps, light or dark.</p>
-  <div id="work" hidden role="status"><progress id="bar"></progress><p class="soft" id="line"></p></div>
+  <div id="work" hidden role="status"><progress id="bar"></progress><p class="soft" id="line"></p><button id="enough" hidden>Stop and show what's read</button></div>
   <p id="trouble" hidden role="alert"></p>
   <noscript><p>This page needs JavaScript turned on.</p></noscript>
 
@@ -83,8 +83,9 @@
     <h2 id="headline" tabindex="-1"></h2>
     <p class="soft" id="asof"></p>
     <div id="numbers" hidden><h2>Phone numbers</h2><ul id="numlist"></ul><button id="card">Save contact card</button></div>
+    <div id="clips"></div>
     <ol class="people" id="waiting"></ol>
-    <div class="acts"><button id="copylist">Copy this list</button><button id="copyall">Copy full report</button><button id="copytime">Copy timeline</button><button id="save">Save as spreadsheet</button><button id="plans">Add plans to Calendar</button><button id="remind">Remind me to answer</button></div>
+    <div class="acts" id="chatacts"><button id="copylist">Copy this list</button><button id="copyall">Copy full report</button><button id="copytime">Copy timeline</button><button id="save">Save as spreadsheet</button><button id="plans">Add plans to Calendar</button><button id="remind">Remind me to answer</button></div>
     <div id="more"></div>
   </section>
 

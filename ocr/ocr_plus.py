@@ -7,7 +7,7 @@ It reads, cleans up and reports. It never sends, taps or types anything, and it 
 (the one exception is --update, which only runs when you type it).
 
   python3 ocr_plus.py shot.png              one screenshot
-  python3 ocr_plus.py "Dating inbox"        every screenshot and screen recording in a folder
+  python3 ocr_plus.py "Dating inbox"        every screenshot and video in a folder
   python3 ocr_plus.py --photos              the screenshots you allow a-Shell to see
   python3 ocr_plus.py --waiting             only the people waiting on a reply, oldest first
   pbpaste | python3 ocr_plus.py --text -    text copied from Shortcuts > Extract Text from Image
@@ -23,6 +23,7 @@ import html
 import io
 import json
 import math
+import operator
 import os
 import re
 import shutil
@@ -33,7 +34,7 @@ import unicodedata
 import zlib
 from difflib import SequenceMatcher
 
-VERSION = "3.0.1"
+VERSION = "3.1.0"
 BASE = os.path.dirname(os.path.abspath(globals().get("__file__", "ocr_plus.py")))
 APP_DEFAULT = "Facebook Dating"
 ME, HER, UNK, SYS = "ME", "HER", "?", "SYSTEM"
@@ -937,7 +938,7 @@ Handles scrolling up, down or both ways
 Reads the still, sharp frames and skips the moving ones
 Splits a recording that shows more than one chat
 Reads tall full-page screenshots
-Says plainly when a recording is sideways or too long
+Tells a chat recording from every other video and reads each its own way
 Skips the same screen saved twice when only the clock changed
 Joins screens of a chat in any order, older ones in front
 Keeps the cleaner read when a message shows up on two screens
@@ -1098,7 +1099,20 @@ Makes a calendar reminder with an alert for them
 Reminds at 3, 7, 14 and 30 days, once each
 Reads papers, PDFs, zips and links too (doc)
 Lists everything it recognises (--entries)
-Remembers linked names, your own names and the reminder day in the settings file""".split("\n")
+Remembers linked names, your own names and the reminder day in the settings file
+Reads the words in any video: upright, wide, any length, any subject
+Shows the time each line first came up
+Lists a line once, however long it stays on screen
+Follows captions and typing as they grow
+Keeps two lines apart when one real word or one number differs
+Reads white or yellow captions over a moving picture
+Reads captions in a pale box over a moving picture
+Turns a video that was filmed sideways or upside down
+Reads one frame per screen, and about one a second when the picture never rests
+Saves a video's words as text and as a subtitle file
+Takes MOV, MP4, M4V, WebM, MKV, AVI, 3GP and MPEG videos
+Reads a recording over two minutes as plain words instead of refusing it
+Leaves the phone's own clock out of a video's words""".split("\n")
 
 
 # ---------------------------------------------------------------- dictionary
@@ -1480,7 +1494,7 @@ def parse_ts(text, year=None, ref=None):
 # ---------------------------------------------------------------- inputs
 
 IMG_EXT = (".png", ".jpg", ".jpeg", ".heic", ".webp", ".tif", ".tiff", ".bmp", ".gif")
-VID_EXT = (".mov", ".mp4", ".m4v")
+VID_EXT = (".mov", ".mp4", ".m4v", ".webm", ".mkv", ".avi", ".3gp", ".mpg", ".mpeg")
 
 
 def natural_key(p):
@@ -2699,41 +2713,51 @@ def _ffmpeg(args, timeout=900):
     return subprocess.run([exe, "-hide_banner", "-loglevel", "error", "-y"] + args, capture_output=True, text=True, timeout=timeout)
 
 
-def recording_pictures(path, tmp, fps=6.0):
-    """A screen recording -> one tall picture per screen it shows."""
+def small_frames(path, tmp, fps, wide):
+    """Small grey frames of a video: (frames, width, height). Each has one spare byte at the end."""
     small = os.path.join(tmp, "small.ppm")
-    r = _ffmpeg(["-i", path, "-vf", "fps=%g,scale=240:-2" % fps, "-pix_fmt", "rgb24", "-c:v", "ppm", "-f", "image2pipe", small])
+    r = _ffmpeg(["-i", path, "-vf", "fps=%g,scale=%d:-2" % (fps, wide), "-pix_fmt", "rgb24", "-c:v", "ppm", "-f", "image2pipe", small])
     try:
         with open(small, "rb") as f:
             blob = f.read()
         os.remove(small)
     except OSError:
         blob = b""
-    if r.returncode != 0 or not blob:
+    if not blob:
         raise RuntimeError("ffmpeg could not read this recording" + (": " + r.stderr.strip()[:120] if r.stderr.strip() else ""))
     head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", blob[:40])
     w, h = int(head.group(1)), int(head.group(2))
     size = head.end() + w * h * 3
-    frames = [blob[i + head.end() + 1:i + size:3] + b"\0" for i in range(0, len(blob) - size + 1, size)]
-    del blob
-    if h <= w:
-        raise RuntimeError("this recording is sideways; record with the phone upright")
-    plan = plan_frames(frames, w, h)
-    want = sorted({n for seg in plan for n, _ in seg})
-    if len(want) > 60:
-        raise RuntimeError("this recording is too long; keep it under about two minutes")
+    return [blob[i + head.end() + 1:i + size:3] + b"\0" for i in range(0, len(blob) - size + 1, size)], w, h
+
+
+def full_frames(path, tmp, fps, want, scale=""):
+    """Full-size pictures of the frames that small_frames numbered `want`: a list of files."""
     pick = "+".join("eq(n\\,%d)" % n for n in want)
+    files = []
     for flag in (["-fps_mode", "vfr"], ["-vsync", "vfr"]):
-        r = _ffmpeg(["-i", path, "-vf", "fps=%g,select='%s'" % (fps, pick)] + flag + ["-pix_fmt", "rgb24", os.path.join(tmp, "k%04d.ppm")])
+        r = _ffmpeg(["-i", path, "-vf", "fps=%g,select='%s'%s" % (fps, pick, "," + scale if scale else "")] + flag + ["-pix_fmt", "rgb24", os.path.join(tmp, "k%04d.ppm")])
         files = sorted(f for f in os.listdir(tmp) if f.startswith("k") and f.endswith(".ppm"))
         if r.returncode == 0 and files:
             break
     if len(files) != len(want):
         raise RuntimeError("ffmpeg returned %d of %d frames from this recording" % (len(files), len(want)))
-    full = {}
+    return [os.path.join(tmp, f) for f in files]
+
+
+def recording_pictures(path, tmp, fps=6.0):
+    """A screen recording of a chat or an inbox -> one tall picture per screen it shows. Nothing when it can't be one."""
+    frames, w, h = small_frames(path, tmp, fps, 240)
+    if h <= w or len(frames) > 130 * fps:
+        return
+    plan = plan_frames(frames, w, h)
+    want = sorted({n for seg in plan for n, _ in seg})
+    if not want or len(want) > 60:
+        return
+    files = full_frames(path, tmp, fps, want)
 
     def load(n):
-        with open(os.path.join(tmp, files[want.index(n)]), "rb") as f:
+        with open(files[want.index(n)], "rb") as f:
             return read_ppm(f.read())
     for seg in plan:
         full = [load(n) for n, _ in seg]
@@ -7121,6 +7145,375 @@ def read_file(path, opts=None):
     return out
 
 
+# ---------------------------------------------------------------- any video: the words on the screen, and when they showed
+
+SCENES = 240            # the most frames read from one video
+STIR = 4                # grey levels: less change than this in every part of the picture is the same screen
+_ON = lambda t: bytes(255 if i >= t else 0 for i in range(256))
+_OFF = lambda t: bytes(255 if i < t else 0 for i in range(256))
+_FLIP = bytes(255 - i for i in range(256))
+_LUMA = [bytes(int(i * f) for i in range(256)) for f in (0.30, 0.59, 0.11)]
+BAR_CLOCK = re.compile(r"\d{1,2}[:.]\d\d\b.{0,8}$")      # the phone's own clock at the top of a screen recording
+MATTERS = "not no never cannot cant dont wont isnt arent wasnt didnt doesnt only without".split()    # one of these changes what a line says
+_num = lambda b: int.from_bytes(b, "little")
+
+
+def grey_of(im):
+    """Brightness of every pixel. Whole pictures are added as single huge numbers, which is quick without any library."""
+    n = im.size[0] * im.size[1]
+    return sum(_num(im.data[k::3][:n].translate(_LUMA[k])) for k in range(3)).to_bytes(n, "little")
+
+
+def caption_ink(im):
+    """White and yellow lettering only, turned black on white: captions over a moving picture. Also how much of the picture that is."""
+    n = im.size[0] * im.size[1]
+    r, g, b = (im.data[k::3][:n] for k in range(3))
+    red, on, off = _num(r.translate(_ON(205))), g.translate(_ON(205)), b.translate(_OFF(140))
+    ink = ((red & _num(on) & _num(b.translate(_ON(205)))) | (red & _num(g.translate(_ON(190))) & _num(off))).to_bytes(n, "little")
+    return ink.translate(_FLIP), ink.count(b"\xff") / float(max(1, n))
+
+
+def box_ink(im):
+    """Near-black lettering only: captions in a pale box over a moving picture. Also how much of the picture that is."""
+    n = im.size[0] * im.size[1]
+    r, g, b = (_num(im.data[k::3][:n].translate(_OFF(75))) for k in range(3))
+    ink = (r & g & b).to_bytes(n, "little")
+    return ink.translate(_FLIP), ink.count(b"\xff") / float(max(1, n))
+
+
+def _tidy(s):
+    """The usual misreadings: a bar for I, two words run together, a stray mark. A typed command is left as it is."""
+    return s if re.match(r"[$#>%] ", s) else clean_text(s, guess=False)[0]
+
+
+def _mend(s):
+    """l for i, or i for l, inside a word that otherwise doesn't exist."""
+    known = words()[0]
+
+    def swap(m):
+        w = m.group(0)
+        if w in known:
+            return w
+        other = {w[:i] + ("i" if c == "l" else "l") + w[i + 1:] for i, c in enumerate(w) if c in "li"} & known
+        return other.pop() if len(other) == 1 else w
+    return re.sub(r"(?<![\w./\\-])[a-z]{4,}(?![\w/\\-]|\.\w)", swap, s)
+
+
+def text_rows(toks):
+    """Word boxes -> rows of words, junk left out."""
+    rows = []
+    for t in sorted((t for t in toks if t["conf"] >= 30 and t["h"] > 5), key=lambda t: t["x"]):
+        mid, best = t["y"] + t["h"] / 2.0, None
+        for r in rows:
+            z = r[-1]
+            hi = max(z["h"], t["h"])
+            if min(z["y"] + z["h"], t["y"] + t["h"]) - max(z["y"], t["y"]) >= 0.45 * min(z["h"], t["h"]) and -0.5 * hi <= t["x"] - z["x"] - z["w"] <= 2.2 * hi:
+                d = abs(z["y"] + z["h"] / 2.0 - mid)
+                if best is None or d < best[0]:
+                    best = (d, r)
+        if best:
+            best[1].append(t)
+        else:
+            rows.append([t])
+    out = []
+    for r in rows:
+        weak = lambda t: not re.search(r"\w", t["text"]) and t["text"] not in "$&+=" or (t["conf"] < 60 and len(t["text"]) < 3)
+        while r and (weak(r[0]) or (len(r) > 1 and r[0]["text"] in "eo" and r[1]["text"][:1].isupper())):
+            r = r[1:]                       # a bullet, sometimes read as a letter
+        while r and weak(r[-1]):
+            r = r[:-1]
+        if not r:
+            continue
+        text = _tidy(" ".join(t["text"] for t in r))
+        ink = [(len(t["text"]), t["conf"]) for t in r]
+        size, sure = sum(n for n, _ in ink), sum(n * c for n, c in ink) / float(sum(n for n, _ in ink))
+        solid = len(re.findall(r"\w", text))
+        if sure < 62 or solid < 2 or solid < 0.5 * len(text.replace(" ", "")) or (solid < 4 and sure < 80):
+            continue
+        x0, y0 = min(t["x"] for t in r), min(t["y"] for t in r)
+        out.append({"text": text, "conf": sure, "score": size * (sure - 50), "x": x0, "y": y0,
+                    "w": max(t["x"] + t["w"] for t in r) - x0, "h": max(t["y"] + t["h"] for t in r) - y0})
+    return out
+
+
+def better_rows(a, b):
+    """Two readings of the same frame: the surer one wins wherever they overlap."""
+    a = list(a)
+    for r in b:
+        hit = [q for q in a if min(q["y"] + q["h"], r["y"] + r["h"]) - max(q["y"], r["y"]) >= 0.5 * min(q["h"], r["h"])
+               and min(q["x"] + q["w"], r["x"] + r["w"]) - max(q["x"], r["x"]) >= 0.3 * min(q["w"], r["w"])]
+        if not hit or r["score"] > sum(q["score"] for q in hit):
+            a = [q for q in a if not any(q is z for z in hit)] + [r]
+    return a
+
+
+def frame_steps(im, mode):
+    """Reads one frame of any video. A generator like read_steps: it asks for text and gets lines back in reading order."""
+    w, h = im.size
+    g = grey_of(im)
+    if mode == "lines":
+        got = yield {"sheet": (w, h, g), "psm": "11", "pieces": [(w, h, g)]}
+        got = [t.strip() for t in got[0] if len(re.findall(r"\w", t)) > 1]
+        return got[1:] if got and h > 1.9 * w and BAR_CLOCK.match(got[0]) else got
+    toks = yield {"sheet": (w, h, g), "psm": "11", "pieces": []}
+    rows = text_rows(toks)
+    doubt = not rows or sum(t["conf"] < 60 for t in toks) >= 0.12 * len(toks)
+    for way in (caption_ink, box_ink) if doubt else (caption_ink,):
+        ink, share = way(im)
+        if 0.0006 <= share <= 0.35:
+            rows = better_rows(rows, text_rows((yield {"sheet": (w, h, ink), "psm": "11", "pieces": []})))
+    rows.sort(key=lambda r: r["y"] + r["h"] / 2.0)
+    out = []                                # side by side goes left to right
+    for r in rows:
+        if out and r["y"] + r["h"] / 2.0 < out[-1][0]["y"] + 0.75 * out[-1][0]["h"]:
+            out[-1].append(r)
+        else:
+            out.append([r])
+    return [r["text"] for line in out for r in sorted(line, key=lambda r: r["x"])
+            if not (h > 1.9 * w and r["y"] < 0.05 * h and BAR_CLOCK.match(r["text"]))]
+
+
+def turned(im, q):
+    """The picture turned clockwise by q quarter turns."""
+    w, h = im.size
+    out = bytearray(w * h * 3)
+    for k in range(3):
+        c = im.data[k::3][:w * h]
+        out[k::3] = c[::-1] if q == 2 else b"".join(c[x::w][::-1] for x in range(w)) if q == 1 else b"".join(c[x::w] for x in range(w - 1, -1, -1))
+    return Pix(w, h, bytes(out)) if q == 2 else Pix(h, w, bytes(out))
+
+
+def _real(lines):
+    """How many letters of these lines sit in real words of three letters or more."""
+    known = words()[0]
+    return sum(len(t) for s in lines for t in re.findall(r"[a-z]{3,}", s.lower()) if t in known)
+
+
+class FrameReader:
+    """Reads the frames of one video in order, and works out once whether it was filmed sideways or upside down."""
+
+    def __init__(self, mode):
+        self.mode, self.turn, self.tries, self.reads = mode, 0, 0, []
+
+    def steps(self, im, t):
+        lines = yield from frame_steps(turned(im, self.turn) if self.turn else im, self.mode)
+        if self.tries < 3 and _real(lines) >= 12:
+            self.tries = 3                  # it reads the right way up: settled
+        elif self.tries < 3:
+            self.tries += 1
+            for q in (1, 3, 2):
+                got = yield from frame_steps(turned(im, q), self.mode)
+                if _real(got) >= max(12, 3 * _real(lines)):
+                    self.turn, self.tries, lines = q, 3, got
+                    break
+        self.reads.append((t, lines))
+
+
+def _moved(a, b, w, h, cols=6, bands=20):
+    """The most any one part of the picture changed between two small grey frames."""
+    if a == b:
+        return 0.0
+    top, cw = 0.0, w // cols
+    for k in range(bands):
+        rows = range(h * k // bands, h * (k + 1) // bands, 2)
+        for c in range(cols):
+            s = 0
+            for y in rows:
+                i = y * w + c * cw
+                s += sum(map(abs, map(operator.sub, a[i:i + cw], b[i:i + cw])))
+            top = max(top, s / float(max(1, len(rows) * cw)))
+    return top
+
+
+def pick_scenes(frames, w, h, gap, most=SCENES):
+    """Small grey frames, `gap` seconds apart -> the ones worth reading: one for each screen or caption. Also how many there were."""
+    runs, start = [], 0
+    for n in range(1, len(frames) + 1):
+        if n == len(frames) or _moved(frames[start], frames[n], w, h) > STIR:
+            runs.append((start, n - 1))
+            start = n
+    picks, last = [], -1e9
+    for a, b in runs:
+        at = b
+        if b == a and (a - last) * gap < 0.95 and a != runs[-1][0]:
+            continue                        # the picture never rests: about one frame a second is enough
+        if any(_moved(frames[at], frames[p], w, h) <= STIR for p, _ in picks[-4:]):
+            continue
+        picks.append((at, b - a + 1))
+        last = b
+    found = len(picks)
+    if found > most:
+        rest = sorted(picks, key=lambda p: (-min(p[1], 4), p[0]))
+        still = [p for p in rest if p[1] > 1][:most]
+        move = [p for p in picks if p[1] == 1]
+        room = most - len(still)
+        picks = still + [move[i * len(move) // room] for i in range(min(room, len(move)))]
+    return sorted(p for p, _ in picks), found
+
+
+def _digits(s):
+    """The digits of a line, but not one inside a word: that is a misread letter."""
+    return re.sub(r"\D", "", re.sub(r"(?<=[a-z])\d(?=[a-z])", "", s))
+
+
+def _same_line(a, b):
+    """Is this the same line read twice? A changed number or a changed real word makes it a new line."""
+    x, y = despace(a), despace(b)
+    if x == y:
+        return True
+    if _digits(a) != _digits(b) or min(len(x), len(y)) < 6 or SequenceMatcher(None, x, y).ratio() < 0.84:
+        return False
+    p, q = (re.findall(r"[a-z']+", t.lower()) for t in (a, b))
+    known = words()[0]
+    odd = [[t for t in u if t not in v] for u, v in ((p, q), (q, p))]
+    if not all(t.replace("'", "") in known for u in odd for t in u):
+        return True                         # at least one difference is not a word at all: a misreading
+    lone = odd[0] + odd[1]
+    return not lone and sorted(p) == sorted(q) or (len(lone) == 1 and abs(len(p) - len(q)) == 1 and lone[0] not in MATTERS)
+
+
+def _known(s):
+    """The share of a line's letters that sit in real words."""
+    w = [t.replace("'", "") for t in re.findall(r"[a-z']+", s.lower())]
+    known = words()[0]
+    return sum(len(t) for t in w if t in known) / float(max(1, sum(len(t) for t in w)))
+
+
+def _part_of(a, b):
+    """Is a one end of b, or a broken reading of a piece of b?"""
+    x, y = despace(a), despace(b)
+    if len(x) < 2 or len(x) >= len(y):
+        return False
+    if y.startswith(x) or (y.endswith(x) and len(x) >= max(8, 0.5 * len(y))):
+        return True
+    if len(x) < 6 or _known(a) > 0.9 or _digits(a) != _digits(b):
+        return False
+    return sum(m.size for m in SequenceMatcher(None, x, y, False).get_matching_blocks()) >= 0.88 * len(x)
+
+
+def video_lines(reads):
+    """[(seconds, [line])] in order -> every line once, with the time it first showed."""
+    out, before = [], []
+    for t, lines in reads:
+        now, left = [], []
+        for s in lines:
+            s = " ".join(s.split())
+            if len(despace(s)) < 2:
+                continue
+            old = next((e for e in reversed(out) if _same_line(e["text"], s)), None)
+            if old is None:
+                left.append((len(now), s))
+                now.append(None)
+                continue
+            if (round(_known(s), 2), len(s.split())) > (round(_known(old["text"]), 2), len(old["text"].split())):
+                old["text"] = s             # a cleaner reading of the same line
+            now.append(old)
+        gone = [e for e in before if not any(e is n for n in now)]
+        for at, s in left:                  # words still being typed or spoken grow from frame to frame
+            old = next((e for e in gone if _part_of(e["text"], s)), None)
+            if old is not None:
+                old["text"] = s
+            else:
+                old = next((e for e in gone if len(despace(s)) >= max(8, 0.5 * len(despace(e["text"]))) and _part_of(s, e["text"])), None)
+            if old is None:
+                old = {"t": round(t, 1), "until": round(t, 1), "text": s}
+                out.append(old)
+            else:
+                gone = [e for e in gone if e is not old]
+            now[at] = old
+        for e in now:
+            e["until"] = round(t, 1)
+        before = now
+    for e in out:
+        e["text"] = _mend(e["text"])
+    return out
+
+
+def clock(t):
+    t = int(t)
+    return "%d:%02d:%02d" % (t // 3600, t // 60 % 60, t % 60) if t >= 3600 else "%d:%02d" % (t // 60, t % 60)
+
+
+def video_report(result):
+    """Report lines for the videos that were not chats."""
+    out = []
+    for v in result.get("videos", []):
+        out += ["WORDS IN %s (%s long)" % (v["file"], clock(v["seconds"]))] + ["  %s  %s" % (clock(e["t"]), e["text"]) for e in v["lines"]]
+        out += ["  note: " + n for n in v["notes"]] + [""]
+    return out
+
+
+def video_words(v):
+    """The words of one video as plain text."""
+    return "\n".join("%s  %s" % (clock(e["t"]), e["text"]) for e in v["lines"])
+
+
+def video_srt(v):
+    """The same as a subtitle file."""
+    f = lambda t: "%02d:%02d:%02d,%03d" % (t // 3600, t // 60 % 60, t % 60, round(t * 1000) % 1000)
+    groups = []
+    for e in v["lines"]:
+        if groups and groups[-1][0] == e["t"]:
+            groups[-1][2].append(e["text"])
+        else:
+            groups.append([e["t"], e["until"], [e["text"]]])
+    out = []
+    for n, (a, b, t) in enumerate(groups, 1):
+        nxt = groups[n][0] if n < len(groups) else max(a + 2, v.get("seconds") or 0)
+        out.append("%d\n%s --> %s\n%s\n" % (n, f(a), f(max(a + 0.5, min(nxt, max(b, a + 2)))), "\n".join(t)))
+    return "\n".join(out)
+
+
+def video_result(name, seconds, job, found, note=""):
+    """One finished video, ready for the report."""
+    notes = [note] if note else []
+    if job.turn:
+        notes.append("the picture was turned %s, so it was read turned back" % ("upside down" if job.turn == 2 else "sideways"))
+    if found > len(job.reads):
+        notes.append("read %d of the %d different pictures in it" % (len(job.reads), found))
+    return {"file": name, "seconds": round(seconds, 1), "frames": len(job.reads), "lines": video_lines(job.reads), "notes": notes}
+
+
+def _seconds(path):
+    exe = shutil.which("ffmpeg") or ("ffmpeg" if _on_iphone() else None)
+    if not exe:
+        raise RuntimeError("ffmpeg is needed to read a video and was not found")
+    r = subprocess.run([exe, "-hide_banner", "-i", path], capture_output=True, text=True, timeout=60)
+    m = re.search(r"Duration:\s*(\d+):(\d\d):(\d\d(?:\.\d+)?)", r.stderr or "")
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0.0
+
+
+def frame_gap(seconds):
+    """How far apart to look: twice a second, less often once a video is over eight minutes."""
+    return max(0.5, seconds / 960.0)
+
+
+def read_video(path, opts=None, note=""):
+    """Every word a video shows, from any video."""
+    opts = opts or {}
+    engine = pick_engine(opts.get("engine", "auto"))
+    lang = opts.get("lang", "")
+    reader, mode = (ashell_reader(lang), "lines") if engine == "ashell" else (tesseract_reader(lang), "boxes")
+    secs = _seconds(path)
+    gap = frame_gap(secs)
+    with tempfile.TemporaryDirectory(prefix="ocrplus-") as tmp:
+        frames, w, h = small_frames(path, tmp, 1.0 / gap, 240 if secs <= 240 else 160)
+        picks, found = pick_scenes(frames, w, h, gap)
+        n = len(frames)
+        del frames
+        job = FrameReader(mode)
+        for i in range(0, len(picks), 24):  # a few at a time, so a long video never fills the phone
+            part = picks[i:i + 24]
+            for k, f in zip(part, full_frames(path, tmp, 1.0 / gap, part, "scale='min(1600,iw)':-2")):
+                with open(f, "rb") as g:
+                    im = read_ppm(g.read())
+                os.remove(f)
+                drive(job.steps(im, k * gap), reader)
+                if opts.get("tick"):
+                    opts["tick"](len(job.reads), len(picks))
+    return video_result(os.path.basename(path), secs or n * gap, job, found, note)
+
+
 # ---------------------------------------------------------------- people: joining screens of one person
 
 def same_msg(a, b):
@@ -8099,12 +8492,15 @@ def report(result, errors=(), redact=False, me="YOU"):
                                 "cut off" if r["partial"] else "", "preview not read" if r.get("preview_missing") else "") if b]
             L.append("  %s: %s%s%s" % (r["label"], r["preview"] or "-", (" | " + r["when"]) if r["when"] else "", ("  [" + ", ".join(bits) + "]") if bits else ""))
         L.append("")
+    L += video_report(result)
     L += waiting_lines(result.get("quiet", []), "WENT QUIET, you wrote last 3 or more days ago")
     L += waiting_lines(result.get("alone", []), "LEAVE ALONE, asked you to stop")
     L += ["ERROR %s: %s" % (f, e) for f, e in errors]
     L += ["SKIPPED %s: %s" % (s["file"], s["why"]) for s in result.get("not_chats", [])]
     L.append("%d chat(s), %d message(s), %d inbox row(s), %d waiting, %d number(s), %d error(s)" %
              (len(result["chats"]), sum(len(c["messages"]) for c in result["chats"]), len(result["inbox"]), len(result.get("waiting", [])), len(alerts), len(errors)))
+    if result.get("videos"):
+        L[-1] += ", %d line(s) from %d video(s)" % (sum(len(v["lines"]) for v in result["videos"]), len(result["videos"]))
     out = "\n".join(L) + "\n"
     return mask(out) if redact else out
 
@@ -8133,6 +8529,9 @@ def to_html(result, errors=(), redact=False):
         H += ["<div class='m %s'>%s%s</div>" % ("Q" if m["side"] == UNK else m["side"], e(m["text"]), " <small>(check)</small>" if m["needs_review"] else "") for m in c["messages"]]
     if result["inbox"]:
         H.append("<h2>Inbox</h2>" + "".join("<div class=card><b>%s</b> <span class=s>%s</span><br>%s%s</div>" % (e(r["person"] or r["label"]), e(r["when"]), "You: " if r["from_me"] else "", e(r["preview"] or "-")) for r in result["inbox"]))
+    for v in result.get("videos", []):
+        H.append("<h2>Words in %s</h2>" % e(v["file"]) + "".join("<div><span class=s>%s</span> %s</div>" % (e(clock(x["t"])), e(x["text"])) for x in v["lines"])
+                 + "".join("<div class=s>%s</div>" % e(n) for n in v["notes"]))
     H += ["<div class=w>%s: %s</div>" % (e(f), e(x)) for f, x in errors]
     return "\n".join(H) + "</html>\n"
 
@@ -8219,20 +8618,34 @@ def default_opts(**kw):
 
 
 def read_recording(p, opts):
-    out, base = [], os.path.basename(p)
+    """Any video. (chats and inboxes, None) from a scrolling screen recording, ([], the words with their times) from anything else."""
+    out, base, private, note = [], os.path.basename(p), None, ""
     engine = pick_engine(opts.get("engine", "auto"))
-    with tempfile.TemporaryDirectory(prefix="ocrplus-") as tmp:
-        for pic, n in recording_pictures(p, tmp):
-            try:
-                s = read_pixels(pic, base, opts, engine)
-            except NotAChat:
-                continue
-            if s:
-                s["notes"].append("read from a screen recording (%d frame%s joined)" % (n, "" if n == 1 else "s"))
-                out.append(s)
-    if not out:
-        raise NotAChat("no chat or inbox found in this recording")
-    return out
+    long = _seconds(p) > 130
+    if not long:
+        with tempfile.TemporaryDirectory(prefix="ocrplus-") as tmp:
+            for pic, n in recording_pictures(p, tmp):
+                try:
+                    s = read_pixels(pic, base, opts, engine)
+                except NotAChat as e:
+                    private = private or (e if "on purpose" in str(e) else None)
+                    continue
+                if s:
+                    s["notes"].append("read from a screen recording (%d frame%s joined)" % (n, "" if n == 1 else "s"))
+                    out.append(s)
+    if out:
+        return out, None
+    if private and opts.get("sweep"):
+        raise private
+    if opts.get("chats_only"):
+        raise NotAChat("not a chat recording; for the words in it, type:  ocrplus and the name of the file")
+    v = read_video(p, opts, "over two minutes, so it was read as plain words and not sorted into chats" if long else "")
+    why = private_kind(" ".join(e["text"] for e in v["lines"])) if opts.get("sweep") else None
+    if why:
+        raise NotAChat("skipped on purpose: this looks like %s, so nothing from it was kept" % why)
+    if not v["lines"]:
+        raise NotAChat("no words were found in this video")
+    return [], v
 
 
 def wrap_up(screens, errors, skipped, odd, opts, now, hist=None):
@@ -8251,7 +8664,7 @@ def wrap_up(screens, errors, skipped, odd, opts, now, hist=None):
 
 
 def run(paths, opts, text=None, tokens=None, progress=None):
-    screens, errors, skipped, odd, prints = [], [], [], [], []
+    screens, errors, skipped, odd, prints, videos = [], [], [], [], [], []
     state = load_config(opts["state"]) if opts.get("state") else {}
     done = set() if opts.get("all") else set(state.get("done", []))
     now = opts.get("now") or datetime.datetime.now()
@@ -8283,7 +8696,9 @@ def run(paths, opts, text=None, tokens=None, progress=None):
                 continue
             o = with_shot(opts, p)
             if p.lower().endswith(VID_EXT):
-                screens += read_recording(p, o)
+                got, words_in = read_recording(p, o)
+                screens += got
+                videos += [words_in] if words_in else []
             else:
                 im = open_image(p)
                 pr = small_print(im) if im is not None and im.size[1] > im.size[0] else None
@@ -8307,6 +8722,7 @@ def run(paths, opts, text=None, tokens=None, progress=None):
             errors.append((os.path.basename(p) or p, "no such file or folder"))
     hist = load_config(opts["history"]) if opts.get("history") else None
     result, hist = wrap_up(screens, errors, skipped, odd, opts, now, hist)
+    result["videos"] = videos
     if not opts.get("dry"):
         if opts.get("state"):
             save_text(opts["state"], json.dumps({"done": sorted(done)}))
@@ -8319,7 +8735,7 @@ def run(paths, opts, text=None, tokens=None, progress=None):
                 dest = os.path.join(dd, os.path.basename(p))
                 if not os.path.exists(dest):
                     os.replace(p, dest)
-    return result, errors, len(screens)
+    return result, errors, len(screens) + len(videos)
 
 
 def slim(result):
@@ -8344,6 +8760,10 @@ def write_outputs(result, errors, outdir, formats, redact=False, me="YOU", alias
         put("waiting.txt", hide("\n".join(waiting_lines(result["waiting"]) or ["Nobody is waiting on you."]) + "\n"))
         if result["chats"]:
             put("timeline.txt", hide("\n".join(timeline_lines(result, aliases, me)) + "\n"))
+        for v in result.get("videos", []):
+            stem = re.sub(r"[^\w .\-]", "", os.path.splitext(v["file"])[0]).strip() or "video"
+            put("words %s.txt" % stem, hide(video_words(v) + "\n"))
+            put("words %s.srt" % stem, hide(video_srt(v)))
     if "html" in formats:
         put("report.html", to_html(result, errors, redact))
     if "json" in formats:
@@ -8392,7 +8812,7 @@ def doctor(config_path):
              "clipboard": bool(shutil.which("pbcopy")) or _on_iphone(), "config": os.path.isfile(os.path.expanduser(config_path)),
              "words": len(words()[0]), "names": len(first_names())}
     say = [("Python " + facts["python"], True), ("a-Shell ocr command", facts["ocr"]), ("tesseract (computer only)", facts["tesseract"]),
-           ("Pillow %s (opens HEIC and JPEG faster)" % (pil or ""), bool(pil)), ("ffmpeg (screen recordings)", facts["ffmpeg"]),
+           ("Pillow %s (opens HEIC and JPEG faster)" % (pil or ""), bool(pil)), ("ffmpeg (videos)", facts["ffmpeg"]),
            ("clipboard", facts["clipboard"]), ("settings file", facts["config"]),
            ("word list %d, name list %d" % (facts["words"], facts["names"]), facts["words"] > 1000 and facts["names"] > 1000)]
     for label, ok in say:
@@ -8562,7 +8982,7 @@ def main(argv=None):
     if argv[:1] == ["doc"]:                 # papers, PDFs, zips and links
         return doc_tool(argv[1:])
     ap = argparse.ArgumentParser(description="Read chat and inbox screenshots. Reads only; never sends.")
-    ap.add_argument("paths", nargs="*", help="screenshots, screen recordings or folders")
+    ap.add_argument("paths", nargs="*", help="screenshots, videos or folders")
     ap.add_argument("--text", help="file with recognised text, or - for piped text")
     ap.add_argument("--tsv", help="tesseract TSV file")
     ap.add_argument("--boxes", help="JSON word boxes [{text,x,y,w,h,conf}]")
@@ -8693,6 +9113,7 @@ def main(argv=None):
             print("The shots folder is empty. Save screenshots there, then run this again.")
             return 0
         a.paths, home_run = [shots], True
+    opts.update(sweep=home_run, chats_only=a.photos)
     if home_run:
         a.out = a.out or out_home
         a.format = "all" if a.format == "text" else a.format
@@ -8704,6 +9125,8 @@ def main(argv=None):
 
     def tick(n, total, name):
         print("reading %d of %d: %s" % (n, total, name), file=sys.stderr)
+    if sys.stderr.isatty() and not a.json:
+        opts["tick"] = lambda n, total: print("  picture %d of %d" % (n, total), file=sys.stderr) if n % 10 == 0 else None
     result, errors, good = run(a.paths, opts, text, tokens, tick if sys.stderr.isatty() and not a.json else None)
     if a.plain_emoji:
         result = plain_emoji(result)
@@ -8895,6 +9318,10 @@ def more_tests(T, td, ph):
     pc = cut(lp, "bubble", (0, 0, 500, 80))
     T(127, len(pc.emoji) == 1 and place_emoji(["hello there you"], pc) in (["hello [emoji] there you"], ["hello there [emoji] you"]), place_emoji(["hello there you"], pc))
     T(129, all(pc.data[40 * 500 + x] == 255 for x in range(150, 192)) and pc.data[40 * 500 + 22] < 60)
+    line.box(300, 30, 330, 50, (150, 152, 155))             # WhatsApp's faint clock
+    faint = line.pix()
+    faint.u, faint.bg, faint.dark = 1.0, (255, 255, 255), False
+    T(120, [cut(faint, "bubble", (0, 0, 500, 80), fade=f).data[40 * 500 + 310] for f in (False, True)] == [151, 255])
     asks = []
 
     def two_pass(req):
@@ -9018,10 +9445,7 @@ def more_tests(T, td, ph):
         return subprocess.CompletedProcess(args, 0, "", "")
     G["_ffmpeg"] = sideways
     try:
-        list(recording_pictures("x.mov", td))
-        T(152, False)
-    except RuntimeError as e:
-        T(152, "sideways" in str(e), str(e))
+        T(152, list(recording_pictures("x.mov", td)) == [])      # a wide video is never taken for a chat
     finally:
         G["_ffmpeg"] = _KEEP["_ffmpeg"]
     dd = os.path.join(td, "near")
@@ -9289,7 +9713,7 @@ def selftest(verbose=True, full=False, quick=False):
     def T(n, ok, what=""):
         res.setdefault(n, []).append((bool(ok), what))
     G = globals()
-    saved = {k: G[k] for k in ("run_ashell_ocr", "run_tesseract", "recording_pictures", "BASE", "_on_iphone", "tesseract_reader", "ashell_reader", "_ffmpeg", "_ashell", "_HAS_OCR", "pick_engine")}
+    saved = {k: G[k] for k in ("run_ashell_ocr", "run_tesseract", "recording_pictures", "BASE", "_on_iphone", "tesseract_reader", "ashell_reader", "_ffmpeg", "_ashell", "_HAS_OCR", "pick_engine", "_seconds")}
     real_run, real_which = subprocess.run, shutil.which
     box = {"width": 1206, "height": 2622}
     tmp_before = set(os.listdir(tempfile.gettempdir()))
@@ -9366,7 +9790,7 @@ def selftest(verbose=True, full=False, quick=False):
             def fake_pictures(path, tmp, fps=6.0):
                 pulled.append(path)
                 yield "PIC", 3
-            G["recording_pictures"] = fake_pictures
+            G["recording_pictures"], G["_seconds"] = fake_pictures, lambda p: 5.0
             real_rp = G["read_pixels"]
             G["read_pixels"] = lambda im, src, opts, engine: read_screen(src, text="Tessa\nHey there", opts=opts)
             try:
@@ -9375,7 +9799,7 @@ def selftest(verbose=True, full=False, quick=False):
                 G["read_pixels"] = real_rp
             T(101, gv == 2 and not ev and len(pulled) == 1 and rv["chats"][0]["files"] == ["clip.mov", "one.png"], (gv, ev, rv["chats"]))
             T(109, sorted(os.listdir(os.path.join(v, "done"))) == ["clip.mov", "one.png"] and os.listdir(v) == ["done"], os.listdir(v))
-            G["recording_pictures"] = saved["recording_pictures"]
+            G["recording_pictures"], G["_seconds"] = saved["recording_pictures"], saved["_seconds"]
             subprocess.run = fake_run
             base = os.path.join(td, "home")
             os.makedirs(base)
@@ -9565,6 +9989,7 @@ def selftest(verbose=True, full=False, quick=False):
             out2 = os.path.join(td, "out2")
             T(100, "new_contacts.vcf" not in write_outputs(dict(mg2, waiting=[]), [], out2, ["text"], redact=True))
             new_words(T, td, full)
+            any_video(T, td)
             if quick:                       # at install: the words, the lists and two drawn screens; --selftest runs everything
                 for look in ("hinge", "imessage dark"):
                     q = _read_drawn(_draw_app(look), {"head": ["Tessa"], "bubble": ["Hi", "Hey", "Nice hat", "Thanks", "Bye"], "foot": [APPS_DRAWN[look][6]]})
@@ -10094,6 +10519,129 @@ def new_words(T, td, full=False):
                 wrong.append(c)
         T(252, not wrong, "".join(wrong))
         print("emoji checked one by one: %d, wrong: %d" % (n_print, len(wrong)))
+
+
+def any_video(T, td):
+    """Videos that are not chats. The frames are drawn here and the words handed in, so no ffmpeg and no reader is needed."""
+    G = globals()
+    keep = {k: G[k] for k in ("_seconds", "small_frames", "full_frames", "pick_engine", "tesseract_reader")}
+    w, h = 240, 136
+
+    def small(*boxes):
+        d = bytearray(b"\x14" * (w * h))
+        for x0, y0, x1, y1, v in boxes:
+            for y in range(y0, y1):
+                d[y * w + x0:y * w + x1] = bytes([v]) * (x1 - x0)
+        return bytes(d)
+    a, b, c = small((20, 20, 120, 34, 240)), small((20, 60, 150, 74, 240)), small((60, 100, 100, 108, 200))
+    noisy = bytes(min(255, v + (n * 7) % 3) for n, v in enumerate(a))
+    T(322, pick_scenes([a, noisy, a, b, b, b, b, c, c], w, h, 0.5) == ([2, 6, 8], 3), pick_scenes([a, noisy, a, b, b, b, b, c, c], w, h, 0.5))
+    T(322, pick_scenes([a, a, b, b, a, a], w, h, 0.5)[1] == 2)
+    stir = [small((n * 9 % 200, n * 5 % 120, n * 9 % 200 + 40, n * 5 % 120 + 16, 230)) for n in range(24)]
+    picks, found = pick_scenes(stir, w, h, 0.5)
+    T(322, 10 <= len(picks) <= 14 and picks[-1] == 23 and max(q - p for p, q in zip(picks, picks[1:])) <= 3, picks)
+    picks, found = pick_scenes(stir, w, h, 1.0, most=8)
+    T(322, len(picks) == 8 and found == 24 and picks == sorted(set(picks)) and picks[0] < 3 and picks[-1] > 18, (picks, found))
+
+    L = lambda *reads: [(e["t"], e["until"], e["text"]) for e in video_lines(list(reads))]
+    T(316, L((0, ["Garden plan", "Order seeds"]), (1, ["Garden plan", "Order seeds"]), (2, ["Order seeds"]), (9, ["Garden plan"])) == [(0, 9, "Garden plan"), (0, 2, "Order seeds")])
+    T(316, L((0, ["Then drain wh8t is left"]), (1, ["Then drain what is left"])) == [(0, 1, "Then drain what is left")], L((0, ["Then drain wh8t is left"]), (1, ["Then drain what is left"])))
+    T(315, [e[0] for e in L((0.5, ["First thing"]), (62.4, ["Second thing"]))] == [0.5, 62.4] and (clock(62.4), clock(3725), clock(0)) == ("1:02", "1:02:05", "0:00"))
+    T(317, L((0, ["I was"]), (1, ["I was going"]), (2, ["I was going to say"]), (3, ["Something else now"])) == [(0, 2, "I was going to say"), (3, 3, "Something else now")])
+    T(317, L((0, ["No way"]), (1, ["No"])) == [(0, 0, "No way"), (1, 1, "No")] and [e[2] for e in L((0, ["Then drain what is left in the pipe"]), (1, ["is left in the pipe"]))] == ["Then drain what is left in the pipe"])
+    for p, q in (("You can skip this step", "You can't skip this step"), ("Invoice 1041 is paid", "Invoice 1042 is paid"), ("Turn it to the left side", "Turn it to the right side"), ("You do like this one", "You do not like this one")):
+        T(318, len(L((0, [p]), (1, [q]))) == 2, (p, q, L((0, [p]), (1, [q]))))
+    T(318, len(L((0, ["Take the old washer out now"]), (1, ["Take the o1d washer out now"]))) == 1 and len(L((0, ["Take the old washer out now"]), (1, ["Take tbe old washer out now"]))) == 1)
+    T(318, _mend("Haul bags of soll to Soll and reader.soll") == "Haul bags of soil to Soll and reader.soll" and _tidy("$ ls build") == "$ ls build" and _tidy("Can | use it") == "Can I use it")
+
+    pic = _Page((90, 60, 140), 400, 200)
+    pic.box(40, 40, 60, 60, (250, 250, 250))
+    pic.box(100, 40, 120, 60, (250, 230, 60))
+    pic.box(160, 40, 180, 60, (20, 18, 22))
+    pic.box(220, 40, 240, 60, (250, 60, 60))
+    im = pic.pix()
+    ink, share = caption_ink(im)
+    at = lambda d, x: d[50 * 400 + x]
+    T(319, [at(ink, x) for x in (50, 110, 170, 230, 10)] == [0, 0, 255, 255, 255] and abs(share - 800 / 80000.0) < 1e-9, share)
+    dark, share = box_ink(im)
+    T(320, [at(dark, x) for x in (50, 110, 170, 230, 10)] == [255, 255, 0, 255, 255] and abs(share - 400 / 80000.0) < 1e-9, share)
+    grey = grey_of(im)
+    T(319, len(grey) == 80000 and at(grey, 50) > at(grey, 230) > at(grey, 170), [at(grey, x) for x in (50, 110, 170, 230)])
+
+    def ask(replies, page=im, mode="boxes", job=None):
+        """Runs one frame with these replies, in order. Returns the lines and how many questions were asked."""
+        left = list(replies)
+        n = [0]
+
+        def reader(req):
+            n[0] += 1
+            return left.pop(0) if left else ([[]] if mode == "lines" else [])
+        return drive(job.steps(page, 1.0) if job else frame_steps(page, mode), reader), n[0]
+    got, n = ask([_w("Garden plan for spring", 20, 20) + _w("Order the seeds", 20, 90)])
+    T(314, got == ["Garden plan for spring", "Order the seeds"] and n == 2, (got, n))
+    got, n = ask([_w("Tnen drn", 20, 20, conf=41), _w("Then drain what is left", 20, 20)])
+    T(319, got == ["Then drain what is left"], got)
+    got, n = ask([_w("Slid he old", 20, 20, conf=70) + _w("zq", 300, 150, conf=35), [], _w("Slide the old washer out", 20, 20)])
+    T(320, got == ["Slide the old washer out"] and n == 3, (got, n))
+    T(314, ask([_w("Left side", 10, 20) + _w("Right side", 330, 24) + _w("Under both", 10, 90)])[0] == ["Left side", "Right side", "Under both"])
+    T(314, ask([[["Garden plan", "", ".", "Order the seeds"]]], mode="lines")[0] == ["Garden plan", "Order the seeds"])
+    phone = _Page((40, 40, 60), 200, 430).pix()
+    T(326, ask([_w("9:41", 10, 4, 16) + _w("Garden plan", 10, 100, 16)], phone)[0] == ["Garden plan"] and ask([_w("9:41", 10, 200, 16) + _w("Garden plan", 10, 100, 16)], phone)[0] == ["Garden plan", "9:41"]
+      and ask([[["9:41", "Garden plan"]]], phone, "lines")[0] == ["Garden plan"])
+
+    tip = _Page((0, 0, 0), 6, 4)
+    tip.box(4, 0, 6, 1, (9, 8, 7))
+    q = tip.pix()
+    T(321, turned(q, 1).size == (4, 6) and turned(q, 1).getpixel((3, 5)) == (9, 8, 7) and turned(q, 3).getpixel((0, 0)) == (9, 8, 7) and turned(q, 2).getpixel((0, 3)) == (9, 8, 7)
+      and turned(turned(q, 1), 3).data == q.data and turned(turned(q, 2), 2).data == q.data)
+    job = FrameReader("boxes")
+    side = _w("The pool closes on October 15", 10, 20)
+    ask([[], [], [], side], job=job)
+    T(321, job.turn in (1, 3) and job.reads[0][1] == ["The pool closes on October 15"], (job.turn, job.reads))
+    r = video_result("clip.mov", 6, job, 1)
+    T(321, "turned sideways" in str(r["notes"]), r)
+    job = FrameReader("boxes")
+    ask([side], job=job)
+    T(321, job.turn == 0 and job.tries == 3)
+
+    v = {"file": "my clip.mov", "seconds": 9, "frames": 2, "notes": [], "lines": [{"t": 0, "until": 2.5, "text": "One"}, {"t": 0, "until": 2.5, "text": "Two"}, {"t": 4, "until": 4, "text": "Three"}]}
+    T(323, video_srt(v) == "1\n00:00:00,000 --> 00:00:02,500\nOne\nTwo\n\n2\n00:00:04,000 --> 00:00:06,000\nThree\n" and video_words(v) == "0:00  One\n0:00  Two\n0:04  Three", video_srt(v))
+    names = ["a.mov", "b.MP4", "c.m4v", "d.webm", "e.mkv", "f.avi", "g.3gp", "h.mpeg", "i.docx"]
+    vd = os.path.join(td, "vids")
+    os.makedirs(vd)
+    for x in names:
+        save_text(os.path.join(vd, x), "x" + x)
+    T(324, [os.path.basename(p) for p in list_inputs([vd])] == names[:-1], list_inputs([vd]))
+
+    big = _Page((90, 60, 140), 320, 180).pix()
+    ppm = b"P6\n320 180\n255\n" + big.data
+
+    def fulls(path, tmp, fps, want, scale=""):
+        out = []
+        for n in want:
+            out.append(os.path.join(tmp, "k%d.ppm" % n))
+            with open(out[-1], "wb") as f:
+                f.write(ppm)
+        return out
+    G.update(_seconds=lambda p: 200.0, small_frames=lambda p, tmp, fps, wide: ([a, a, a, a, b, b], w, h), full_frames=fulls, pick_engine=lambda want="auto": "tesseract",
+             tesseract_reader=lambda lang="": (lambda req, k=iter([_w("Garden plan for spring", 20, 20), _w("Order the seeds", 20, 20), _w("card ending in 4417 routing number", 20, 20)]): next(k, [])))
+    try:
+        clip = os.path.join(vd, "a.mov")
+        out = os.path.join(td, "vidout")
+        r, e, n = run([clip], default_opts())
+        T(314, n == 1 and [(x["t"], x["text"]) for x in r["videos"][0]["lines"]] == [(1.5, "Garden plan for spring"), (2.5, "Order the seeds")], (r["videos"], e, r["not_chats"]))
+        T(325, "over two minutes" in str(r["videos"][0]["notes"]) and not e and not r["not_chats"], r["videos"])
+        rep = report(r, e)
+        T(315, "WORDS IN a.mov (3:20 long)" in rep and "  0:01  Garden plan for spring" in rep and "2 line(s) from 1 video(s)" in rep, rep)
+        made = write_outputs(r, e, out, ["text", "html", "json"])
+        T(323, "words a.txt" in made and "words a.srt" in made and "Garden plan" in read_text(os.path.join(out, "words a.srt")) and "Words in a.mov" in read_text(os.path.join(out, "report.html")) and json.loads(read_text(os.path.join(out, "report.json")))["videos"], made)
+        r, e, n = run([clip], default_opts(chats_only=True))
+        T(152, n == 0 and "not a chat recording" in r["not_chats"][0]["why"], r["not_chats"])
+        G["tesseract_reader"] = lambda lang="": (lambda req: [])
+        r, e, n = run([clip], default_opts())
+        T(314, n == 0 and r["not_chats"][0]["why"] == "no words were found in this video", (r["not_chats"], e))
+    finally:
+        G.update(keep)
 
 
 if __name__ == "__main__":

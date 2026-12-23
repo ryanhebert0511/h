@@ -29,8 +29,10 @@ function getReady() {
   })().catch((e) => { boot = undefined; throw e; });
   return boot;
 }
+let mode = "6";
 async function readAll(req) {
   while (req) {
+    if (req.psm !== mode) await ocr.setParameters({ tessedit_pageseg_mode: (mode = req.psm) });
     const { data } = await ocr.recognize(new Blob([req.png], { type: "image/png" }), {}, { text: false, tsv: true });
     req = await python("feed", [data.tsv || ""]);
   }
@@ -65,44 +67,64 @@ async function openPicture(file) {
 }
 const once = (t, ev, ms = 15000) => new Promise((yes, no) => {
   const end = () => { clearTimeout(timer); t.removeEventListener(ev, ok); t.removeEventListener("error", bad); };
-  const ok = () => { end(); yes(); }, bad = () => { end(); no(new Error("this recording could not be opened")); };
+  const ok = () => { end(); yes(); }, bad = () => { end(); no(new Error("this phone can't open that video; MOV and MP4 work")); };
   const timer = setTimeout(bad, ms); t.addEventListener(ev, ok); t.addEventListener("error", bad);
 });
-async function readRecording(file, say) {
+const isVideo = (f) => f.type.startsWith("video/") || /\.(mov|mp4|m4v|webm|mkv|avi|3gp|mpe?g)$/i.test(f.name || "");
+let enough = false, clips = [];          // clips: the videos whose words were read, in the order of the results
+async function readVideo(file, name, say) {
   const v = document.createElement("video"), url = URL.createObjectURL(file);
   // Safari hands over blank frames from a video that is off the page or was never started, so it sits in a corner and is started once
   v.muted = v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto"; v.className = "peek"; v.setAttribute("aria-hidden", "true");
-  document.body.append(v); v.src = url;
+  document.body.append(v);
   try {
-    const loaded = once(v, "loadeddata", 30000);
-    v.play().catch(() => {});
-    await loaded;
+    for (let go = 1; ; go++) {                            // a video sometimes fails to open the first time
+      const t0 = Date.now(), loaded = once(v, "loadeddata", 30000);
+      v.src = url; v.play().catch(() => {});
+      try { await loaded; break; } catch (e) { if (go === 4 || Date.now() - t0 > 9000) throw e; v.removeAttribute("src"); v.load(); await new Promise((k) => setTimeout(k, 150 * go)); }
+    }
     await new Promise((k) => setTimeout(k, 200));
     v.pause();
-    if (v.duration > 130) throw new Error("this recording is too long; keep it under two minutes");
-    if (v.videoHeight <= v.videoWidth) throw new Error("this recording is sideways; record with the phone upright");
     const seek = async (t) => { const s = once(v, "seeked"); v.currentTime = t; await s; if (v.requestVideoFrameCallback) await Promise.race([new Promise((k) => v.requestVideoFrameCallback(k)), new Promise((k) => setTimeout(k, 60))]); };
-    const step = 1 / 6, count = Math.max(1, Math.floor(v.duration / step)), w = 240, h = Math.round(v.videoHeight * 240 / v.videoWidth);
-    const grey = new Uint8Array(w * h * count), g = board(w, h), at = (k) => Math.min(k * step + 0.02, Math.max(0, v.duration - 0.03));
-    for (let k = 0; k < count; k++) {
-      await seek(at(k)); g.drawImage(v, 0, 0, w, h);
+    if (!isFinite(v.duration)) await seek(1e7);          // some recorders leave the length out until the end was visited
+    const long = v.duration, tall = v.videoHeight > v.videoWidth, chatty = tall && long <= 130;
+    const step = chatty ? 1 / 6 : Math.max(0.5, long / 960), w = long <= 240 ? 240 : 160, h = Math.round(v.videoHeight * w / v.videoWidth);
+    const at = (t) => Math.min(t + 0.02, Math.max(0, long - 0.03)), grab = async (t, W) => {
+      const H = Math.round(v.videoHeight * W / v.videoWidth), big = board(W, H);
+      await seek(at(t)); big.drawImage(v, 0, 0, W, H);
+      return [pixels(big.canvas, W, H), W, H];
+    };
+    await python("video");
+    const count = Math.max(1, Math.ceil(long / step - 0.01)), grey = new Uint8Array(w * h * count), g = board(w, h);
+    for (let k = 0; k < count && !enough; k++) {
+      await seek(at(k * step)); g.drawImage(v, 0, 0, w, h);
       const d = g.getImageData(0, 0, w, h).data;
       for (let i = 1, o = k * w * h; i < d.length; i += 4) grey[o++] = d[i];
-      if (k % 6 === 0) say(`following the scroll, ${Math.round(100 * k / count)}%`);
+      if (k % 6 === 0) say(`looking through it, ${Math.round(100 * k / count)}%`);
     }
-    if (!grey.some((x) => x !== grey[0])) throw new Error("this browser would not show the recording's pictures; use screenshots instead");
-    const plan = JSON.parse(await python("plan", [grey, w, h], [grey.buffer]));
-    const W = Math.min(1000, v.videoWidth), H = Math.round(v.videoHeight * W / v.videoWidth), big = board(W, H);
-    if (plan.flat().length > 60) throw new Error("this recording is too long; keep it under two minutes");
-    for (const [i, seg] of plan.entries()) {
-      say(`reading screen ${i + 1} of ${plan.length}`);
-      for (const [k] of seg) {
-        await seek(at(k)); big.drawImage(v, 0, 0, W, H);
-        const rgb = pixels(big.canvas, W, H);
-        await python("add_frame", [rgb, W, H], [rgb.buffer]);
+    if (enough) return;
+    if (!grey.some((x) => x !== grey[0])) throw new Error("this browser would not show the video's pictures; use screenshots instead");
+    if (chatty) {
+      const plan = JSON.parse(await python("plan", [grey, w, h], [grey.buffer]));
+      if (plan.flat().length <= 60) for (const [i, seg] of plan.entries()) {
+        if (enough) break;
+        say(`reading screen ${i + 1} of ${plan.length}`);
+        const W = Math.min(1000, v.videoWidth);
+        for (const [k] of seg) { const p = await grab(k * step, W); await python("add_frame", p, [p[0].buffer]); }
+        await readAll(await python("join", [JSON.stringify(seg.map(([, o]) => o * W / w)), name, local(file.lastModified)]));
       }
-      await readAll(await python("join", [JSON.stringify(seg.map(([, o]) => o * W / w)), file.name, local(file.lastModified)]));
+      if (await python("chats")) return;
     }
+    // not a chat: every word it shows, with times
+    const gap = chatty ? 0.5 : step, { picks, found } = JSON.parse(await python("scenes", chatty ? [new Uint8Array(0), 0, 0, gap] : [grey, w, h, gap], chatty ? [] : [grey.buffer]));
+    for (const [i, k] of picks.entries()) {
+      if (enough) break;
+      say(`reading the words in it, picture ${i + 1} of ${picks.length}`);
+      const p = await grab(k * gap, Math.min(1600, v.videoWidth));
+      await readAll(await python("frame", [...p, k * gap, name], [p[0].buffer]));
+    }
+    const note = enough ? "you stopped it early" : tall && !chatty ? "over two minutes, so it was read as plain words and not sorted into chats" : "";
+    if (await python("words", [name, long, found, note])) clips.push(file);
   } finally { v.removeAttribute("src"); v.load(); v.remove(); URL.revokeObjectURL(url); }
 }
 
@@ -112,7 +134,8 @@ async function read(files, words = "") {
   if (busy || !(files.length || words)) return;
   busy = true; $("pick").classList.add("busy"); $("trouble").hidden = true; $("work").hidden = false;
   const bar = $("bar"), line = $("line"), say = (t) => { line.textContent = t; };
-  bar.removeAttribute("value");
+  bar.removeAttribute("value"); enough = false; clips = []; $("enough").hidden = !files.some(isVideo); $("enough").disabled = false;
+  let awake; try { awake = await navigator.wakeLock?.request("screen"); } catch { /* the phone may dim: fine */ }
   try {
     say("Getting the reader ready. The first time downloads about 20 MB; after that it works offline.");
     await getReady();
@@ -120,10 +143,11 @@ async function read(files, words = "") {
     bar.max = Math.max(1, files.length);
     if (words) await python("text", [words, local(Date.now())]);
     for (const [i, f] of files.entries()) {
+      if (enough) break;
       bar.value = i;
       say(`Reading ${i + 1} of ${files.length}`);
       try {
-        if (f.type.startsWith("video/")) await readRecording(f, (t) => say(`Recording ${i + 1} of ${files.length}: ${t}`));
+        if (isVideo(f)) await readVideo(f, f.name || `video ${i + 1}`, (t) => say(`Video${files.length > 1 ? ` ${i + 1} of ${files.length}` : ""}: ${t}`));
         else {
           const [p, head] = await Promise.all([openPicture(f), f.slice(0, 262144).arrayBuffer()]);
           await readAll(await python("start", [p.rgb, p.w, p.h, f.name || `picture ${i + 1}`, new Uint8Array(head), local(f.lastModified)], [p.rgb.buffer]));
@@ -138,7 +162,7 @@ async function read(files, words = "") {
   } catch (e) {
     $("trouble").hidden = false;
     $("trouble").textContent = navigator.onLine === false ? "You're offline and the reader isn't saved on this phone yet. Connect once, then it works without a signal." : `The reader stopped: ${e.message}. Reload the page and try again.`;
-  } finally { busy = false; $("pick").classList.remove("busy"); $("work").hidden = true; $("files").value = ""; }
+  } finally { awake?.release?.().catch(() => {}); busy = false; $("pick").classList.remove("busy"); $("work").hidden = true; $("files").value = ""; }
 }
 
 // ---------------------------------------------------------------- results
@@ -161,15 +185,29 @@ function person(it, withButton) {
   return li;
 }
 function count() {
-  const k = $("waiting").children.length;
+  const k = $("waiting").children.length, r = last.result, only = r.videos.length && !r.chats.length && !r.inbox.length;
+  $("chatacts").hidden = only;
+  if (only) { $("headline").textContent = r.videos.length === 1 ? "Here are the words in your video" : `Here are the words in your ${r.videos.length} videos`; return; }
   $("headline").textContent = k ? `${plural(k, "person is", "people are")} waiting on you` : "Nobody is waiting on you";
 }
 function section(title, items, open = false) {
   if (!items.length) return;
   const d = el("details"); d.open = open; d.append(el("summary", "", `${title} (${items.length})`), ...items); $("more").append(d);
 }
+function clip(v, i) {
+  const box = el("div", "clip"), c = last.clips[i], file = clips[i], stem = v.file.replace(/\.[^.]+$/, "");
+  box.append(el("p", "soft", [v.file, plural(v.lines.length, "line"), ...v.notes].join("; ")));
+  v.lines.forEach((x, k) => { const p = el("p", "row"); p.append(el("span", "soft", c.clocks[k] + "  "), x.text); box.append(p); });
+  const acts = el("div", "acts"), button = (t, f) => { const b = el("button", "", t); b.onclick = () => f(b); acts.append(b); };
+  button("Copy the words", (b) => copy(b, v.lines.map((x) => x.text).join("\n")));
+  button("Save with times", () => hand(stem + ".txt", "text/plain", c.words + "\n"));
+  button("Save as subtitles", () => hand(stem + ".srt", "application/x-subrip", c.srt));
+  if (file) button("Write down what's said too", () => { $("voice").open = true; $("voice").scrollIntoView(); listen(file); });
+  box.append(acts);
+  return box;
+}
 function show({ result: r }) {
-  $("results").hidden = false; $("waiting").replaceChildren(...r.waiting.map((i) => person(i, true))); $("more").replaceChildren(); count();
+  $("results").hidden = false; $("waiting").replaceChildren(...r.waiting.map((i) => person(i, true))); $("more").replaceChildren(); $("clips").replaceChildren(...r.videos.map(clip)); count();
   const shots = [...r.chats, ...r.inbox].map((x) => x.shot).filter(Boolean).sort(), newest = shots.at(-1);
   const old = newest ? Math.floor((Date.parse(r.made.slice(0, 10)) - Date.parse(newest.slice(0, 10))) / 864e5) : 0;
   $("asof").textContent = old > 0 ? `Newest screenshot: ${newest.slice(0, 10)}, ${plural(old, "day")} ago. Anything you answered since then isn't counted.` : "";
@@ -290,6 +328,7 @@ async function listen(file) {
 
 // ---------------------------------------------------------------- wiring
 $("paste").onclick = paste;
+$("enough").onclick = (e) => { enough = true; e.target.disabled = true; $("line").textContent = "Stopping after this picture"; };
 document.addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files || [])].filter((x) => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); read(f); } });
 $("sound").addEventListener("change", (e) => listen(e.target.files[0]));
 $("copyurl").onclick = (e) => copy(e.target, location.origin + location.pathname);
