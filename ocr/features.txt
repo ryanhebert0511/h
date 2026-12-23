@@ -149,7 +149,7 @@ Handles scrolling up, down or both ways
 Reads the still, sharp frames and skips the moving ones
 Splits a recording that shows more than one chat
 Reads tall full-page screenshots
-Says plainly when a recording is sideways or too long
+Tells a chat recording from every other video and reads each its own way
 Skips the same screen saved twice when only the clock changed
 Joins screens of a chat in any order, older ones in front
 Keeps the cleaner read when a message shows up on two screens
@@ -311,3 +311,16 @@ Reminds at 3, 7, 14 and 30 days, once each
 Reads papers, PDFs, zips and links too (doc)
 Lists everything it recognises (--entries)
 Remembers linked names, your own names and the reminder day in the settings file
+Reads the words in any video: upright, wide, any length, any subject
+Shows the time each line first came up
+Lists a line once, however long it stays on screen
+Follows captions and typing as they grow
+Keeps two lines apart when one real word or one number differs
+Reads white or yellow captions over a moving picture
+Reads captions in a pale box over a moving picture
+Turns a video that was filmed sideways or upside down
+Reads one frame per screen, and about one a second when the picture never rests
+Saves a video's words as text and as a subtitle file
+Takes MOV, MP4, M4V, WebM, MKV, AVI, 3GP and MPEG videos
+Reads a recording over two minutes as plain words instead of refusing it
+Leaves the phone's own clock out of a video's words
