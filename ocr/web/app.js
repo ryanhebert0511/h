@@ -71,6 +71,7 @@ const once = (t, ev, ms = 15000) => new Promise((yes, no) => {
   const timer = setTimeout(bad, ms); t.addEventListener(ev, ok); t.addEventListener("error", bad);
 });
 const isVideo = (f) => f.type.startsWith("video/") || /\.(mov|mp4|m4v|webm|mkv|avi|3gp|mpe?g)$/i.test(f.name || "");
+const isChatFile = (f) => /\.(zip|json|jsonl|html?|txt|log|db)$/i.test(f.name || "");
 let enough = false, clips = [];          // clips: the videos whose words were read, in the order of the results
 async function readVideo(file, name, say) {
   const v = document.createElement("video"), url = URL.createObjectURL(file);
@@ -147,7 +148,8 @@ async function read(files, words = "") {
       bar.value = i;
       say(`Reading ${i + 1} of ${files.length}`);
       try {
-        if (isVideo(f)) await readVideo(f, f.name || `video ${i + 1}`, (t) => say(`Video${files.length > 1 ? ` ${i + 1} of ${files.length}` : ""}: ${t}`));
+        if (isChatFile(f)) { say(`Reading the messages in ${f.name}`); await python("source", [f, store.get("settings", {}).number || "", local(Date.now())]); }
+        else if (isVideo(f)) await readVideo(f, f.name || `video ${i + 1}`, (t) => say(`Video${files.length > 1 ? ` ${i + 1} of ${files.length}` : ""}: ${t}`));
         else {
           const [p, head] = await Promise.all([openPicture(f), f.slice(0, 262144).arrayBuffer()]);
           await readAll(await python("start", [p.rgb, p.w, p.h, f.name || `picture ${i + 1}`, new Uint8Array(head), local(f.lastModified)], [p.rgb.buffer]));
@@ -162,7 +164,7 @@ async function read(files, words = "") {
   } catch (e) {
     $("trouble").hidden = false;
     $("trouble").textContent = navigator.onLine === false ? "You're offline and the reader isn't saved on this phone yet. Connect once, then it works without a signal." : `The reader stopped: ${e.message}. Reload the page and try again.`;
-  } finally { awake?.release?.().catch(() => {}); busy = false; $("pick").classList.remove("busy"); $("work").hidden = true; $("files").value = ""; }
+  } finally { awake?.release?.().catch(() => {}); busy = false; $("pick").classList.remove("busy"); $("work").hidden = true; $("files").value = $("sources").value = ""; }
 }
 
 // ---------------------------------------------------------------- results
@@ -176,12 +178,18 @@ function person(it, withButton) {
   if (it.new) top.append(el("i", "tag", "new"));
   body.append(top, el("p", "said", (it.last || "message not read").replaceAll("[emoji]", "(emoji)")));
   if (it.marks.length) body.append(el("p", "soft", it.marks.join("; ")));
+  if (withButton && it.links?.length) {
+    const go = el("p", "go");
+    for (const [t, u] of it.links) { const a = el("a", "", t); a.href = u; a.setAttribute("aria-label", `${t} for ${it.name}`); go.append(a); }
+    li.go = go;
+  }
   li.append(age, body);
   if (withButton) {
     const b = el("button", "done", "Answered"); b.setAttribute("aria-label", "I answered " + it.name);
     b.onclick = async () => { b.disabled = true; store.set("history", JSON.parse(await python("answered", [JSON.stringify(store.get("history", {})), it.name]))); li.classList.add("gone"); setTimeout(() => { li.remove(); count(); }, 220); };
     li.append(b);
   }
+  if (li.go) li.append(li.go);
   return li;
 }
 function count() {
@@ -216,6 +224,7 @@ function show({ result: r }) {
   $("numlist").replaceChildren(...nums.map(({ c, p }) => { const li = el("li"); const a = el("a", "", p.pretty); a.href = "tel:" + p.e164; li.append(el("b", "", c.label + " "), a, el("span", "soft", " " + [p.area, p.check ? "check the digits" : "", p.toll_free ? "toll-free, not a personal phone" : ""].filter(Boolean).join(", "))); return li; }));
   $("card").hidden = !last.vcf; $("plans").hidden = !/BEGIN:VEVENT/.test(last.ics || ""); $("remind").hidden = !last.reminder; $("copytime").hidden = !last.timeline;
   if (last.reminder) $("remind").textContent = `Remind me to answer ${last.late === 1 ? "her" : "these " + last.late}`;
+  section("New in your apps", (r.news || []).map((x) => { const p = el("p", "row"); p.append(el("b", "", x.name + " "), x.what, el("span", "soft", " " + [x.app, x.when.replace("T", " ")].filter(Boolean).join(", "))); return p; }), true);
   section("Chats", r.chats.map((c) => {
     const d = el("details", "chat"); d.append(el("summary", "", c.label + (c.town ? ", " + c.town : "")));
     if (c.scam_level !== "none") d.append(el("p", "warn", `${c.scam_level}: ${c.scam_why.join(", ")}`));
@@ -335,7 +344,8 @@ $("copyurl").onclick = (e) => copy(e.target, location.origin + location.pathname
 $("copytime").onclick = (e) => copy(e.target, last.timeline);
 $("plans").onclick = () => hand("plans.ics", "text/calendar", last.ics);
 $("remind").onclick = () => hand("answer reminder.ics", "text/calendar", last.reminder);
-$("files").addEventListener("change", (e) => read([...e.target.files]));
+for (const k of ["files", "sources"]) $(k).addEventListener("change", (e) => read([...e.target.files]));
+$("picksource").addEventListener("click", () => { getReady().catch(() => {}); });
 $("pick").addEventListener("click", () => { getReady().catch(() => {}); });
 $("copylist").onclick = (e) => copy(e.target, last.waiting || "Nobody is waiting on you.");
 $("copyall").onclick = (e) => copy(e.target, last.report);
@@ -348,6 +358,7 @@ $("forget").onclick = (e) => { store.drop(); $("number").value = $("ignore").val
 const LINE = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ocr/install.sh | sh";
 $("ashell").href = "ashell:" + encodeURIComponent(LINE);
 $("copyline").onclick = (e) => copy(e.target, LINE);
+$("copylog").onclick = (e) => copy(e.target, "Current Date | Messenger | Title | Body");
 $("features").addEventListener("toggle", async () => { const b = $("featurelist"); if (!b.childElementCount) b.append(...(await (await fetch("features.txt")).text()).trim().split("\n").map((t) => el("li", "", t))); }, { once: true });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 addEventListener("hashchange", handed); handed();

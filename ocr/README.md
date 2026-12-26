@@ -22,6 +22,9 @@ Then type `ocrplus`.
 | `ocrplus --remind 3` | Lists who has waited 3 days or more and makes a calendar reminder |
 | `ocrplus --timeline` | One timeline per person across every app |
 | `ocrplus --same "A=B"` | A in one app is B in another; joins their timelines |
+| `ocrplus connect` | Shows what Messages, Messenger and Facebook Dating have handed over, and how to connect the rest |
+| `ocrplus open NAME` | Opens her chat; add `text`, `call` or `facetime` to use her number. You write and send it yourself |
+| `ocrplus facebook.zip --days 90` | Reads a Facebook download, 90 days back (60 unless you say, 0 for everything) |
 | `ocrplus --texts FILE` | Adds saved text messages (JSON) to the same list |
 | `ocrplus --done NAME` | You answered her; takes her off the list |
 | `ocrplus --who NAME`, `--find WORDS` | One person, or a search |
@@ -32,6 +35,21 @@ Then type `ocrplus`.
 | `ocrplus --list`, `--entries` | Every feature; every emoji, phrase and town it knows |
 
 Reading pictures inside a-Shell needs its `ocr` command. `ocrplus --doctor` says whether your version has it. If not, use the web page.
+
+## Connecting Messenger, Facebook Dating and Messages
+
+None of the three lets another program sign in, so each hands its messages over as a file. Put the files in `Documents/ocrplus/connect`, or choose them on the web page. They are only read.
+
+| File | What it holds |
+|---|---|
+| Facebook download (zip or folder, JSON or HTML) | Messenger chats, groups and message requests. For Dating, Facebook includes only your own side |
+| Messenger's secure storage download | End-to-end encrypted chats. Messenger makes it on a computer |
+| `live.txt` | New texts and alerts, added by two or three Shortcuts automations. Type `ocrplus connect` for the steps |
+| `sms.db` or `chat.db` | The Messages database, from a computer backup without a password, or from a Mac |
+
+One chat that arrives from several places, screenshots included, becomes one chat with each message once. The settings file takes `days`, `my_names` (your name on Facebook, if it is guessed wrong) and `usernames` (`{"Greta Brooks": "greta.b"}` opens that exact Messenger chat).
+
+It also knows 1,397 lines these apps write themselves: reactions, missed and finished calls, receipts, requests, matches, likes, group notices and so on. A reaction or a theme change no longer looks like a message to answer, a missed call does. The wording was written down by hand and from public pages; apps change theirs, so some lines may read differently on your phone.
 
 ## Only on the web page
 
