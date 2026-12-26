@@ -707,6 +707,1405 @@ notice: new messages
 notice: 1 unread message
 notice: chat here until you're ready to exchange numbers
 
+LINES FACEBOOK DATING, MESSENGER AND MESSAGES WRITE THEMSELVES (1397)
+Messages, reaction: Loved “See you at 7”
+Messages, reaction: Loved an image
+Messages, reaction: Loved 2 images
+Messages, reaction: Loved a movie
+Messages, reaction: Loved an audio message
+Messages, reaction: Loved an attachment
+Messages, reaction: Loved a sticker
+Messages, reaction: Loved a link
+Messages, reaction: Loved a location
+Messages, reaction: Loved a contact
+Messages, reaction: Loved a video
+Messages, reaction: Loved a photo
+Messages, reaction: Greta loved “See you at 7”
+Messages, reaction: Greta loved an image
+Messages, reaction: Greta loved your message
+Messages, reaction: (225) 555-0142 loved “See you at 7”
+Messages, reaction: You loved “See you at 7”
+Messages, reaction: You loved an image
+Messages, reaction: You loved an audio message
+Messages, reaction: Liked “See you at 7”
+Messages, reaction: Liked an image
+Messages, reaction: Liked 2 images
+Messages, reaction: Liked a movie
+Messages, reaction: Liked an audio message
+Messages, reaction: Liked an attachment
+Messages, reaction: Liked a sticker
+Messages, reaction: Liked a link
+Messages, reaction: Liked a location
+Messages, reaction: Liked a contact
+Messages, reaction: Liked a video
+Messages, reaction: Liked a photo
+Messages, reaction: Greta liked “See you at 7”
+Messages, reaction: Greta liked an image
+Messages, reaction: Greta liked your message
+Messages, reaction: (225) 555-0142 liked “See you at 7”
+Messages, reaction: You liked “See you at 7”
+Messages, reaction: You liked an image
+Messages, reaction: You liked an audio message
+Messages, reaction: Disliked “See you at 7”
+Messages, reaction: Disliked an image
+Messages, reaction: Disliked 2 images
+Messages, reaction: Disliked a movie
+Messages, reaction: Disliked an audio message
+Messages, reaction: Disliked an attachment
+Messages, reaction: Disliked a sticker
+Messages, reaction: Disliked a link
+Messages, reaction: Disliked a location
+Messages, reaction: Disliked a contact
+Messages, reaction: Disliked a video
+Messages, reaction: Disliked a photo
+Messages, reaction: Greta disliked “See you at 7”
+Messages, reaction: Greta disliked an image
+Messages, reaction: Greta disliked your message
+Messages, reaction: (225) 555-0142 disliked “See you at 7”
+Messages, reaction: You disliked “See you at 7”
+Messages, reaction: You disliked an image
+Messages, reaction: You disliked an audio message
+Messages, reaction: Laughed at “See you at 7”
+Messages, reaction: Laughed at an image
+Messages, reaction: Laughed at 2 images
+Messages, reaction: Laughed at a movie
+Messages, reaction: Laughed at an audio message
+Messages, reaction: Laughed at an attachment
+Messages, reaction: Laughed at a sticker
+Messages, reaction: Laughed at a link
+Messages, reaction: Laughed at a location
+Messages, reaction: Laughed at a contact
+Messages, reaction: Laughed at a video
+Messages, reaction: Laughed at a photo
+Messages, reaction: Greta laughed at “See you at 7”
+Messages, reaction: Greta laughed at an image
+Messages, reaction: Greta laughed at your message
+Messages, reaction: (225) 555-0142 laughed at “See you at 7”
+Messages, reaction: You laughed at “See you at 7”
+Messages, reaction: You laughed at an image
+Messages, reaction: You laughed at an audio message
+Messages, reaction: Emphasized “See you at 7”
+Messages, reaction: Emphasized an image
+Messages, reaction: Emphasized 2 images
+Messages, reaction: Emphasized a movie
+Messages, reaction: Emphasized an audio message
+Messages, reaction: Emphasized an attachment
+Messages, reaction: Emphasized a sticker
+Messages, reaction: Emphasized a link
+Messages, reaction: Emphasized a location
+Messages, reaction: Emphasized a contact
+Messages, reaction: Emphasized a video
+Messages, reaction: Emphasized a photo
+Messages, reaction: Greta emphasized “See you at 7”
+Messages, reaction: Greta emphasized an image
+Messages, reaction: Greta emphasized your message
+Messages, reaction: (225) 555-0142 emphasized “See you at 7”
+Messages, reaction: You emphasized “See you at 7”
+Messages, reaction: You emphasized an image
+Messages, reaction: You emphasized an audio message
+Messages, reaction: Questioned “See you at 7”
+Messages, reaction: Questioned an image
+Messages, reaction: Questioned 2 images
+Messages, reaction: Questioned a movie
+Messages, reaction: Questioned an audio message
+Messages, reaction: Questioned an attachment
+Messages, reaction: Questioned a sticker
+Messages, reaction: Questioned a link
+Messages, reaction: Questioned a location
+Messages, reaction: Questioned a contact
+Messages, reaction: Questioned a video
+Messages, reaction: Questioned a photo
+Messages, reaction: Greta questioned “See you at 7”
+Messages, reaction: Greta questioned an image
+Messages, reaction: Greta questioned your message
+Messages, reaction: (225) 555-0142 questioned “See you at 7”
+Messages, reaction: You questioned “See you at 7”
+Messages, reaction: You questioned an image
+Messages, reaction: You questioned an audio message
+Messages, reaction: Removed a heart from “See you at 7”
+Messages, reaction: Removed a heart from an image
+Messages, reaction: Removed a heart from an audio message
+Messages, reaction: Greta removed a heart from “See you at 7”
+Messages, reaction: You removed a heart from “See you at 7”
+Messages, reaction: Removed a like from “See you at 7”
+Messages, reaction: Removed a like from an image
+Messages, reaction: Removed a like from an audio message
+Messages, reaction: Greta removed a like from “See you at 7”
+Messages, reaction: You removed a like from “See you at 7”
+Messages, reaction: Removed a dislike from “See you at 7”
+Messages, reaction: Removed a dislike from an image
+Messages, reaction: Removed a dislike from an audio message
+Messages, reaction: Greta removed a dislike from “See you at 7”
+Messages, reaction: You removed a dislike from “See you at 7”
+Messages, reaction: Removed a laugh from “See you at 7”
+Messages, reaction: Removed a laugh from an image
+Messages, reaction: Removed a laugh from an audio message
+Messages, reaction: Greta removed a laugh from “See you at 7”
+Messages, reaction: You removed a laugh from “See you at 7”
+Messages, reaction: Removed an exclamation from “See you at 7”
+Messages, reaction: Removed an exclamation from an image
+Messages, reaction: Removed an exclamation from an audio message
+Messages, reaction: Greta removed an exclamation from “See you at 7”
+Messages, reaction: You removed an exclamation from “See you at 7”
+Messages, reaction: Removed a question mark from “See you at 7”
+Messages, reaction: Removed a question mark from an image
+Messages, reaction: Removed a question mark from an audio message
+Messages, reaction: Greta removed a question mark from “See you at 7”
+Messages, reaction: You removed a question mark from “See you at 7”
+Messages, reaction: Reacted 🔥 to “See you at 7”
+Messages, reaction: Reacted 🔥 to an image
+Messages, reaction: Greta reacted 🔥 to “See you at 7”
+Messages, reaction: Reacted 😍 to “See you at 7”
+Messages, reaction: Reacted 😍 to an image
+Messages, reaction: Greta reacted 😍 to “See you at 7”
+Messages, reaction: Reacted 😂 to “See you at 7”
+Messages, reaction: Reacted 😂 to an image
+Messages, reaction: Greta reacted 😂 to “See you at 7”
+Messages, reaction: Reacted 😭 to “See you at 7”
+Messages, reaction: Reacted 😭 to an image
+Messages, reaction: Greta reacted 😭 to “See you at 7”
+Messages, reaction: Reacted 👏 to “See you at 7”
+Messages, reaction: Reacted 👏 to an image
+Messages, reaction: Greta reacted 👏 to “See you at 7”
+Messages, reaction: Reacted 🙏 to “See you at 7”
+Messages, reaction: Reacted 🙏 to an image
+Messages, reaction: Greta reacted 🙏 to “See you at 7”
+Messages, reaction: Reacted 🎉 to “See you at 7”
+Messages, reaction: Reacted 🎉 to an image
+Messages, reaction: Greta reacted 🎉 to “See you at 7”
+Messages, reaction: Reacted 🤣 to “See you at 7”
+Messages, reaction: Reacted 🤣 to an image
+Messages, reaction: Greta reacted 🤣 to “See you at 7”
+Messages, reaction: Reacted 😘 to “See you at 7”
+Messages, reaction: Reacted 😘 to an image
+Messages, reaction: Greta reacted 😘 to “See you at 7”
+Messages, reaction: Reacted 🥰 to “See you at 7”
+Messages, reaction: Reacted 🥰 to an image
+Messages, reaction: Greta reacted 🥰 to “See you at 7”
+Messages, reaction: Reacted 😉 to “See you at 7”
+Messages, reaction: Reacted 😉 to an image
+Messages, reaction: Greta reacted 😉 to “See you at 7”
+Messages, reaction: Reacted 🤔 to “See you at 7”
+Messages, reaction: Reacted 🤔 to an image
+Messages, reaction: Greta reacted 🤔 to “See you at 7”
+Messages, reaction: Reacted 👀 to “See you at 7”
+Messages, reaction: Reacted 👀 to an image
+Messages, reaction: Greta reacted 👀 to “See you at 7”
+Messages, reaction: Reacted 💯 to “See you at 7”
+Messages, reaction: Reacted 💯 to an image
+Messages, reaction: Greta reacted 💯 to “See you at 7”
+Messages, reaction: Reacted 😳 to “See you at 7”
+Messages, reaction: Reacted 😳 to an image
+Messages, reaction: Greta reacted 😳 to “See you at 7”
+Messages, reaction: Removed 🔥 from “See you at 7”
+Messages, reaction: You reacted 🔥 to “See you at 7”
+Messages, reaction: Removed 😍 from “See you at 7”
+Messages, reaction: You reacted 😍 to “See you at 7”
+Messages, reaction: Removed 😂 from “See you at 7”
+Messages, reaction: You reacted 😂 to “See you at 7”
+Messages, reaction: Removed 😭 from “See you at 7”
+Messages, reaction: You reacted 😭 to “See you at 7”
+Messages, reaction: Reacted with a sticker to “See you at 7”
+Messages, reaction: Reacted with a sticker to an image
+Messages, system: Sent with Slam
+Messages, system: (Sent with Slam)
+Messages, system: (Sent with Slam Effect)
+Messages, system: Sent with Loud
+Messages, system: (Sent with Loud)
+Messages, system: (Sent with Loud Effect)
+Messages, system: Sent with Gentle
+Messages, system: (Sent with Gentle)
+Messages, system: (Sent with Gentle Effect)
+Messages, system: Sent with Invisible Ink
+Messages, system: (Sent with Invisible Ink)
+Messages, system: (Sent with Invisible Ink Effect)
+Messages, system: Sent with Echo
+Messages, system: (Sent with Echo)
+Messages, system: (Sent with Echo Effect)
+Messages, system: Sent with Spotlight
+Messages, system: (Sent with Spotlight)
+Messages, system: (Sent with Spotlight Effect)
+Messages, system: Sent with Balloons
+Messages, system: (Sent with Balloons)
+Messages, system: (Sent with Balloons Effect)
+Messages, system: Sent with Confetti
+Messages, system: (Sent with Confetti)
+Messages, system: (Sent with Confetti Effect)
+Messages, system: Sent with Love
+Messages, system: (Sent with Love)
+Messages, system: (Sent with Love Effect)
+Messages, system: Sent with Lasers
+Messages, system: (Sent with Lasers)
+Messages, system: (Sent with Lasers Effect)
+Messages, system: Sent with Fireworks
+Messages, system: (Sent with Fireworks)
+Messages, system: (Sent with Fireworks Effect)
+Messages, system: Sent with Celebration
+Messages, system: (Sent with Celebration)
+Messages, system: (Sent with Celebration Effect)
+Messages, system: Replay
+Messages, receipt: Read 7:12 PM
+Messages, receipt: Read Yesterday
+Messages, receipt: Read Tuesday
+Messages, receipt: Read 12/21/26
+Messages, receipt: Read Dec 21
+Messages, receipt: Delivered
+Messages, receipt: Sending...
+Messages, receipt: Sent as Text Message
+Messages, receipt: Sent as SMS
+Messages, receipt: Sent via Satellite
+Messages, receipt: Sent with Siri
+Messages, receipt: Read 11:04 AM
+Messages, receipt: Read Yesterday 9:15 PM
+Messages, receipt: Delivered Quietly
+Messages, receipt: Notify Anyway
+Messages, receipt: Greta has notifications silenced
+Messages, receipt: Greta has notifications silenced.
+Messages, receipt: Greta is typing...
+Messages, receipt: Greta is typing…
+Messages, receipt: Greta is recording an audio message...
+Messages, failed: Not Delivered
+Messages, failed: Not Delivered. Tap to retry
+Messages, failed: Message Failed to Send
+Messages, failed: iMessage not delivered
+Messages, failed: Couldn't send
+Messages, failed: Tap to Retry
+Messages, failed: Try Again
+Messages, failed: Your message could not be sent
+Messages, failed: Message Send Failure
+Messages, failed: Photo not sent
+Messages, failed: Waiting for network...
+Messages, unsent: Greta unsent a message
+Messages, unsent: Greta unsent a message.
+Messages, unsent: Greta unsent a message. You may still see the message on devices running older software.
+Messages, unsent: You unsent a message
+Messages, unsent: You unsent a message.
+Messages, unsent: You unsent a message. Greta may still see the message on devices where the software hasn't been updated.
+Messages, system: Edited
+Messages, system: Edited to “See you at 8”
+Messages, system: Edited 7:12 PM
+Messages, system: Greta edited a message
+Messages, system: Greta edited a message to “See you at 8”
+Messages, system: Greta kept an audio message from you.
+Messages, system: Greta kept an audio message
+Messages, system: You kept an audio message from Greta.
+Messages, system: You edited a message
+Messages, system: You kept an audio message
+Messages, call: Missed Call
+Messages, call: Missed FaceTime
+Messages, call: Missed FaceTime Video
+Messages, call: Missed FaceTime Audio
+Messages, call: Missed FaceTime Call
+Messages, call: Missed FaceTime from Greta
+Messages, call: Missed FaceTime Video call from Greta
+Messages, call: Missed FaceTime Audio call from Greta
+Messages, call: Missed call from Greta
+Messages, call: Missed call from (225) 555-0142
+Messages, call: Missed Call 7:12 PM
+Messages, call: Incoming FaceTime Video
+Messages, call: 2 missed calls
+Messages, call: 2 missed calls from Greta
+Messages, call: Missed FaceTime · 7:12 PM
+Messages, call: Greta tried to FaceTime you
+Messages, call: Greta tried to call you
+Messages, call: FaceTime Video
+Messages, call: FaceTime Audio
+Messages, call: FaceTime Call
+Messages, call: FaceTime Audio · 12 min
+Messages, call: FaceTime Video · 1 hr 4 min
+Messages, call: FaceTime ended
+Messages, call: FaceTime call ended
+Messages, call: Phone call
+Messages, call: Join FaceTime
+Messages, call: Call ended
+Messages, call: Outgoing FaceTime Video
+Messages, call: Canceled FaceTime Video
+Messages, call: Canceled call
+Messages, call: Outgoing call
+Messages, call: FaceTime unanswered
+Messages, call: You called Greta
+Messages, call: You FaceTimed Greta
+Messages, call: Greta called you
+Messages, call: Greta FaceTimed you
+Messages, call: Greta started a FaceTime
+Messages, call: Greta joined the FaceTime
+Messages, call: Greta left the FaceTime
+Messages, touch: Digital Touch Message
+Messages, touch: Handwritten Message
+Messages, touch: Heartbeat
+Messages, touch: Broken Heart
+Messages, touch: Fireball
+Messages, touch: Greta sent a heartbeat
+Messages, touch: Greta sent you a kiss
+Messages, touch: Greta sent a sketch
+Messages, touch: Greta sent a handwritten message
+Messages, touch: Greta sent a tap
+Messages, touch: Greta sent a digital touch message
+Messages, photo: Attachment: 1 Image
+Messages, photo: Attachment: 2 Images
+Messages, photo: Attachment: 3 Photos
+Messages, photo: Attachment: 1 Photo
+Messages, photo: 1 Photo
+Messages, photo: 2 Photos
+Messages, photo: Photo
+Messages, photo: Live Photo
+Messages, photo: 3 Images
+Messages, video: Attachment: 1 Movie
+Messages, video: Attachment: 1 Video
+Messages, video: Attachment: 2 Videos
+Messages, video: 1 Video
+Messages, video: Video
+Messages, video: 2 Movies
+Messages, voice: Audio Message
+Messages, voice: Voice Message
+Messages, voice: Audio message (0:12)
+Messages, voice: Voicemail
+Messages, voice: Voice Message 0:09
+Messages, voice: Attachment: 1 Audio Message
+Messages, file: Attachment: 1 File
+Messages, file: Attachment: 2 Files
+Messages, file: Attachment
+Messages, file: PDF Document
+Messages, file: 2 Attachments
+Messages, file: 1 Attachment
+Messages, file: Document
+Messages, sticker: Sticker
+Messages, sticker: Attachment: 1 Sticker
+Messages, sticker: 2 Stickers
+Messages, location: Current Location
+Messages, location: Live Location
+Messages, location: Shared Location
+Messages, contact: Contact Card
+Messages, contact: Attachment: 1 Contact Card
+Messages, photo: Greta sent a photo
+Messages, photo: Greta shared a photo
+Messages, photo: You sent a photo
+Messages, photo: Greta sent 2 photos
+Messages, photo: Greta shared 2 photos
+Messages, photo: You sent 2 photos
+Messages, photo: Greta sent an image
+Messages, photo: Greta shared an image
+Messages, photo: You sent an image
+Messages, photo: Greta sent a live photo
+Messages, photo: Greta shared a live photo
+Messages, photo: You sent a live photo
+Messages, video: Greta sent a video
+Messages, video: Greta shared a video
+Messages, video: You sent a video
+Messages, voice: Greta sent an audio message
+Messages, voice: Greta shared an audio message
+Messages, voice: You sent an audio message
+Messages, sticker: Greta sent a sticker
+Messages, sticker: Greta shared a sticker
+Messages, sticker: You sent a sticker
+Messages, gif: Greta sent a GIF
+Messages, gif: Greta shared a GIF
+Messages, gif: You sent a GIF
+Messages, file: Greta sent an attachment
+Messages, file: Greta shared an attachment
+Messages, file: You sent an attachment
+Messages, file: Greta sent a PDF
+Messages, file: Greta shared a PDF
+Messages, file: You sent a PDF
+Messages, link: Greta sent a link
+Messages, link: Greta shared a link
+Messages, link: You sent a link
+Messages, contact: Greta sent a contact
+Messages, contact: Greta shared a contact
+Messages, contact: You sent a contact
+Messages, contact: Greta sent a contact card
+Messages, contact: Greta shared a contact card
+Messages, contact: You sent a contact card
+Messages, location: Greta sent their current location
+Messages, location: Greta shared their current location
+Messages, location: You sent their current location
+Messages, game: Greta sent a game
+Messages, game: Greta shared a game
+Messages, game: You sent a game
+Messages, poll: Greta sent a poll
+Messages, poll: Greta shared a poll
+Messages, poll: You sent a poll
+Messages, music: Greta sent a song
+Messages, music: Greta shared a song
+Messages, music: You sent a song
+Messages, money: Greta sent you $20 with Apple Cash
+Messages, money: Greta requested $20 with Apple Cash
+Messages, money: Greta sent $20 with Apple Cash
+Messages, money: Apple Cash
+Messages, money: Apple Cash payment
+Messages, money: Apple Cash request
+Messages, money: Greta requested $45
+Messages, money: Apple Cash - $20
+Messages, money: You sent $20 with Apple Cash
+Messages, money: You sent Greta $20 with Apple Cash
+Messages, money: You accepted $20
+Messages, money: You requested $20 with Apple Cash
+Messages, system: Greta started sharing location with you
+Messages, system: Greta started sharing location with you.
+Messages, system: Greta stopped sharing location with you
+Messages, system: Greta stopped sharing their location
+Messages, system: Greta's location sharing ended
+Messages, system: Greta named the conversation “Crew”
+Messages, system: Greta changed the group photo
+Messages, system: Greta removed the group photo
+Messages, system: Greta left the conversation
+Messages, system: Greta left the conversation.
+Messages, system: Greta added Kim to the conversation
+Messages, system: Greta added Kim to the conversation.
+Messages, system: Greta removed Kim from the conversation
+Messages, system: Greta changed the conversation background
+Messages, system: Greta set a new background
+Messages, system: Greta removed the background
+Messages, system: Greta created a poll
+Messages, system: Greta voted for Friday
+Messages, system: Greta added a choice to the poll
+Messages, system: Greta added an option to the poll
+Messages, system: Check In: Greta will let you know when she arrives
+Messages, system: Check In • Arrived
+Messages, system: Greta arrived
+Messages, system: Greta arrived safely
+Messages, system: Greta arrived at Home
+Messages, system: Greta started a Check In
+Messages, system: Greta ended the Check In
+Messages, system: Greta canceled the Check In
+Messages, system: Greta replied to you
+Messages, system: Greta pinned a message
+Messages, system: You started sharing location with Greta
+Messages, system: You started sharing location with Greta.
+Messages, system: You stopped sharing location with Greta
+Messages, system: You named the conversation “Crew”
+Messages, system: You changed the group photo
+Messages, system: You left the conversation
+Messages, system: You added Kim to the conversation
+Messages, system: You removed Kim from the conversation
+Messages, system: You changed the conversation background
+Messages, system: You created a poll
+Messages, system: You replied to Greta
+Messages, system: Text Message
+Messages, system: Text Message • RCS
+Messages, system: Text Message • SMS
+Messages, system: Text Message with “Greta”
+Messages, system: iMessage with Greta
+Messages, system: RCS
+Messages, system: SMS
+Messages, system: Today 7:12 PM
+Messages, system: Yesterday 9:15 AM
+Messages, system: Greta updated their name and photo
+Messages, system: Greta shared their name and photo
+Messages, system: Greta shared their name and photo with you
+Messages, system: Share your name and photo?
+Messages, system: Greta is now using RCS
+Messages, system: Greta changed their phone number
+Messages, system: Update Contact
+Messages, system: Add to Contacts
+Messages, system: 2 Replies
+Messages, system: 1 Reply
+Messages, system: Learn More
+Messages, request: The sender is not in your contact list.
+Messages, request: The sender is not in your contacts
+Messages, request: Report Junk
+Messages, request: Delete and Report Junk
+Messages, request: Unknown Sender
+Messages, request: Maybe: Greta
+Messages, request: Maybe: Greta Brooks
+Messages, alert: New message
+Messages, alert: New message from Greta
+Messages, alert: 2 new messages from Greta
+Messages, alert: 3 new messages
+Messages, alert: iMessage
+Messages, alert: 1 unread message
+Messages, alert: New iMessage
+Messages, alert: New text from Greta
+Messages, alert: Greta texted you
+Messages, alert: Greta sent you a message
+Messages, alert: Greta replied to your message
+Messenger, reaction: Reacted ❤ to your message
+Messenger, reaction: Reacted ❤ to your photo
+Messenger, reaction: Greta reacted ❤ to your message
+Messenger, reaction: Greta reacted ❤ to your message.
+Messenger, reaction: You reacted ❤ to Greta's message
+Messenger, reaction: Reacted 😆 to your message
+Messenger, reaction: Reacted 😆 to your photo
+Messenger, reaction: Greta reacted 😆 to your message
+Messenger, reaction: Greta reacted 😆 to your message.
+Messenger, reaction: You reacted 😆 to Greta's message
+Messenger, reaction: Reacted 😮 to your message
+Messenger, reaction: Reacted 😮 to your photo
+Messenger, reaction: Greta reacted 😮 to your message
+Messenger, reaction: Greta reacted 😮 to your message.
+Messenger, reaction: You reacted 😮 to Greta's message
+Messenger, reaction: Reacted 😢 to your message
+Messenger, reaction: Reacted 😢 to your photo
+Messenger, reaction: Greta reacted 😢 to your message
+Messenger, reaction: Greta reacted 😢 to your message.
+Messenger, reaction: You reacted 😢 to Greta's message
+Messenger, reaction: Reacted 😡 to your message
+Messenger, reaction: Reacted 😡 to your photo
+Messenger, reaction: Greta reacted 😡 to your message
+Messenger, reaction: Greta reacted 😡 to your message.
+Messenger, reaction: You reacted 😡 to Greta's message
+Messenger, reaction: Reacted 👍 to your message
+Messenger, reaction: Reacted 👍 to your photo
+Messenger, reaction: Greta reacted 👍 to your message
+Messenger, reaction: Greta reacted 👍 to your message.
+Messenger, reaction: You reacted 👍 to Greta's message
+Messenger, reaction: Reacted 👎 to your message
+Messenger, reaction: Reacted 👎 to your photo
+Messenger, reaction: Greta reacted 👎 to your message
+Messenger, reaction: Greta reacted 👎 to your message.
+Messenger, reaction: You reacted 👎 to Greta's message
+Messenger, reaction: Reacted 😍 to your message
+Messenger, reaction: Reacted 😍 to your photo
+Messenger, reaction: Greta reacted 😍 to your message
+Messenger, reaction: Greta reacted 😍 to your message.
+Messenger, reaction: You reacted 😍 to Greta's message
+Messenger, reaction: Reacted 🔥 to your message
+Messenger, reaction: Reacted 🔥 to your photo
+Messenger, reaction: Greta reacted 🔥 to your message
+Messenger, reaction: Greta reacted 🔥 to your message.
+Messenger, reaction: You reacted 🔥 to Greta's message
+Messenger, reaction: Reacted 😂 to your message
+Messenger, reaction: Reacted 😂 to your photo
+Messenger, reaction: Greta reacted 😂 to your message
+Messenger, reaction: Greta reacted 😂 to your message.
+Messenger, reaction: You reacted 😂 to Greta's message
+Messenger, reaction: Reacted 🥰 to your message
+Messenger, reaction: Reacted 🥰 to your photo
+Messenger, reaction: Greta reacted 🥰 to your message
+Messenger, reaction: Greta reacted 🥰 to your message.
+Messenger, reaction: You reacted 🥰 to Greta's message
+Messenger, reaction: Reacted 😘 to your message
+Messenger, reaction: Reacted 😘 to your photo
+Messenger, reaction: Greta reacted 😘 to your message
+Messenger, reaction: Greta reacted 😘 to your message.
+Messenger, reaction: You reacted 😘 to Greta's message
+Messenger, reaction: Reacted 🤣 to your message
+Messenger, reaction: Reacted 🤣 to your photo
+Messenger, reaction: Greta reacted 🤣 to your message
+Messenger, reaction: Greta reacted 🤣 to your message.
+Messenger, reaction: You reacted 🤣 to Greta's message
+Messenger, reaction: Reacted 👏 to your message
+Messenger, reaction: Reacted 👏 to your photo
+Messenger, reaction: Greta reacted 👏 to your message
+Messenger, reaction: Greta reacted 👏 to your message.
+Messenger, reaction: You reacted 👏 to Greta's message
+Messenger, reaction: Reacted 🙏 to your message
+Messenger, reaction: Reacted 🙏 to your photo
+Messenger, reaction: Greta reacted 🙏 to your message
+Messenger, reaction: Greta reacted 🙏 to your message.
+Messenger, reaction: You reacted 🙏 to Greta's message
+Messenger, reaction: Greta reacted ❤ to your video
+Messenger, reaction: Greta reacted ❤ to your story
+Messenger, reaction: Greta reacted ❤ to a photo
+Messenger, reaction: Greta Brooks reacted ❤ to your message
+Messenger, reaction: Greta reacted ❤ to your voice message
+Messenger, reaction: Greta reacted ❤ to your sticker
+Messenger, reaction: You reacted ❤ to a message
+Messenger, reaction: You reacted ❤ to Greta's photo
+Messenger, reaction: Greta reacted 😆 to your video
+Messenger, reaction: Greta reacted 😆 to your story
+Messenger, reaction: Greta reacted 😆 to a photo
+Messenger, reaction: Greta Brooks reacted 😆 to your message
+Messenger, reaction: Greta reacted 😆 to your voice message
+Messenger, reaction: Greta reacted 😆 to your sticker
+Messenger, reaction: You reacted 😆 to a message
+Messenger, reaction: You reacted 😆 to Greta's photo
+Messenger, reaction: Greta reacted 😮 to your video
+Messenger, reaction: Greta reacted 😮 to your story
+Messenger, reaction: Greta reacted 😮 to a photo
+Messenger, reaction: Greta Brooks reacted 😮 to your message
+Messenger, reaction: Greta reacted 😮 to your voice message
+Messenger, reaction: Greta reacted 😮 to your sticker
+Messenger, reaction: You reacted 😮 to a message
+Messenger, reaction: You reacted 😮 to Greta's photo
+Messenger, reaction: Greta reacted 😢 to your video
+Messenger, reaction: Greta reacted 😢 to your story
+Messenger, reaction: Greta reacted 😢 to a photo
+Messenger, reaction: Greta Brooks reacted 😢 to your message
+Messenger, reaction: Greta reacted 😢 to your voice message
+Messenger, reaction: Greta reacted 😢 to your sticker
+Messenger, reaction: You reacted 😢 to a message
+Messenger, reaction: You reacted 😢 to Greta's photo
+Messenger, reaction: Greta reacted 😡 to your video
+Messenger, reaction: Greta reacted 😡 to your story
+Messenger, reaction: Greta reacted 😡 to a photo
+Messenger, reaction: Greta Brooks reacted 😡 to your message
+Messenger, reaction: Greta reacted 😡 to your voice message
+Messenger, reaction: Greta reacted 😡 to your sticker
+Messenger, reaction: You reacted 😡 to a message
+Messenger, reaction: You reacted 😡 to Greta's photo
+Messenger, reaction: Greta reacted 👍 to your video
+Messenger, reaction: Greta reacted 👍 to your story
+Messenger, reaction: Greta reacted 👍 to a photo
+Messenger, reaction: Greta Brooks reacted 👍 to your message
+Messenger, reaction: Greta reacted 👍 to your voice message
+Messenger, reaction: Greta reacted 👍 to your sticker
+Messenger, reaction: You reacted 👍 to a message
+Messenger, reaction: You reacted 👍 to Greta's photo
+Messenger, reaction: Greta reacted to your message
+Messenger, reaction: Greta reacted to your message.
+Messenger, reaction: Greta loved your message.
+Messenger, reaction: Greta liked a message
+Messenger, reaction: Greta reacted to your photo
+Messenger, reaction: Greta reacted to your story
+Messenger, reaction: Greta removed their reaction
+Messenger, reaction: Greta removed a reaction from your message
+Messenger, reaction: You reacted to Greta's message
+Messenger, reaction: You liked a message
+Messenger, reaction: You loved a message
+Messenger, reaction: You removed your reaction
+Messenger, reaction: You liked Greta's message
+Messenger, reaction: Reacted to your message
+Messenger, reaction: Liked a message
+Messenger, reaction: Loved a message
+Messenger, photo: Greta sent a photo.
+Messenger, photo: Greta sent you a photo.
+Messenger, photo: Greta shared a photo.
+Messenger, photo: You sent a photo.
+Messenger, photo: Greta sent 2 photos.
+Messenger, photo: Greta sent you 2 photos.
+Messenger, photo: Greta shared 2 photos.
+Messenger, photo: You sent 2 photos.
+Messenger, photo: Greta sent 5 photos.
+Messenger, photo: Greta sent you 5 photos.
+Messenger, photo: Greta shared 5 photos.
+Messenger, photo: You sent 5 photos.
+Messenger, photo: Greta sent a picture.
+Messenger, photo: Greta sent you a picture.
+Messenger, photo: Greta shared a picture.
+Messenger, photo: You sent a picture.
+Messenger, video: Greta sent a video.
+Messenger, video: Greta sent you a video.
+Messenger, video: Greta shared a video.
+Messenger, video: You sent a video.
+Messenger, video: Greta sent 3 videos.
+Messenger, video: Greta sent you 3 videos.
+Messenger, video: Greta shared 3 videos.
+Messenger, video: You sent 3 videos.
+Messenger, voice: Greta sent a voice message.
+Messenger, voice: Greta sent you a voice message.
+Messenger, voice: Greta shared a voice message.
+Messenger, voice: You sent a voice message.
+Messenger, voice: Greta sent an audio message.
+Messenger, voice: Greta sent you an audio message.
+Messenger, voice: Greta shared an audio message.
+Messenger, voice: You sent an audio message.
+Messenger, voice: Greta sent a voice clip.
+Messenger, voice: Greta sent you a voice clip.
+Messenger, voice: Greta shared a voice clip.
+Messenger, voice: You sent a voice clip.
+Messenger, gif: Greta sent a GIF.
+Messenger, gif: Greta sent you a GIF.
+Messenger, gif: Greta shared a GIF.
+Messenger, gif: You sent a GIF.
+Messenger, sticker: Greta sent a sticker.
+Messenger, sticker: Greta sent you a sticker.
+Messenger, sticker: Greta shared a sticker.
+Messenger, sticker: You sent a sticker.
+Messenger, sticker: Greta sent an avatar sticker.
+Messenger, sticker: Greta sent you an avatar sticker.
+Messenger, sticker: Greta shared an avatar sticker.
+Messenger, sticker: You sent an avatar sticker.
+Messenger, link: Greta sent a link.
+Messenger, link: Greta sent you a link.
+Messenger, link: Greta shared a link.
+Messenger, link: You sent a link.
+Messenger, file: Greta sent an attachment.
+Messenger, file: Greta sent you an attachment.
+Messenger, file: Greta shared an attachment.
+Messenger, file: You sent an attachment.
+Messenger, file: Greta sent a file.
+Messenger, file: Greta sent you a file.
+Messenger, file: Greta shared a file.
+Messenger, file: You sent a file.
+Messenger, file: Greta sent a document.
+Messenger, file: Greta sent you a document.
+Messenger, file: Greta shared a document.
+Messenger, file: You sent a document.
+Messenger, location: Greta sent a location.
+Messenger, location: Greta sent you a location.
+Messenger, location: Greta shared a location.
+Messenger, location: You sent a location.
+Messenger, location: Greta sent a live location.
+Messenger, location: Greta sent you a live location.
+Messenger, location: Greta shared a live location.
+Messenger, location: You sent a live location.
+Messenger, location: Greta sent a pin.
+Messenger, location: Greta sent you a pin.
+Messenger, location: Greta shared a pin.
+Messenger, location: You sent a pin.
+Messenger, contact: Greta sent a contact.
+Messenger, contact: Greta sent you a contact.
+Messenger, contact: Greta shared a contact.
+Messenger, contact: You sent a contact.
+Messenger, contact: Greta sent a profile.
+Messenger, contact: Greta sent you a profile.
+Messenger, contact: Greta shared a profile.
+Messenger, contact: You sent a profile.
+Messenger, post: Greta sent a post.
+Messenger, post: Greta sent you a post.
+Messenger, post: Greta shared a post.
+Messenger, post: You sent a post.
+Messenger, post: Greta sent a reel.
+Messenger, post: Greta sent you a reel.
+Messenger, post: Greta shared a reel.
+Messenger, post: You sent a reel.
+Messenger, post: Greta sent a story.
+Messenger, post: Greta sent you a story.
+Messenger, post: Greta shared a story.
+Messenger, post: You sent a story.
+Messenger, post: Greta sent an event.
+Messenger, post: Greta sent you an event.
+Messenger, post: Greta shared an event.
+Messenger, post: You sent an event.
+Messenger, post: Greta sent a page.
+Messenger, post: Greta sent you a page.
+Messenger, post: Greta shared a page.
+Messenger, post: You sent a page.
+Messenger, post: Greta sent a group.
+Messenger, post: Greta sent you a group.
+Messenger, post: Greta shared a group.
+Messenger, post: You sent a group.
+Messenger, post: Greta sent a listing.
+Messenger, post: Greta sent you a listing.
+Messenger, post: Greta shared a listing.
+Messenger, post: You sent a listing.
+Messenger, post: Greta sent an article.
+Messenger, post: Greta sent you an article.
+Messenger, post: Greta shared an article.
+Messenger, post: You sent an article.
+Messenger, music: Greta sent a song.
+Messenger, music: Greta sent you a song.
+Messenger, music: Greta shared a song.
+Messenger, music: You sent a song.
+Messenger, music: Greta sent a playlist.
+Messenger, music: Greta sent you a playlist.
+Messenger, music: Greta shared a playlist.
+Messenger, music: You sent a playlist.
+Messenger, poll: Greta sent a poll.
+Messenger, poll: Greta sent you a poll.
+Messenger, poll: Greta shared a poll.
+Messenger, poll: You sent a poll.
+Messenger, game: Greta sent a game.
+Messenger, game: Greta sent you a game.
+Messenger, game: Greta shared a game.
+Messenger, game: You sent a game.
+Messenger, money: Greta sent a payment.
+Messenger, money: Greta sent you a payment.
+Messenger, money: Greta shared a payment.
+Messenger, money: You sent a payment.
+Messenger, post: Greta shared a story with you
+Messenger, post: Greta shared a reel with you
+Messenger, post: Greta shared a post with you.
+Messenger, money: Greta sent you $20
+Messenger, money: Greta sent you $20.00.
+Messenger, money: Greta requested $20
+Messenger, money: Greta requested $15.50.
+Messenger, money: You sent Greta $20
+Messenger, money: You sent $20
+Messenger, money: You requested $20
+Messenger, wave: Greta waved at you!
+Messenger, wave: Greta waved at you.
+Messenger, wave: Greta waved at you
+Messenger, wave: Greta is waving at you!
+Messenger, wave: Greta waved at you 👋
+Messenger, wave: Greta sent you a wave
+Messenger, wave: Greta sent a wave
+Messenger, wave: Greta Brooks waved at you!
+Messenger, wave: You waved at Greta!
+Messenger, wave: You waved at Greta.
+Messenger, wave: You waved at Greta
+Messenger, wave: You sent a wave
+Messenger, call: You missed a call from Greta.
+Messenger, call: You missed a call from Greta
+Messenger, call: You missed a call
+Messenger, call: Missed call · 7:12 PM
+Messenger, call: You missed a call from Greta at 7:12 PM
+Messenger, call: Missed call at 7:12 PM
+Messenger, call: Missed a call
+Messenger, call: Greta missed your call.
+Messenger, call: Greta missed your call
+Messenger, call: Greta declined your call
+Messenger, call: Call · 12 mins
+Messenger, call: Call 3:12
+Messenger, call: The call ended.
+Messenger, call: You missed a video call from Greta.
+Messenger, call: You missed a video call from Greta
+Messenger, call: You missed a video call
+Messenger, call: Missed video call
+Messenger, call: Missed video call from Greta
+Messenger, call: Missed video call · 7:12 PM
+Messenger, call: You missed a video call from Greta at 7:12 PM
+Messenger, call: Missed video call at 7:12 PM
+Messenger, call: Missed a video call
+Messenger, call: Greta missed your video call.
+Messenger, call: Greta missed your video call
+Messenger, call: Greta declined your video call
+Messenger, call: Video call ended
+Messenger, call: Video call · 12 mins
+Messenger, call: Video call 3:12
+Messenger, call: The video call ended.
+Messenger, call: You missed a audio call from Greta.
+Messenger, call: You missed a audio call from Greta
+Messenger, call: You missed a audio call
+Messenger, call: Missed audio call
+Messenger, call: Missed audio call from Greta
+Messenger, call: Missed audio call · 7:12 PM
+Messenger, call: You missed a audio call from Greta at 7:12 PM
+Messenger, call: Missed audio call at 7:12 PM
+Messenger, call: Missed a audio call
+Messenger, call: Greta missed your audio call.
+Messenger, call: Greta missed your audio call
+Messenger, call: Greta declined your audio call
+Messenger, call: Audio call ended
+Messenger, call: Audio call · 12 mins
+Messenger, call: Audio call 3:12
+Messenger, call: The audio call ended.
+Messenger, call: You missed a video chat from Greta.
+Messenger, call: Greta called you.
+Messenger, call: Greta video chatted you
+Messenger, call: Greta started a video chat.
+Messenger, call: Greta started a call.
+Messenger, call: Greta started an audio call.
+Messenger, call: Greta started a video call
+Messenger, call: Greta joined the call.
+Messenger, call: Greta joined the video chat.
+Messenger, call: Greta left the call.
+Messenger, call: Greta is in the call
+Messenger, call: You declined a call from Greta
+Messenger, call: You declined a video call from Greta
+Messenger, call: You missed 2 calls from Greta
+Messenger, call: 3 missed calls
+Messenger, call: Incoming call from Greta
+Messenger, call: Incoming video call
+Messenger, call: You called Greta.
+Messenger, call: You started a video chat.
+Messenger, call: You started a call.
+Messenger, call: You started an audio call
+Messenger, call: You joined the call.
+Messenger, call: You joined the video chat.
+Messenger, call: You left the call.
+Messenger, call: Greta didn't answer your call
+Messenger, call: No answer
+Messenger, call: Call declined
+Messenger, call: Call canceled
+Messenger, call: Outgoing video call
+Messenger, call: Video call declined
+Messenger, call: The video chat ended.
+Messenger, call: Audio call
+Messenger, call: Video call
+Messenger, call: Ongoing call
+Messenger, call: Tap to join call
+Messenger, call: Join call
+Messenger, call: Join video chat
+Messenger, call: Voice call
+Messenger, call: Video chat ended
+Messenger, call: Audio call 45 secs
+Messenger, call: Video call • 1 hr 5 mins
+Messenger, call: Ongoing video call
+Messenger, call: Audio call · 7:12 PM
+Messenger, unsent: Greta deleted a message
+Messenger, unsent: This message was deleted
+Messenger, unsent: This message was unsent
+Messenger, unsent: Message unsent
+Messenger, unsent: Message deleted
+Messenger, unsent: This message is no longer available because it was unsent by the sender.
+Messenger, unsent: Message unavailable
+Messenger, unsent: This message was removed because it goes against our Community Standards
+Messenger, receipt: Seen
+Messenger, receipt: Seen by Greta
+Messenger, receipt: Seen by everyone
+Messenger, receipt: Seen 7:12 PM
+Messenger, receipt: Seen just now
+Messenger, receipt: Seen yesterday
+Messenger, receipt: Sent
+Messenger, receipt: Sent 3m ago
+Messenger, receipt: Sent 2h ago
+Messenger, receipt: Sent just now
+Messenger, receipt: Delivered 7:12 PM
+Messenger, receipt: Sending
+Messenger, receipt: Sent yesterday
+Messenger, receipt: Seen by Greta at 7:12 PM
+Messenger, receipt: Opened
+Messenger, receipt: Sent 1d ago
+Messenger, receipt: Opened 5m ago
+Messenger, receipt: Received
+Messenger, receipt: Active now
+Messenger, receipt: Active today
+Messenger, receipt: Active yesterday
+Messenger, receipt: Active 5m ago
+Messenger, receipt: Active 2h ago
+Messenger, receipt: Active 1d ago
+Messenger, receipt: Active recently
+Messenger, receipt: Last active 3h ago
+Messenger, receipt: Last seen 7:12 PM
+Messenger, receipt: Last seen today at 7:12 PM
+Messenger, receipt: Last seen recently
+Messenger, receipt: Typing...
+Messenger, receipt: Typing…
+Messenger, receipt: Greta is active now
+Messenger, receipt: Active 12 minutes ago
+Messenger, receipt: Active 1 hour ago
+Messenger, receipt: Greta is recording a voice message
+Messenger, failed: Couldn't send. Tap to try again.
+Messenger, failed: Message not sent
+Messenger, failed: Not sent. Tap to retry.
+Messenger, failed: Failed to send
+Messenger, failed: Didn't send
+Messenger, failed: Didn't send. Tap for options
+Messenger, failed: Message wasn't delivered
+Messenger, failed: Tap to resend
+Messenger, failed: We couldn't send your message
+Messenger, failed: Waiting for connection...
+Messenger, failed: Video failed to send
+Messenger, failed: Photo failed to send
+Messenger, system: You are now connected on Messenger.
+Messenger, system: You're now connected on Messenger
+Messenger, system: You're now connected on Messenger.
+Messenger, system: You can now message and call each other and see info like Active Status and when you've read messages.
+Messenger, system: You can now message and call each other
+Messenger, system: You can now call each other and see information like Active Status and when you've read messages.
+Messenger, system: You're friends on Facebook
+Messenger, system: You are friends on Facebook
+Messenger, system: Greta joined Messenger
+Messenger, system: Greta joined Messenger! Be the first to send a message.
+Messenger, system: Greta is on Messenger!
+Messenger, system: Greta accepted your friend request
+Messenger, system: Greta accepted your friend request.
+Messenger, system: You're now friends with Greta
+Messenger, system: You aren't connected on Facebook
+Messenger, system: You're not friends on Facebook
+Messenger, system: You became friends on Facebook today
+Messenger, system: Lives in Baton Rouge, Louisiana
+Messenger, system: From Gonzales, Louisiana
+Messenger, system: Works at Ochsner Health
+Messenger, system: Studied at LSU
+Messenger, system: Went to Dutchtown High School
+Messenger, system: Joined Facebook in 2009
+Messenger, system: 3 mutual friends
+Messenger, system: 1 mutual friend
+Messenger, system: 12 mutual friends including Kim Lee
+Messenger, system: 2 mutual groups
+Messenger, system: You both live in Baton Rouge, Louisiana
+Messenger, system: You both follow LSU Football
+Messenger, system: You both went to LSU
+Messenger, system: Messages and calls are secured with end-to-end encryption. Only people in this chat can read, listen to, or share them. Learn more.
+Messenger, system: Messages and calls are end-to-end encrypted. No one outside of this chat, not even Meta, can read or listen to them.
+Messenger, system: Messages and calls in this chat are now secured with end-to-end encryption.
+Messenger, system: New messages and calls are secured with end-to-end encryption.
+Messenger, system: This chat is now end-to-end encrypted
+Messenger, system: You started an end-to-end encrypted chat
+Messenger, system: Greta's device changed.
+Messenger, system: No one outside of this chat can read them
+Messenger, system: Only people in this chat can read them
+Messenger, system: Forwarded
+Messenger, system: Forwarded message
+Messenger, system: 3 replies
+Messenger, system: You're in vanish mode
+Messenger, system: Swipe up to turn on vanish mode
+Messenger, system: Swipe up to turn off vanish mode
+Messenger, system: Vanish mode is on
+Messenger, system: Live location ended
+Messenger, system: Greta set your nickname to Babe.
+Messenger, system: Greta set your nickname to Red Beard.
+Messenger, system: Greta set her own nickname to Dee.
+Messenger, system: Greta set the nickname for Kim to K.
+Messenger, system: Greta changed your nickname to Babe
+Messenger, system: Greta cleared your nickname.
+Messenger, system: Greta cleared her own nickname.
+Messenger, system: Greta removed your nickname
+Messenger, system: Greta changed the theme to Love.
+Messenger, system: Greta changed the theme to Tie-Dye.
+Messenger, system: Greta changed the theme to Berry.
+Messenger, system: Greta changed the theme to Citrus.
+Messenger, system: Greta changed the theme to Earth.
+Messenger, system: Greta changed the chat theme to Ocean.
+Messenger, system: Greta changed the chat theme.
+Messenger, system: Greta changed the chat colors.
+Messenger, system: Greta set the quick reaction to ❤.
+Messenger, system: Greta set the quick reaction to 🔥.
+Messenger, system: Greta set the emoji to 😂.
+Messenger, system: Greta changed the quick reaction to 😍
+Messenger, system: Greta changed the emoji to 👍
+Messenger, system: Greta pinned a message.
+Messenger, system: Greta unpinned a message.
+Messenger, system: Greta named the group Crew.
+Messenger, system: Greta changed the group name to Crew.
+Messenger, system: Greta changed the group photo.
+Messenger, system: Greta created the group.
+Messenger, system: Greta created this group.
+Messenger, system: Greta left the group.
+Messenger, system: Greta left the group
+Messenger, system: Greta added Kim to the group.
+Messenger, system: Greta added you to the group.
+Messenger, system: Greta removed Kim from the group.
+Messenger, system: Greta joined the group.
+Messenger, system: Greta joined the group via link.
+Messenger, system: Greta made Kim a group admin.
+Messenger, system: Greta made you an admin
+Messenger, system: Greta removed Kim as a group admin
+Messenger, system: Greta turned on disappearing messages.
+Messenger, system: Greta turned on disappearing messages. New messages will disappear 24 hours after they're sent.
+Messenger, system: Greta turned off disappearing messages.
+Messenger, system: Greta turned on vanish mode.
+Messenger, system: Greta turned off vanish mode.
+Messenger, system: Greta took a screenshot.
+Messenger, system: Greta took a screenshot of the chat
+Messenger, system: Greta set disappearing messages to 24 hours
+Messenger, system: Greta turned off read receipts
+Messenger, system: Greta created a poll: Where to?
+Messenger, system: Greta voted for Friday in the poll
+Messenger, system: Greta voted in the poll
+Messenger, system: Greta changed their vote to Saturday
+Messenger, system: Greta created a plan
+Messenger, system: Greta created a plan: Dinner
+Messenger, system: Greta responded going
+Messenger, system: Greta updated the plan
+Messenger, system: Greta canceled the plan
+Messenger, system: Greta edited a message.
+Messenger, system: Greta replied to themselves
+Messenger, system: Greta replied to a message
+Messenger, system: Greta replied to your story
+Messenger, system: Greta forwarded a message
+Messenger, system: Greta started sharing live location
+Messenger, system: Greta started sharing their live location
+Messenger, system: Greta stopped sharing live location
+Messenger, system: Greta's live location ended
+Messenger, system: Greta updated the message timer
+Messenger, system: Greta added word effects
+Messenger, system: You set the nickname for Greta to Red.
+Messenger, system: You set your nickname to Bear.
+Messenger, system: You set Greta's nickname to Red.
+Messenger, system: You cleared the nickname for Greta.
+Messenger, system: You cleared Greta's nickname
+Messenger, system: You changed the theme to Love.
+Messenger, system: You changed the theme to Aqua.
+Messenger, system: You changed the chat theme.
+Messenger, system: You set the quick reaction to 🔥.
+Messenger, system: You set the emoji to ❤.
+Messenger, system: You changed the emoji to 😂
+Messenger, system: You pinned a message.
+Messenger, system: You unpinned a message
+Messenger, system: You named the group Crew.
+Messenger, system: You changed the group photo.
+Messenger, system: You created the group.
+Messenger, system: You created this group
+Messenger, system: You left the group.
+Messenger, system: You added Greta to the group.
+Messenger, system: You removed Kim from the group.
+Messenger, system: You joined the group
+Messenger, system: You turned on disappearing messages.
+Messenger, system: You turned off disappearing messages.
+Messenger, system: You turned on vanish mode
+Messenger, system: You turned off vanish mode
+Messenger, system: You took a screenshot
+Messenger, system: You created a poll: Where to?
+Messenger, system: You voted for Friday
+Messenger, system: You created a plan
+Messenger, system: You replied to yourself
+Messenger, system: You replied to a message
+Messenger, system: You replied to Greta's story
+Messenger, system: You forwarded a message
+Messenger, system: You started sharing your live location
+Messenger, system: You stopped sharing your live location
+Messenger, request: Greta wants to send you a message
+Messenger, request: Greta wants to send you a message.
+Messenger, request: Greta Brooks wants to send you a message.
+Messenger, request: Greta sent you a message request
+Messenger, request: Greta sent you a friend request
+Messenger, request: Message request
+Messenger, request: New message request
+Messenger, request: New message request from Greta
+Messenger, request: 3 message requests
+Messenger, request: You have a new message request
+Messenger, request: You have a message request from Greta
+Messenger, request: 2 new message requests
+Messenger, request: Greta wants to connect with you
+Messenger, request: Greta would like to send you a message
+Messenger, request: If you reply, Greta will be able to call you and see info like your Active Status and when you've read messages.
+Messenger, request: If you accept, Greta can message you
+Messenger, request: You accepted Greta's request
+Messenger, request: You accepted the message request
+Messenger, request: Greta accepted your message request
+Messenger, request: Do you want to let Greta message you?
+Messenger, request: Greta accepted your request
+Messenger, gone: This person is unavailable on Messenger.
+Messenger, gone: This person is unavailable on Messenger
+Messenger, gone: This person isn't available right now
+Messenger, gone: This person isn't receiving messages right now
+Messenger, gone: You can't reply to this conversation.
+Messenger, gone: You can't reply to this conversation. Learn more
+Messenger, gone: You can't message or call them in this chat, and you won't receive their messages or calls.
+Messenger, gone: You can't message this account
+Messenger, gone: This conversation is no longer available
+Messenger, gone: This account has been deactivated
+Messenger, gone: Greta is unavailable on Messenger
+Messenger, gone: This profile is unavailable
+Messenger, gone: You cannot reply to this conversation
+Messenger, gone: You can't message this person
+Messenger, gone: You can't send messages to this chat
+Messenger, gone: You blocked messages and calls from Greta
+Messenger, gone: You blocked Greta
+Messenger, gone: You've blocked this person
+Messenger, gone: You've blocked messages and calls from this account
+Messenger, gone: You unblocked Greta
+Messenger, gone: You restricted Greta
+Messenger, gone: You reported this conversation
+Messenger, gone: You ignored this conversation
+Messenger, gone: You have blocked this account
+Messenger, alert: Greta sent a message
+Messenger, alert: Greta sent you a message.
+Messenger, alert: Greta messaged you
+Messenger, alert: Greta sent 2 messages
+Messenger, alert: Greta sent you 3 new messages
+Messenger, alert: You have a new message
+Messenger, alert: You have 2 new messages
+Messenger, alert: 2 unread messages
+Messenger, alert: New messages from Greta
+Messenger, alert: Greta mentioned you
+Messenger, alert: Greta mentioned you in the group
+Messenger, alert: Greta sent you a new message
+Messenger, alert: 5 new messages
+Messenger, alert: New messages
+Messenger, alert: You have new messages
+Messenger, alert: 3 messages in 2 chats
+Messenger, alert: Greta Brooks sent you a message
+Messenger, alert: Unread message
+Messenger, alert: 2 messages from Greta
+Facebook Dating, alert: Greta sent you a message in Dating.
+Facebook Dating, alert: Greta sent you a message in Dating
+Facebook Dating, alert: Greta sent you a message on Dating
+Facebook Dating, alert: Greta sent you a message in Facebook Dating
+Facebook Dating, alert: Greta sent a message in Dating
+Facebook Dating, alert: Greta messaged you in Dating
+Facebook Dating, alert: Greta replied to you in Dating
+Facebook Dating, alert: Greta replied to your message in Dating
+Facebook Dating, alert: Greta sent you a new message in Dating.
+Facebook Dating, alert: You have a new message in Dating
+Facebook Dating, alert: You have a new message in Dating.
+Facebook Dating, alert: New message in Dating
+Facebook Dating, alert: 2 new messages in Dating
+Facebook Dating, alert: You have 3 new messages in Dating
+Facebook Dating, alert: Greta sent you 2 messages in Dating
+Facebook Dating, alert: Someone sent you a message in Dating
+Facebook Dating, alert: Someone sent you a message
+Facebook Dating, alert: Betty Lou sent you a message in Dating.
+Facebook Dating, alert: Jo'Anna sent you a message in Dating.
+Facebook Dating, alert: Zoë sent you a message in Dating.
+Facebook Dating, alert: D'Asia sent you a message in Dating.
+Facebook Dating, alert: Lou-Ellen sent you a message in Dating.
+Facebook Dating, match: It's a match!
+Facebook Dating, match: It's a match
+Facebook Dating, match: It's a match with Greta!
+Facebook Dating, match: You matched with Greta
+Facebook Dating, match: You matched with Greta!
+Facebook Dating, match: You matched with Greta in Dating.
+Facebook Dating, match: You matched with Greta in Dating
+Facebook Dating, match: You matched with Greta in Facebook Dating
+Facebook Dating, match: You matched
+Facebook Dating, match: You matched!
+Facebook Dating, match: You've matched with Greta
+Facebook Dating, match: You've matched in Secret Crush!
+Facebook Dating, match: You matched on Dec 21
+Facebook Dating, match: You matched yesterday
+Facebook Dating, match: You matched on 12/21/26
+Facebook Dating, match: You and Greta matched
+Facebook Dating, match: You and Greta matched in Dating
+Facebook Dating, match: You and Greta have matched
+Facebook Dating, match: You have a new match
+Facebook Dating, match: You have a new match in Dating
+Facebook Dating, match: You have a new match in Dating.
+Facebook Dating, match: You have a new match!
+Facebook Dating, match: You got a new match
+Facebook Dating, match: You've got a new match
+Facebook Dating, match: You've got a new match with Greta
+Facebook Dating, match: You have 2 new matches
+Facebook Dating, match: You have 3 matches
+Facebook Dating, match: 2 new matches
+Facebook Dating, match: New match
+Facebook Dating, match: New match!
+Facebook Dating, match: New match: Greta
+Facebook Dating, match: New match with Greta
+Facebook Dating, match: Greta matched with you
+Facebook Dating, match: Greta matched with you in Dating
+Facebook Dating, match: Greta liked you back
+Facebook Dating, match: Greta liked you back!
+Facebook Dating, match: You both liked each other
+Facebook Dating, match: You both matched
+Facebook Dating, like: Greta liked you
+Facebook Dating, like: Greta likes you
+Facebook Dating, like: Greta liked you in Dating
+Facebook Dating, like: Greta liked you in Dating.
+Facebook Dating, like: Greta liked your profile
+Facebook Dating, like: Greta liked your profile in Dating
+Facebook Dating, like: Greta liked your photo
+Facebook Dating, like: Greta liked your photo in Dating
+Facebook Dating, like: Greta liked your answer
+Facebook Dating, like: Greta liked your intro
+Facebook Dating, like: Greta liked your prompt
+Facebook Dating, like: Greta commented on your photo
+Facebook Dating, like: Greta commented on your photo: Nice truck
+Facebook Dating, like: Greta commented on your answer
+Facebook Dating, like: Greta commented on your profile
+Facebook Dating, like: Greta commented on your photo in Dating
+Facebook Dating, like: Greta replied to your answer
+Facebook Dating, like: Greta responded to your prompt
+Facebook Dating, like: Someone liked you
+Facebook Dating, like: Someone liked you!
+Facebook Dating, like: Someone liked you in Dating
+Facebook Dating, like: Someone liked your profile
+Facebook Dating, like: Someone likes you
+Facebook Dating, like: Someone likes you in Dating
+Facebook Dating, like: You have a new like
+Facebook Dating, like: You have a new like in Dating
+Facebook Dating, like: You have 3 new likes
+Facebook Dating, like: You have 3 new likes in Dating
+Facebook Dating, like: You have 12 likes
+Facebook Dating, like: You got a like
+Facebook Dating, like: You got 2 new likes
+Facebook Dating, like: 3 new likes
+Facebook Dating, like: 1 new like
+Facebook Dating, like: 5 likes waiting
+Facebook Dating, like: 3 people liked you
+Facebook Dating, like: 3 people like you
+Facebook Dating, like: 3 people liked you in Dating
+Facebook Dating, like: 3 people liked your profile
+Facebook Dating, like: 7 people liked you this week
+Facebook Dating, like: 2 women liked you
+Facebook Dating, like: See who liked you
+Facebook Dating, like: See who likes you
+Facebook Dating, like: See who likes you in Dating
+Facebook Dating, like: See who liked you in Dating
+Facebook Dating, like: Greta sent you a like
+Facebook Dating, like: Greta sent you a like with a comment
+Facebook Dating, like: Greta sent you a like with a message
+Facebook Dating, like: Someone has a crush on you
+Facebook Dating, like: Someone has a crush on you!
+Facebook Dating, like: A friend has a crush on you
+Facebook Dating, like: A friend added you as a secret crush
+Facebook Dating, like: A friend added you as a secret crush.
+Facebook Dating, like: Someone added you as a Secret Crush
+Facebook Dating, like: Someone added you to their Secret Crush list
+Facebook Dating, like: You have a new Secret Crush
+Facebook Dating, like: You have a secret crush
+Facebook Dating, like: You have 2 secret crushes
+Facebook Dating, like: You're someone's Secret Crush
+Facebook Dating, like: A Facebook friend added you as a Secret Crush
+Facebook Dating, like: 2 friends added you as a Secret Crush
+Facebook Dating, like: New Secret Crush
+Facebook Dating, like: Someone sent you a crush
+Facebook Dating, like: Greta sent you a crush
+Facebook Dating, like: You liked Greta's profile
+Facebook Dating, like: You liked Greta's photo
+Facebook Dating, like: You liked Greta's answer
+Facebook Dating, like: You commented on Greta's photo
+Facebook Dating, like: You commented on Greta's answer
+Facebook Dating, like: You liked Greta in Dating
+Facebook Dating, like: You sent a like
+Facebook Dating, like: You sent a like to Greta
+Facebook Dating, like: You sent Greta a like
+Facebook Dating, like: You added Greta as a Secret Crush
+Facebook Dating, like: You added Greta to your Secret Crush list
+Facebook Dating, like: You sent a crush to Greta
+Facebook Dating, like: You sent Greta a crush
+Facebook Dating, like: You sent a crush
+Facebook Dating, nudge: Your turn
+Facebook Dating, nudge: Your turn!
+Facebook Dating, nudge: Your turn to reply
+Facebook Dating, nudge: Your move
+Facebook Dating, nudge: Your turn to message
+Facebook Dating, nudge: Greta is waiting for your reply
+Facebook Dating, nudge: Greta is waiting for a reply
+Facebook Dating, nudge: Greta is waiting for your message
+Facebook Dating, nudge: Greta is waiting on your reply
+Facebook Dating, nudge: Don't keep Greta waiting
+Facebook Dating, nudge: Don't leave Greta hanging
+Facebook Dating, nudge: Don't keep Greta waiting!
+Facebook Dating, nudge: Say hi to Greta
+Facebook Dating, nudge: Say hi to Greta!
+Facebook Dating, nudge: Say hi to your new match
+Facebook Dating, nudge: Say hi to your new match!
+Facebook Dating, nudge: Say hello to Greta
+Facebook Dating, nudge: Send a message to Greta
+Facebook Dating, nudge: Send a message
+Facebook Dating, nudge: Start the conversation
+Facebook Dating, nudge: Start a conversation with Greta
+Facebook Dating, nudge: Start chatting with Greta
+Facebook Dating, nudge: Start chatting
+Facebook Dating, nudge: Message Greta
+Facebook Dating, nudge: Break the ice
+Facebook Dating, nudge: Break the ice with Greta
+Facebook Dating, nudge: Say hi to your new Facebook friend, Greta.
+Facebook Dating, nudge: You haven't replied to Greta
+Facebook Dating, nudge: You haven't replied to Greta yet
+Facebook Dating, nudge: You haven't messaged Greta yet
+Facebook Dating, nudge: You have 2 conversations waiting
+Facebook Dating, nudge: You have 3 matches waiting
+Facebook Dating, nudge: Finish your Dating profile
+Facebook Dating, nudge: Finish setting up your Dating profile
+Facebook Dating, nudge: New people near you
+Facebook Dating, nudge: New people near you in Dating
+Facebook Dating, nudge: New profiles to see
+Facebook Dating, nudge: New people to meet in Dating
+Facebook Dating, nudge: New suggestions in Dating
+Facebook Dating, nudge: Check out new profiles
+Facebook Dating, nudge: See new suggestions in Dating
+Facebook Dating, nudge: Greta is new in Dating
+Facebook Dating, nudge: Greta is a good match for you
+Facebook Dating, nudge: Greta might be a good match
+Facebook Dating, nudge: Dating Assistant
+Facebook Dating, nudge: Dating Assistant: Ask her about the lake photo
+Facebook Dating, nudge: Dating assistant can help you start the conversation
+Facebook Dating, nudge: Ask Greta about her photo at the lake
+Facebook Dating, nudge: Ask Greta what she likes to cook from her profile
+Facebook Dating, gone: Greta unmatched
+Facebook Dating, gone: Greta unmatched you
+Facebook Dating, gone: Greta unmatched with you
+Facebook Dating, gone: This person unmatched with you
+Facebook Dating, gone: Greta ended the conversation
+Facebook Dating, gone: Greta is no longer available
+Facebook Dating, gone: Greta is no longer available in Dating
+Facebook Dating, gone: Greta isn't available
+Facebook Dating, gone: This person is no longer available
+Facebook Dating, gone: This profile is no longer available
+Facebook Dating, gone: This profile is no longer available in Dating
+Facebook Dating, gone: This match is no longer available
+Facebook Dating, gone: Greta left Dating
+Facebook Dating, gone: Greta left Facebook Dating
+Facebook Dating, gone: Greta deleted their Dating profile
+Facebook Dating, gone: Greta is no longer using Dating
+Facebook Dating, gone: Greta is no longer using Facebook Dating
+Facebook Dating, gone: This match has expired
+Facebook Dating, gone: Your match with Greta has expired
+Facebook Dating, gone: This conversation has ended
+Facebook Dating, gone: This conversation was closed
+Facebook Dating, gone: This profile was deleted
+Facebook Dating, gone: This profile has been removed
+Facebook Dating, gone: Your conversation with Greta has ended
+Facebook Dating, gone: This account is no longer available
+Facebook Dating, gone: You can't message Greta
+Facebook Dating, gone: You can't message this person in Dating
+Facebook Dating, gone: You can't send messages in this conversation
+Facebook Dating, gone: You unmatched
+Facebook Dating, gone: You unmatched with Greta
+Facebook Dating, gone: You unmatched Greta
+Facebook Dating, gone: You blocked this person
+Facebook Dating, gone: You reported this person
+Facebook Dating, gone: You blocked this profile
+Facebook Dating, gone: You reported Greta
+Facebook Dating, photo: Greta sent you a selfie
+Facebook Dating, photo: Greta sent you 2 photos
+Facebook Dating, system: You have 3 things in common
+Facebook Dating, system: You have 2 mutual friends
+Facebook Dating, system: From Prairieville, Louisiana
+Facebook Dating, system: Works at Lamar Advertising
+Facebook Dating, system: Lives in Denham Springs, Louisiana
+Facebook Dating, system: You both like cooking
+Facebook Dating, system: You both like fishing and crawfish
+Facebook Dating, system: You're both from Louisiana
+Facebook Dating, system: You are both from Baton Rouge
+Facebook Dating, system: You both studied at LSU
+
 TOWNS WITH STRAIGHT-LINE MILES FROM BATON ROUGE (405)
 Abbeville, Louisiana: 65
 Abita Springs, Louisiana: 68

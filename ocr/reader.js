@@ -34,6 +34,12 @@ self.onmessage = async (e) => {
   try {
     const version = await ready;
     if (cmd === "ready") return self.postMessage({ id, ok: version });
+    if (cmd === "source") {                     // a big download is read from the phone's own copy, a piece at a time
+      const [file, number, when] = args, name = (file.name || "messages.txt").replaceAll("/", "_");
+      try { py.FS.mkdir("/in"); } catch { /* it is there already */ }
+      py.FS.mount(py.FS.filesystems.WORKERFS, { blobs: [{ name, data: file }] }, "/in");
+      try { return self.postMessage({ id, ok: web.source("/in/" + name, file.name || name, number, when) }); } finally { py.FS.unmount("/in"); }
+    }
     const a = args.map((x) => (x instanceof Uint8Array || Array.isArray(x) ? py.toPy(x) : x));
     const r = out(web[cmd](...a));
     a.forEach((x) => x && x.destroy && x.destroy());

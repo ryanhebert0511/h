@@ -20,6 +20,7 @@ import csv
 import datetime
 import hashlib
 import html
+import html.parser
 import io
 import json
 import math
@@ -31,10 +32,11 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
+import zipfile
 import zlib
 from difflib import SequenceMatcher
 
-VERSION = "3.1.1"
+VERSION = "3.2.0"
 BASE = os.path.dirname(os.path.abspath(globals().get("__file__", "ocr_plus.py")))
 APP_DEFAULT = "Facebook Dating"
 ME, HER, UNK, SYS = "ME", "HER", "?", "SYSTEM"
@@ -1112,7 +1114,53 @@ Reads one frame per screen, and about one a second when the picture never rests
 Saves a video's words as text and as a subtitle file
 Takes MOV, MP4, M4V, WebM, MKV, AVI, 3GP and MPEG videos
 Reads a recording over two minutes as plain words instead of refusing it
-Leaves the phone's own clock out of a video's words""".split("\n")
+Leaves the phone's own clock out of a video's words
+Knows 1,397 lines that Messages, Messenger and Facebook Dating write themselves
+Never takes an everyday message for one of those lines (476 checked)
+Says who reacted, with which emoji and to which words
+Keeps reactions, receipts and notices from counting as an answer you owe
+Leaves out a phone number, plan or question that is only quoted in a reaction
+Knows reactions that were taken back and messages that were unsent, edited or kept
+Takes iMessage effects like Slam or Balloons off the words and notes them
+Puts her on the waiting list when you missed her call, marked call back
+Knows a call she did not pick up from a call that you missed
+Counts a finished call as talked, so nobody owes a reply
+Marks what she sent without words: photo, voice message, GIF, sticker, file, link, location, song, poll, game or money
+Moves a chat back to you when your last message did not send
+Lists new matches, likes, secret crushes, requests and missed calls under New in your apps
+Takes someone who unmatched, left or closed the chat off the waiting list
+Marks message requests, and says when it was a filtered one
+Reads the app's own "is waiting for your reply" as your turn
+Leaves theme, nickname, pin, group, poll and encryption notices out of the talk
+Corrects who said it when the line itself says so
+Reads Facebook's download of your messages as a zip or a folder, JSON form
+Reads Facebook's download of your messages in web page form
+Mends the broken letters and emoji in Facebook's JSON files
+Works out which name in a download is yours
+Keeps each reaction with the message it was put on
+Reads Messenger's download of end-to-end encrypted chats
+Reads the Facebook Dating part of a download, and keeps it off the lists because it holds only your side
+Keeps group chats from a download off the waiting list
+Reads the Messages database from a computer backup or a Mac, without changing it
+Reads messages that the database keeps only in packed form
+Joins tapbacks in the database to their messages, and takes off the removed ones
+Knows failed, unsent, picture-only and group messages in the database
+Reads a live log that a Shortcut fills with new texts and alerts
+Reads the date forms Shortcuts writes
+Keeps a text of several lines together in the live log
+Counts the same alert only once
+Leaves Facebook alerts about posts and groups out, and keeps the Dating ones
+Joins one chat from a download, the live log and screenshots, each message once
+Reads the last 60 days of a download unless you set other days, and always keeps an old message with her number
+Reads everything in the connect folder on every run
+Shows what each of the three apps has handed over (ocrplus connect), with the steps for the rest
+Opens her chat from the last report (ocrplus open NAME), and never sends anything
+Opens a text, a call or FaceTime to her number (ocrplus open NAME call)
+Puts Text, Call, FaceTime, Messenger and Dating buttons on the report page
+Opens the exact Messenger chat when you save her username in the settings
+Never opens the pictures and videos inside a download
+Goes on with the rest when one connected file is broken
+Makes contact cards from numbers in downloads, named with the app they came from""".split("\n")
 
 
 # ---------------------------------------------------------------- dictionary
@@ -1361,6 +1409,17 @@ def similar(a, b):
     return SequenceMatcher(None, a, b).ratio()
 
 
+def alike(a, b, least):
+    """similar(a, b) >= least, but quick when the answer is plainly no."""
+    a, b = despace(a), despace(b)
+    if a == b:
+        return True
+    if not a or not b or 2 * min(len(a), len(b)) < least * (len(a) + len(b)):
+        return False
+    m = SequenceMatcher(None, a, b)
+    return m.quick_ratio() >= least and m.ratio() >= least
+
+
 # ---------------------------------------------------------------- screen wording
 
 CHROME = [
@@ -1400,9 +1459,12 @@ def chrome_kind(text):
     if not d:
         return None if EMOJI_RE.search(text) or "[emoji]" in text else "empty"
     if RECEIPT_RE.match(text.strip()):
-        return "receipt"
+        return "failed" if re.match(r"not ", text.strip(), re.I) else "receipt"
     if NOTIF_RE.match(text.strip()):
         return "notification"
+    e = app_line(text)
+    if e and e["sure"] and e["kind"] in ("receipt", "system", "request", "failed", "gone", "nudge"):
+        return e["kind"]
     if STARTER_RE.search(text):
         return "starter"
     for kind, keys in CHROME:
@@ -2221,7 +2283,7 @@ KIND_RE = [
     ("photo", re.compile(r"^(?:you |[A-Z][\w'\-]+ )?sent (?:a |an |\d+ )(?:photo|picture|video|sticker|gif|attachment|photos|videos)s?\.?$", re.I)),
     ("unsent", re.compile(r"^(?:you |[A-Z][\w'\-]+ )?(?:unsent|removed|deleted) (?:a|this) message\.?$", re.I)),
 ]
-REPLY_HEAD_RE = re.compile(r"^(?:you|[A-Z][\w'\-]+) replied to (?:you|yourself|[A-Z][\w'\-]+|her|a story)\.?\s*", re.I)
+REPLY_HEAD_RE = re.compile(r"^(?:you|[A-Z][\w'\-]+) replied to (?:you|yourself|[A-Z][\w'\-]+|her|a story)\b\.?\s*", re.I)
 APP_HUES = [("Facebook Dating", (142, 101, 242)), ("Messages", (52, 199, 89)), ("Messages", (48, 209, 88))]
 
 
@@ -2427,6 +2489,18 @@ def chat_from_pieces(im, src, pieces, colour, opts):
 def tag_kind(m):
     """Reactions, calls, voice notes, photos and unsent notices are not something she wrote."""
     t = m["text"]
+    fx = FX_TAIL_RE.search(t)
+    if fx and fx.start() > 0:               # 'Happy birthday (Sent with Balloons)'
+        t = m["text"] = t[:fx.start()].strip()
+        m["effect"] = fx.group(1).title()
+    e = app_line(t, m.get("app") or "")
+    if e and e["sure"]:
+        m["kind"], m["event"] = e["kind"], {k: e[k] for k in ("kind", "what", "side", "quote", "emoji")}
+        if e["side"] and m.get("side") in (ME, HER, UNK) and m["side"] != e["side"]:
+            m["needs_review"] = bool(m.get("needs_review") and m["side"] != UNK)
+            m["side"] = e["side"]
+        return m
+    m["event"] = None
     m2 = REPLY_HEAD_RE.match(t)
     if m2 and len(t) > m2.end():
         t = m["text"] = t[m2.end():].strip()
@@ -2499,10 +2573,25 @@ def fill_preview(row, p):
     else:
         row["preview_missing"] = True
     row["assistant"] = bool(re.match(r"dating assistant\b", p, re.I))
+    mark_row(row)
+
+
+def mark_row(row, app=""):
+    """Is this preview something the app wrote? Then it says what, and who did it."""
+    p = row["preview"]
+    e = app_line(p.rstrip("."), app or row.get("app") or "") or app_line(p, app or row.get("app") or "")
+    if e and (e["sure"] or e["kind"] in ("match", "like") or e["kind"] not in QUIET and e["side"] is None):
+        row["kind"], row["event"] = e["kind"], {k: e[k] for k in ("kind", "what", "side", "quote", "emoji")}
+        if e["side"] == ME:
+            row["from_me"] = True
+        elif e["side"] == HER and e["kind"] not in QUIET:
+            row["from_me"] = False
+        return row
     for kind, rx in KIND_RE:
         if rx.search(p):
             row["kind"] = kind
             break
+    return row
 
 
 def label_rows(rows):
@@ -5154,7 +5243,7 @@ def general_chat(im, src, pieces, L, opts):
     above = lambda b: first_her is not None and b[1] > 0.3 * W and 0 <= first_her - b[3] < 0.05 * W and abs(b[0] - L.her_x) < 0.075 * W       # the sender's name over her bubble
     name = head_name([p for p in heads if p.info["y"] < L.top and not above(p.info["box"])], opts, W)
     msgs, day, ts, town, alt, group, sender, notes = [], None, None, "", "", False, None, []
-    stop = False
+    stop, seen = False, []
     span = {}
     for p in pieces:
         if p.role == "foot" or stop:
@@ -5194,6 +5283,12 @@ def general_chat(im, src, pieces, L, opts):
                     foot, stop = c, True
                     break
                 if RECEIPT_RE.match(c) or chrome_kind(c) or screen_word(c):
+                    e = app_line(c)
+                    if e and e["kind"] == "failed" and msgs and msgs[-1]["side"] == ME:
+                        msgs[-1]["receipt"] = "not delivered"
+                    elif e and e["kind"] in ("gone", "request") and (e["sure"] or e["kind"] == "gone"):
+                        seen.append(dict(e, text=c))
+                        continue
                     if msgs and p.role == "gap" and re.match(r"(?:read|seen|delivered)", c, re.I) and msgs[-1]["side"] == ME:
                         msgs[-1]["receipt"] = re.match(r"\w+", c).group(0).lower()
                     continue
@@ -5272,6 +5367,8 @@ def general_chat(im, src, pieces, L, opts):
     out = {"type": "chat", "file": src, "name": name, "messages": msgs, "notes": notes, "town": town,
            "app": general_app(L, foot, [" ".join(t for t, _ in p.lines) for p in heads], opts.get("clocks") and is_wa_colour(L.me or (0, 0, 0)), centred),
            "photo": None, "shot": opts.get("shot_iso")}
+    if seen:
+        out["seen_lines"] = seen
     if group:
         out["group"] = True
         out["people"] = sorted(froms)
@@ -6667,10 +6764,17 @@ def plan_days(text):
 
 
 def annotate(msg, my_number="", ref=None):
+    if "event" not in msg and msg.get("kind", "text") == "text":
+        tag_kind(msg)
     t = msg["text"]
+    if msg.get("event") and msg["kind"] not in ("money", "link", "contact", "like"):
+        msg["text"], hid = hide_secrets(t)  # the app's own words, or a message she only reacted to: no number, plan or question of hers
+        msg["raw"] = hide_secrets(msg["raw"])[0] if hid else msg["raw"]
+        t = ""
     msg["phones"] = [dict({"e164": a, "pretty": b, "check": c}, **phone_facts(a, t)) for a, b, c in find_phones(t, my_number)]
-    msg["text"], hid = hide_secrets(t)
-    if hid:
+    if t:
+        msg["text"], hid = hide_secrets(t)
+    if hid and t:
         t = msg["text"]
         msg["raw"] = hide_secrets(msg["raw"])[0]
         msg["phones"] = [p for p in msg["phones"] if digits_only(p["e164"])[-10:] in digits_only(t)]
@@ -6786,10 +6890,12 @@ def read_chat(lines, src, W=None, H=None, opts=None):
         if st:
             lines = lines[max(st) + 1:]
     ts, cur, cur_side, last = None, [], None, None
-    content = []
+    content, seen = [], []
     for i, L in enumerate(lines):
         c = L["clean"]
         if L["chrome"] or not c:
+            if L["chrome"] in ("gone", "request", "failed"):
+                seen.append(dict(app_line(c) or {"kind": L["chrome"], "what": "", "side": None}, text=c))
             continue
         if not boxes and i == 0 and STATUS_RE.match(c):
             continue
@@ -6836,7 +6942,7 @@ def read_chat(lines, src, W=None, H=None, opts=None):
         m.pop("_y", None)
     for m in msgs:
         annotate(m, opts.get("my_number", ""), when_dt(m["ts"]) or opts.get("shot"))
-    return {"type": "chat", "file": src, "name": name, "messages": msgs, "notes": notes}
+    return dict({"type": "chat", "file": src, "name": name, "messages": msgs, "notes": notes}, **({"seen_lines": seen} if seen else {}))
 
 
 def read_inbox(lines, src, W=None, H=None, opts=None):
@@ -7563,9 +7669,30 @@ def stitch(a, b):
     return len(front) + len(back)
 
 
+def fold(have, new):
+    """Adds messages from another source, each one only once, in time order where the times are known."""
+    for m in new:
+        t = when_dt(m["ts"])
+
+        def near(x):
+            u = when_dt(x["ts"])
+            return not t or not u or abs((t.date() - u.date()).days) <= 1
+        old = next((x for x in have if (x["side"] == m["side"] or UNK in (x["side"], m["side"])) and near(x) and alike(x["text"], m["text"], 0.86)), None)
+        if old is not None:
+            if when_dt(m["ts"]) and "T" in m["ts"] and "T" not in (old["ts"] or ""):
+                old["ts"] = m["ts"]
+            if old["side"] == UNK:
+                old["side"], old["needs_review"] = m["side"], m["needs_review"]
+            continue
+        at = len(have)
+        if when_dt(m["ts"]):
+            at = next((i for i, x in enumerate(have) if when_dt(x["ts"]) and when_dt(x["ts"]) > when_dt(m["ts"])), len(have))
+        have.insert(at, m)
+
+
 def same_person(a, b):
     """Same app, same name and no clash of photos; or the same photo when a name is missing or hidden."""
-    if a["app"] != b["app"]:
+    if a["app"] != b["app"] or a.get("key") and b.get("key") and a["key"] != b["key"]:
         return False
     gap = photo_gap(a.get("photo"), b.get("photo"))
     na, nb = a["name"].lower(), b["name"].lower()
@@ -7581,12 +7708,24 @@ def merge(screens, app=APP_DEFAULT, opts=None):
     for s in screens:
         where = s.get("app") if s.get("app") and not opts.get("app_forced") else app
         if s["type"] == "chat":
-            who = {"name": s["name"], "app": where, "photo": s.get("photo")}
+            who = {"name": s["name"], "app": where, "photo": s.get("photo"), "key": s.get("key", "")}
             c = next((c for c in chats if same_person(c, who)), None)
             if c is None:
                 c = {"name": s["name"] or "Unknown", "app": where, "photo": s.get("photo"), "town": "", "messages": [], "files": [], "notes": [], "shot": None, "group": bool(s.get("group")), "people": s.get("people", []), "number": s.get("number", "")}
                 chats.append(c)
-            had, new = len(c["messages"]), stitch(c["messages"], [dict(m) for m in s["messages"]])
+            fresh = [dict(m) for m in s["messages"]]
+            if c["messages"] and (s.get("imported") or c.get("imported")):
+                fold(c["messages"], fresh)
+                had = new = 0
+            else:
+                had, new = len(c["messages"]), stitch(c["messages"], fresh)
+            c["one_side"] = bool(s.get("one_side")) and (c.get("one_side", True) if had or new == 0 else True)
+            c["imported"] = bool(s.get("imported") or c.get("imported"))
+            c["request"] = c.get("request") or s.get("request", "")
+            c["number"] = c.get("number") or s.get("number", "")
+            c["key"] = c.get("key") or s.get("key", "")
+            c["group"] = bool(c.get("group") or s.get("group"))
+            c.setdefault("seen_lines", []).extend(s.get("seen_lines", []))
             if had and new == len(s["messages"]) and new:
                 c["notes"].append("two screens do not overlap, so messages between them may be missing")
             if c["name"] == "Unknown" and s["name"]:
@@ -7601,7 +7740,7 @@ def merge(screens, app=APP_DEFAULT, opts=None):
             for r in s["rows"]:
                 r = dict(r, app=r.get("app") or where)
                 r["when_iso"] = resolve_when(r["when"], when_dt(r["shot"]))
-                r["nudge"] = is_nudge(r["preview"]) and not r["from_me"]
+                r["nudge"] = is_nudge(r["preview"]) and not r["from_me"] and (r.get("event") or {}).get("what") != "waiting"
                 r["says_name"] = name_said(r["preview"]) if r["hidden_name"] or r["name_missing"] else ""
                 dup = next((o for o in rows if same_row(o, r)), None)
                 if dup is None:
@@ -7657,8 +7796,9 @@ def finish_chat(c, opts):
             if len(both) == 1 and 3 <= len(digits_only(x["text"])) <= 7 and len(digits_only(x["text"] + y["text"])) in (10, 11):
                 y["phones"] = [dict({"e164": both[0][0], "pretty": both[0][1], "check": True}, **phone_facts(both[0][0]))]
     real = [m for m in ms if m["side"] in (ME, HER, UNK)]
-    talk = [m for m in real if m["kind"] not in ("reaction", "unsent")]
+    talk = [m for m in real if m["kind"] not in QUIET]
     last = talk[-1] if talk else None
+    spoke = bool(last and last["kind"] == "call" and (last.get("event") or {}).get("what") in ("done", "going"))
     hers = [m for m in ms if m["side"] in (HER, UNK)]
     book = opts.get("contact_numbers") or {}
     c["numbers"], got = [], set()
@@ -7668,14 +7808,18 @@ def finish_chat(c, opts):
                 got.add(p["e164"])
                 c["numbers"].append(dict(p, side=m["side"], saved=book.get(p["e164"][-10:], "")))
     c["no_reply_draft"] = bool(c["numbers"])
-    c["turn"] = "unknown" if not last or last["side"] == UNK else ("yours" if last["side"] == HER else "hers")
-    k = max([i for i, m in enumerate(talk) if m["side"] == ME], default=-1)
+    c["turn"] = "talked" if spoke else "unknown" if not last or last["side"] == UNK else ("yours" if last["side"] == HER else "hers")
+    k = max([i for i, m in enumerate(talk) if m["side"] == ME or m["kind"] == "call" and (m.get("event") or {}).get("what") in ("done", "going")], default=-1)
     open_ = [m for m in talk[k + 1:] if m["side"] == HER]
     c["open_questions"] = [q for m in open_ for q in m["questions"]]
     c["her_question"] = bool(c["open_questions"])
     c["since"] = next((m["ts"] for m in open_ if when_dt(m["ts"])), None) if c["turn"] == "yours" else None
     c["last_text"] = last["text"] if last else ""
     c["last_kind"] = last["kind"] if last else ""
+    c["missed_call"] = any(m["kind"] == "call" and (m.get("event") or {}).get("what") == "missed" for m in open_)
+    c["not_sent"] = bool(last and last["side"] == ME and last.get("receipt") == "not delivered") or bool(real and real[-1]["kind"] == "failed")
+    gone = [e for e in c.get("seen_lines", []) if e["kind"] == "gone"] + [m["event"] for m in ms[-1:] if m["kind"] == "gone" and m.get("event")]
+    c["gone"] = bool(gone)
     c["stop"] = any(m["stop"] for m in hers)
     c["money"] = list(dict.fromkeys(x for m in hers for x in m["money"]))
     c["handles"] = list(dict.fromkeys(h for m in hers for h in m["handles"]))
@@ -7732,20 +7876,34 @@ def cross_check(res):
     for c in res["chats"]:
         for p in c["numbers"]:
             by_num.setdefault(p["e164"], []).append(c)
-        lines += [(c, m) for m in c["messages"] if m["side"] == HER and len(despace(m["text"])) >= 32]
+        lines += [(c, m, despace(m["text"])) for m in c["messages"] if m["side"] == HER and not c.get("group") and len(despace(m["text"])) >= 32]
     for num, cs in by_num.items():
         if len(cs) > 1:
             for c in cs:
                 c["scam"] += 3
                 c["scam_why"].append("same number as " + ", ".join(o["label"] for o in cs if o is not c))
-    for i, (c, m) in enumerate(lines):
-        for o, n in lines[i + 1:]:
-            if o is not c and similar(m["text"], n["text"]) >= 0.93:
-                for x, y in ((c, o), (o, c)):
-                    why = "same long message as " + y["label"]
-                    if why not in x["scam_why"]:
-                        x["scam"] += 2
-                        x["scam_why"].append(why)
+    parts, pairs = {}, set()                # a letter that differs spoils at most one piece of five, so near-copies share nearly all their pieces
+    for j, (_, _, d) in enumerate(lines):
+        for k in range(0, len(d) - 4, 5):
+            at = parts.setdefault(d[k:k + 5], {})
+            at[j] = at.get(j, 0) + 1
+    for i, (c, _, d) in enumerate(lines):
+        hits = {}
+        for g in {d[k:k + 5] for k in range(len(d) - 4)}:
+            for j, n in parts.get(g, {}).items():
+                hits[j] = hits.get(j, 0) + n
+        for j, n in hits.items():
+            o, size = lines[j][0], len(lines[j][2])
+            if o is not c and size <= len(d) and n >= size // 5 - 0.07 * (size + len(d)) - 0.001 and 2 * size >= 0.93 * (size + len(d)):
+                pairs.add((min(i, j), max(i, j)))
+    for i, j in sorted(pairs):
+        (c, m, _), (o, n, _) = lines[i], lines[j]
+        if alike(m["text"], n["text"], 0.93):
+            for x, y in ((c, o), (o, c)):
+                why = "same long message as " + y["label"]
+                if why not in x["scam_why"]:
+                    x["scam"] += 2
+                    x["scam_why"].append(why)
     for c in res["chats"]:
         c["scam_level"] = scam_level(c["scam"])
 
@@ -7766,9 +7924,9 @@ def waiting(res, now, ignore=(), me_names=()):
     skip = {x.lower() for x in ignore}
     wait, quiet, alone = [], [], []
 
-    def add(name, app, text, since, turn, marks, src, photo=None, rough=False, qs=(), town="", hidden=False):
+    def add(name, app, text, since, turn, marks, src, photo=None, rough=False, qs=(), town="", hidden=False, number=""):
         it = {"name": name, "app": app, "last": text, "since": since, "days": _days(since, now), "marks": marks, "file": src,
-              "photo": photo, "rough": rough, "questions": list(qs), "town": town, "hidden": hidden}
+              "photo": photo, "rough": rough, "questions": list(qs), "town": town, "hidden": hidden, "number": number}
         if name.lower() in skip:
             return
         if "asked you to stop" in marks:
@@ -7784,9 +7942,11 @@ def waiting(res, now, ignore=(), me_names=()):
     for c in res["chats"]:
         if c.get("group") and not (me_names and any(re.search(r"@?\b%s\b" % re.escape(n), c["last_text"], re.I) for n in me_names)):
             continue                        # a group chat waits on nobody in particular
+        if c.get("one_side") or c.get("gone"):
+            continue                        # only your half is known, or she is no longer there to answer
         marks, turn, text, since, src = [], c["turn"], c["last_text"], c["since"], c["files"][0]
         r = fresh.get(c["label"])
-        if r and r["when_iso"] and (c["last_ts"] or "")[:10] < r["when_iso"][:10] and not r["partial"] and r["kind"] != "reaction":
+        if r and r["when_iso"] and (c["last_ts"] or "")[:10] < r["when_iso"][:10] and not r["partial"] and r["kind"] not in QUIET:
             turn, text, src = ("hers" if r["from_me"] else "yours"), r["preview"], r["file"]
             since = c["since"] if turn == "yours" and c["since"] else r["when_iso"]
         rough = not since
@@ -7800,19 +7960,33 @@ def waiting(res, now, ignore=(), me_names=()):
             marks.append("asked you something")
         if c["stop"]:
             marks.append("asked you to stop")
+        if turn == "yours":
+            if c.get("missed_call"):
+                marks.append("she called and you missed it: call back")
+            elif c["last_kind"] in TODO and text == c["last_text"]:
+                marks.append(TODO[c["last_kind"]])
+            if c.get("request"):
+                marks.append("in your message requests" + (", the filtered ones" if c["request"] == "filtered" else "") + ": accept it to answer")
+        if c.get("not_sent") and turn == "hers":
+            turn = "yours"
+            marks.append("your last message did not send: send it again")
         if c.get("number_coming") and turn == "yours":
             marks.append("says her number is here: look at the picture")
         if c.get("miles") is not None and turn == "yours" and c["miles"] >= 90:
             marks.append("about %d miles away" % c["miles"])
-        add(c["label"], c["app"], text, since or c["shot"], turn, marks, src, c["photo"], rough, c["open_questions"], c["town"])
+        add(c["label"], c["app"], text, since or c["shot"], turn, marks, src, c["photo"], rough, c["open_questions"], c["town"], number=c.get("number") or (c["numbers"][0]["e164"] if c["numbers"] else ""))
     for r in res["inbox"]:
-        if r["person"] or r.get("assistant") or r["kind"] == "reaction" or (r["partial"] and not r["preview"]) or r.get("nudge") or r.get("sender_unknown"):
+        if r["person"] or r.get("assistant") or (r["kind"] in QUIET and (r.get("event") or {}).get("what") != "waiting") or (r["kind"] == "call" and (r.get("event") or {}).get("what") in ("done", "going")) or (r["partial"] and not r["preview"]) or r.get("nudge") or r.get("sender_unknown"):
             continue
         if r.get("group") and not (me_names and any(re.search(r"@?\b%s\b" % re.escape(n), r["preview"], re.I) for n in me_names)):
             continue
         marks = []
-        if r["your_turn"]:
+        if r["your_turn"] or r["kind"] == "nudge":
             marks.append("app says your turn")
+        if r["kind"] == "call" and (r.get("event") or {}).get("what") == "missed":
+            marks.append("she called and you missed it: call back")
+        elif r["kind"] in TODO and not r["from_me"]:
+            marks.append(TODO[r["kind"]])
         if STOP_RE.search(r["preview"]):
             marks.append("asked you to stop")
         if "?" in r["preview"] and not r["from_me"]:
@@ -8085,6 +8259,7 @@ def entry_lines():
         L += ["", "%s (%d)" % (title, len(lex(kind)[1]))] + sorted(lex(kind)[1])
     L += ["", "PLAN WORDING (%d), shown as read on Tuesday, December 22, 2026" % len(lex("plans")[1])] + ["%s = %s %s" % (p, d, t) for p, d, t in lex("plans")[1]]
     L += ["", "APP WORDING THAT IS NOT A MESSAGE (%d)" % len(lex("screen")[1])] + ["%s: %s" % (k, p) for line in LEX_SCREEN.strip().split("\n") for k, ps in [line.split("|", 1)] for p in ps.split(";")]
+    L += ["", "LINES FACEBOOK DATING, MESSENGER AND MESSAGES WRITE THEMSELVES (%d)" % len(app_lines())] + ["%s, %s: %s" % (a, k, x) for a, k, _, x in app_lines()]
     ts = [o for v in lex("towns")[1].values() for o in v]
     L += ["", "TOWNS WITH STRAIGHT-LINE MILES FROM BATON ROUGE (%d)" % len(ts)] + ["%s, %s: %d" % (n, STATE_NAMES[st], mi) for n, st, mi in ts]
     return L
@@ -8374,6 +8549,2953 @@ def doc_tool(args):
     return space["main"](list(args))
 
 
+# ---------------------------------------------------------------- Facebook Dating, Messenger and iMessage: lines the apps write themselves
+
+NOT_NAMES = frozenset("""i we they he she it my your our his her their this that these those who what when where why how which did do does has have had is are was were am
+just then and but so if or the a an nor yes no ok okay yeah yep nope lol haha hey hi hello thanks thank sorry please maybe also because after before now today tomorrow tonight
+u im ive id ill dont cant wont didnt mom dad mama momma daddy everyone everybody nobody anybody people guess think thought never always still not all some any one two only even
+glad wish hope got get let lets can could would should will might must as at by for from in of on to up with there here well oh omg wow yesterday somebody""".split())
+SMALL_IN_NAMES = frozenset("de la del van von da di dos das bin al el le st jr sr ii iii of the y e".split())
+NICE_EMOJI = {"loved": "\u2764\ufe0f", "liked": "\U0001F44D", "disliked": "\U0001F44E", "laughed at": "\U0001F602", "emphasized": "\u203c\ufe0f", "questioned": "\u2753",
+              "heart": "\u2764\ufe0f", "like": "\U0001F44D", "dislike": "\U0001F44E", "laugh": "\U0001F602", "exclamation": "\u203c\ufe0f", "question mark": "\u2753"}
+_TIME = (r"(?:just now|now|today|yesterday|(?:(?:today|yesterday|%(day)s|%(mon)s \d{1,2}(?:, \d{4})?|\d{1,2}/\d{1,2}/\d{2,4}),? (?:at )?)?\d{1,2}:\d{2}(?: ?[ap]\.?m\.?)?|%(day)s|%(mon)s \d{1,2}(?:, \d{4})?|"
+         r"\d{1,2}/\d{1,2}/\d{2,4}|\d+ ?(?:s|sec|secs|m|min|mins|minutes?|h|hr|hrs|hours?|d|days?|w|weeks?)(?: ago)?)") % {"day": DAY, "mon": MON}
+_LONG = r"(?:\d+ ?(?:seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|hr|h)(?:,? (?:and )?\d+ ?(?:seconds?|secs?|s|minutes?|mins?|m))?|\d{1,2}:\d{2}(?::\d{2})?)"
+_WHO = r"(?P<who>[+(]{0,2}\d[\d() .\-]{6,18}|[^\W\d_][^\n\"!?:,;]{0,44}?)"
+_TO = r"(?P<to>[+(]{0,2}\d[\d() .\-]{6,18}|[^\W\d_][^\n\"!?:,;]{0,44}?)"
+_WHOSE = r"(?:your|their|his|her|the|an?|this|that|\S+(?: \S+)?'s?)"
+_NOUN = {
+    "photo": r"photos?|pictures?|images?|pics?|selfies?|live photos?",
+    "video": r"videos?|movies?|clips?|video clips?|video messages?",
+    "voice": r"voice (?:messages?|notes?|clips?)|audio (?:messages?|clips?|notes?)|voicemails?",
+    "gif": r"gifs?|animated images?",
+    "sticker": r"stickers?|avatar stickers?|animated stickers?|memojis?|genmojis?",
+    "file": r"files?|documents?|attachments?|pdfs?|pdf documents?",
+    "link": r"links?|websites?|web links?",
+    "location": r"(?:(?:live|current) )?locations?|pins?|maps?",
+    "contact": r"contacts?|contact cards?|phone numbers?|profiles?",
+    "post": r"posts?|reels?|stor(?:y|ies)|events?|pages?|groups?|articles?|notes?|marketplace listings?|listings?|products?|memor(?:y|ies)|ads?|shorts?|fundraisers?|recipes?",
+    "music": r"songs?|playlists?|albums?|podcasts?",
+    "poll": r"polls?",
+    "game": r"games?|game (?:invites?|scores?|challenges?)",
+    "money": r"\$[\d,.]+(?: with apple cash)?|payments?|money|cash|gift",
+    "touch": r"heartbeats?|kiss(?:es)?|taps?|sketch(?:es)?|fireballs?|broken hearts?|digital touch(?: messages?)?|handwritten (?:messages?|notes?)|drawings?|doodles?",
+    "wave": r"waves?",
+}
+_ANY = "|".join(_NOUN.values()) + "|messages?|texts?|repl(?:y|ies)"
+_QUOTE = r"\"(?P<quote>.+?)\"?"
+_THING = r"(?:%s|(?:%s )?(?:\d+ )?(?:%s)(?: from (?:you|%s))?)" % (_QUOTE, _WHOSE, _ANY, _TO.replace("?P<to>", "?:"))
+_CALL = r"(?:(?:facetime|messenger|group|whatsapp)[ -])?(?:(?:audio|video|voice|phone)[ -])?(?:calls?|chats?)|facetime(?: (?:audio|video))?(?: calls?)?"
+_FX = (r"slam|loud|gentle|invisible ink|echo|spotlight|balloons?|confetti|love|hearts?|lasers?|fireworks?|celebration|shooting stars?|sparkles?|big|small|shake|nod|explode|ripple|bloom|jitter")
+
+
+# kind, what, who did it ("who": the name at the front, "me", "her", "app", "flip": the other side of the name at the front), pattern
+_LINES = [
+    # ---- reactions
+    ("reaction", "added", "who", r"(?:{S} )?(?P<verb>loved|liked|disliked|laughed at|emphasi[sz]ed|questioned) {THING}\.?"),
+    ("reaction", "added", "who", r"(?:{S} )?reacted (?:with )?(?P<emo>[^\w\s\"]{1,12}|with a sticker)\s?(?: ?to {THING})?\.?"),
+    ("reaction", "added", "who", r"(?:{S} )?reacted (?:with a sticker )?to {THING}\.?"),
+    ("reaction", "taken back", "who", r"(?:{S} )?removed (?:an? |their |your |the )?(?P<verb>heart|like|dislike|laugh|exclamation|question mark|[^\w\s\"]{1,12})(?: marks?| points?)?(?: reactions?)?(?: from {THING})?\.?"),
+    ("reaction", "taken back", "who", r"(?:{S} )?removed (?:an? |their |your |the )?reactions?(?: from {THING})?\.?"),
+    # ---- calls
+    ("call", "missed", "her", r"(?:you |\d+ )?missed (?:an? |\d+ |her |his )?(?:new )?{CALL}(?: (?:from|with) {TO})?(?:(?:[ ,\-\u00b7\u2022]+|(?: at )){TIME})?\.?"),
+    ("call", "missed", "her", r"{S} (?:tried to|was trying to) (?:call|reach|video chat|facetime)(?: you)?\.?"),
+    ("call", "missed", "her", r"(?:you )?declined (?:an? )?{CALL} from {TO}\.?"),
+    ("call", "missed", "her", r"incoming {CALL}(?: from {TO})?\.?"),
+    ("call", "no answer", "flip", r"{S} (?:missed|declined|didn't answer|did not answer) your {CALL}\.?"),
+    ("call", "no answer", "me", r"(?:{CALL} )?(?:no answer|(?:call )?not answered|{CALL} (?:declined|canceled|cancelled|unanswered)|canceled {CALL}|cancelled {CALL}|outgoing {CALL})(?:[ ,\-\u00b7\u2022]+{TIME})?\.?"),
+    ("call", "done", "who", r"{S} (?:called|video chatted|facetimed) (?:you|{TO})\.?"),
+    ("call", "going", "who", r"{S} (?:started|joined|is in) (?:an? |the )?{CALL}\.?"),
+    ("call", "done", "who", r"{S} left the {CALL}\.?"),
+    ("call", "going", "app", r"(?:ongoing {CALL}|{CALL} in progress|(?:tap )?(?:to )?(?:join|rejoin) (?:the )?{CALL})\.?"),
+    ("call", "done", "app", r"(?:the )?{CALL} (?:has )?ended(?:[ ,.\-\u00b7\u2022]+(?:{LONG}|{TIME}))?\.?"),
+    ("call", "done", "app", r"(?:incoming |outgoing )?{CALL}[ ,:\-\u00b7\u2022]+(?:lasted )?(?:{LONG}|{TIME})\.?"),
+    ("call", "done", "app", r"(?P<type>facetime(?: (?:audio|video|call))?|(?:audio|video|voice|phone) call|call ended)\.?"),
+    # ---- taken back, changed, saved
+    ("unsent", "", "who", r"(?:{S} )?(?:unsent|deleted|took back) (?:an? |this |the )?message\b.*"),
+    ("unsent", "", "her", r"(?:this )?message (?:was )?(?:unsent|deleted|removed|is no longer available|unavailable)\b.*"),
+    ("system", "edited", "who", r"{S} edited (?:an? |this |the |their )?message\.?(?: to \".*)?"),
+    ("system", "edited", "", r"edited(?: to \".*|[ \-\u00b7\u2022]+{TIME})?"),
+    ("system", "kept", "who", r"{S} (?:kept|saved) (?:an? |the |your |this )?(?:%s|message)(?: from (?:you|{TO}))?\.?" % _ANY),
+    # ---- receipts
+    ("receipt", "focus", "her", r"{S} has notifications silenced\.?|notify anyway|delivered quietly"),
+    ("receipt", "read", "me", r"(?:read|seen|opened)(?: by (?:everyone|{TO}))?(?:[ \-\u00b7\u2022]+(?:at )?{TIME})?"),
+    ("receipt", "delivered", "me", r"(?:delivered|sent|sending|received)(?:\.\.\.|\u2026)?(?: quietly| silently| to {TO})?(?:[ \-\u00b7\u2022]+{TIME})?"),
+    ("receipt", "delivered", "me", r"sent (?:as|via|with|by) (?:an? )?(?:text message|sms|mms|rcs|satellite|siri|imessage)(?:[ \-\u00b7\u2022]+{TIME})?"),
+    ("receipt", "typing", "her", r"{S} is (?:typing|recording(?: an?)?(?: audio| voice)?(?: message)?)(?:\.\.\.|\u2026)?|typing(?:\.\.\.|\u2026)?"),
+    ("receipt", "active", "her", r"(?:{S} is )?active(?: now| today| yesterday| recently|(?: {TIME}))?|(?:last (?:seen|active)|was active) (?:(?:at |on )?{TIME}|recently)"),
+    ("failed", "", "me", r"(?:message |imessage |photo |video |your message )?(?:was )?(?:not delivered|failed to send|couldn't (?:be )?sen[dt]|didn't send|not sent|wasn't delivered|could not be sent|send failure|message send failure)(?:[ .!,\-\u00b7\u2022]+(?:tap (?:to|for) .*|try again.*|click .*))?[.!]?"),
+    ("failed", "", "me", r"(?:tap to (?:retry|resend|try again)|try again|waiting for (?:network|connection)(?:\.\.\.|\u2026)?|we (?:couldn't|could not) send (?:this|your) message.*)[.!]?"),
+    # ---- effects that show as words
+    ("system", "effect", "", r"\(?sent with (?:the )?(?P<fx>{FX})(?: effect)?\)?\.?|replay|(?P<fx2>{FX}) effect"),
+    # ---- pictures, sound and the rest
+    ("wave", "", "who", r"{S} (?:waved at|is waving at|waved to|sent a wave to) (?:you|{TO})(?:[!.]|\s*\U0001F44B)*"),
+    ("wave", "", "who", r"{S} sent (?:you )?a wave[!.]?"),
+    ("touch", "", "her", r"(?P<n1>%s)" % _NOUN["touch"].replace("taps?|", "").replace("kiss(?:es)?|", "").replace("drawings?|doodles?", "digital touch")),
+    ("money", "", "who", r"{S} (?:sent|requested|paid|accepted|asked for)(?: you| {TO})? (?P<sum>\$[\d,.]+)(?: (?:with|in|via) apple cash| on messenger)?\.?"),
+    ("money", "", "her", r"apple cash(?: payment| request)?(?:[ \-\u00b7\u2022]+\$[\d,.]+)?"),
+    # ---- requests, blocks and people who are gone
+    ("request", "", "her", r"(?:{S} (?:wants to (?:send you a message|message you|connect with you|chat)|sent you a (?:message|friend) request|would like to send you a message)|(?:new |you have an? (?:new )?|\d+ (?:new )?)?message requests?(?: from {TO})?)\.?"),
+    ("request", "unknown sender", "her", r"(?:the sender is not in your contact(?:s| list)|report junk|delete and report junk|filtered as unknown sender|unknown sender|maybe: {TO})\.?"),
+    ("request", "", "app", r"if you (?:reply|accept).{0,20}(?:will|can|be able to).*|you accepted (?:{TO}'s|the|this) (?:message )?request\.?|{S} accepted your (?:message )?request\.?|do you want to let {TO} (?:message|send) you.*"),
+    ("gone", "", "me", r"you(?: have|'ve)? (?:unmatched(?: with)?|blocked|reported|unblocked|restricted|ignored)(?: messages(?: and calls)? from)? (?:this (?:person|account|conversation|profile|contact|match)|{TO})\.?|you unmatched\.?"),
+    ("gone", "", "app", r"(?:this person|{S}) (?:is|isn't|is not) (?:unavailable|available|no longer available|receiving messages(?: right now)?)(?: on messenger| on dating| in dating| at this time| right now| in facebook dating)?\.?"),
+    ("gone", "", "app", r"you can(?:'t|not) (?:reply to|message or call|message|send messages (?:to|in)|contact).*"),
+    ("gone", "", "app", r"(?:{S} |this person )?(?:unmatched(?: with)?(?: you)?|ended (?:the|this) (?:conversation|chat|match)|(?:left|deleted (?:their|his|her)) (?:facebook )?dating(?: profile| account)?)\.?|{S} (?:is|are) no longer (?:using|on|in) (?:facebook )?dating\.?"),
+    ("gone", "", "app", r"(?:this (?:profile|account|match|conversation|person|user|chat)|(?:the|your) (?:match|conversation|chat)(?: with {TO})?) (?:is|has|was) (?:been )?(?:no longer available|unavailable|not available|deactivated|deleted|removed|ended|expired|closed|locked)(?: (?:on|in|at|right|because|anymore|and|by|due|after)\b.*)?[.!]?(?: learn more\.?)?"),
+    # ---- Facebook Dating
+    ("match", "", "app", r"(?:it's a match[!.]?(?: with {TO})?|you(?:'ve| have|'re| are)? (?:both )?matched(?: with {TO})?(?: (?:in|on) (?:facebook )?dating| in secret crush| on {TIME}| {TIME})?|you and {TO} (?:have )?matched(?: (?:in|on) (?:facebook )?dating)?|you(?:'ve got| have|'ve| got) (?:an? |\d+ )?(?:new )?match(?:es)?(?: (?:in|on) (?:facebook )?dating| with {TO})?|new match(?:es)?(?:[!:]| with)?(?: {TO})?|{S} (?:matched with you|liked you back)(?: (?:in|on) (?:facebook )?dating)?|\d+ new matches|you both liked each other)[!.]?"),
+    ("like", "", "her", r"see who (?:likes|liked) you(?: (?:in|on) (?:facebook )?dating)?[!.]?"),
+    ("like", "", "her", r"(?:{S} (?:likes?|liked) (?:you|your (?:profile|photos?|picture|answer|prompt|dating profile|intro|video|story|comment))(?: (?:in|on) (?:facebook )?dating)?|{S} (?:commented on|replied to|responded to) your (?:profile|photo|picture|answer|prompt|dating profile|intro)(?: (?:in|on) (?:facebook )?dating)?(?:: ?.*)?|(?:you have |you've got |you got )?(?:an? |\d+ )(?:new )?likes?(?: (?:in|on) (?:facebook )?dating| waiting| this week| today)?|\d+ (?:new )?(?:people|persons?|women|singles) (?:like|liked|likes) you(?:r profile)?(?: (?:in|on) (?:facebook )?dating| this week| today)?|{S} sent you a like(?: with a (?:comment|message))?(?: (?:in|on) (?:facebook )?dating)?)[!.]?"),
+    ("like", "secret crush", "her", r"(?:(?:{S}|a friend|a facebook friend|somebody|\d+ (?:people|friends)) (?:has a crush on you|(?:has |have )?added you (?:as|to) (?:an? |their )?secret crush(?:es)?(?: list)?|sent you a crush|(?:have|has) a secret crush on you)|you have (?:an? (?:new )?|\d+ (?:new )?)secret crush(?:es)?|you're someone's secret crush|new secret crush)[!.]?"),
+    ("like", "", "me", r"you (?:liked|like|commented on|sent a like to|added) (?:{TO}'s? (?:profile|photo|picture|answer|prompt|dating profile|intro|story)|{TO} (?:as|to) (?:an? |your )?secret crush(?:es)?(?: list)?)(?: (?:in|on) (?:facebook )?dating)?[.!]?|you sent (?:a like|a crush)(?: to {TO})?\.?|you sent {TO} a (?:like|crush)\.?|you liked {TO} (?:in|on) (?:facebook )?dating\.?"),
+    ("nudge", "waiting", "app", r"(?:(?:your turn|your move)(?: to (?:reply|message|say something))?|{S} is waiting (?:for|on) (?:your|a) (?:reply|message|response)|(?:don't|do not) (?:keep|leave) {TO} (?:waiting|hanging)|you haven't (?:replied to|messaged) {TO}(?: yet)?|you have \d+ (?:conversations?|matches|chats?) waiting(?: for a reply)?)[!.]?"),
+    ("nudge", "", "app", r"(?:(?:say (?:hi|hello)|send a message|start (?:a|the) conversation|start chatting|message|reply|break the ice)(?: (?:to|with|back to))?(?: your new (?:match|facebook friend|messenger contact)(?:es)?)?,?(?: {TO})?|finish (?:setting up )?your dating profile|new (?:people|profiles|singles|suggestions) (?:near you|to (?:see|meet)|in your area)(?: (?:in|on) (?:facebook )?dating)?|(?:(?:check out|see) (?:your )?new (?:suggestions|profiles|people)|new suggestions)(?: (?:in|on) (?:facebook )?dating)?|{S} is new (?:in|on|to) (?:facebook )?dating|{S} (?:is|might be) (?:a good match|someone you might like)(?: for you)?)[!.]?"),
+    ("nudge", "", "app", r"dating assistant\b.*|ask {TO} (?:about|what|how|where|if)\b.*(?:profile|photo|interest).*"),
+    # ---- a message came in, but only the alert was seen
+    ("alert", "", "her", r"(?:{S} (?:sent (?:you )?an? (?:new )?message|messaged you|texted you|replied(?: to your message)?|replied to you(?= (?:in|on) )|sent (?:you )?\d+ (?:new )?messages|mentioned you)(?: (?:in|on) (?:facebook dating|dating|messenger|facebook|messages|a comment|the group|{TO}))?|(?:you have )?(?:an? )?(?:new|\d+ (?:new|unread)?|unread) ?(?:messages?|texts?|imessages?|chats?)(?: from {TO}| (?:in|on) (?:facebook )?dating| in \d+ (?:chats|conversations))?|(?:imessage|new notification|message preview hidden))[!.]?"),
+    # ---- the app talking about the chat
+    ("system", "connected", "app", r"(?:you(?:'re| are) (?:now )?(?:connected on messenger|friends on facebook|friends with {TO}|connected)|you can now (?:message and call|message|call|chat with|see).*|{S} (?:joined|is (?:now )?on) messenger(?:[!.].*)?|you aren't connected.*|you're not friends.*|{S} (?:accepted|confirmed) your friend request|you became friends.*)[!.]?"),
+    ("system", "about her", "app", r"(?:lives in|from|works at|worked at|studied at|studies at|went to|goes to|joined facebook in|\d+ mutual (?:friends?|groups?)|you(?:'re| are) both (?:in|from|friends with)|you both (?:follow|like|live in|went to|know|studied at|work at)|you have \d+ (?:mutual|things in common))\b.{0,90}"),
+    ("system", "encryption", "app", r"(?:messages and calls|messages|calls|this chat|chats?|your messages|new messages)[^\"]{0,40}(?:end-to-end encrypt|secured with|encrypted).*|no one outside of this chat.*|only people in this chat.*|you started an? end-to-end encrypted chat.*|{S}'s? (?:device|key)s? changed.*|learn more"),
+    ("system", "nickname", "who", r"{S} (?:set|changed|cleared|removed) (?:{TO}'s?|your|his own|her own|their own|the|their|his|her|their own) nickname(?: for {TO})?(?: to .+)?\.?"),
+    ("system", "nickname", "who", r"{S} set (?:the|his|her|their) (?:own )?nickname(?: for {TO})? to .+"),
+    ("system", "look", "who", r"{S} (?:changed|set|updated|turned (?:on|off)|removed|reset|picked|chose) (?:the |a |a new |this )?(?:chat |group |conversation )?(?:(?:chat )?theme|colou?rs?|quick reaction|emoji|chat emoji|background|wallpaper|word effects?|group photo|photo|picture|name|group name|bubble colou?r)(?: (?:for|of) .+)?(?: (?:to|as) .+| from .+)?\.?"),
+    ("system", "look", "who", r"{S} (?:named|renamed) (?:the )?(?:group|conversation|chat)(?: .+)?\.?"),
+    ("system", "disappearing", "who", r"{S} (?:turned (?:on|off)|updated|set|changed) (?:the )?(?:disappearing messages|vanish mode|message timer|secret conversation|message expiration|(?:message )?approvals?|read receipts|chat history)(?: .+|\. .+)?\.?|you're in vanish mode.*|(?:swipe|pull) up to turn (?:on|off) vanish mode|new messages (?:will )?disappear.*|{S} took a screenshot(?: of (?:the|this|your) (?:chat|conversation|messages?))?\.?|vanish mode (?:is )?(?:on|off)\.?"),
+    ("system", "pinned", "who", r"{S} (?:pinned|unpinned|bookmarked) (?:an? |the |this |\d+ )?(?:message|chat|conversation|photo|link)s?(?: .+)?\.?"),
+    ("system", "group", "who", r"{S} (?:created|made|started|joined|left) (?:the |this |a |an |a new )?(?:group|conversation|chat|community|group chat)(?: (?:chat|via .+|using .+|named .+|with {TO}|by .+|from .+))?\.?"),
+    ("system", "group", "who", r"{S} (?:added|removed|invited|made) {TO} (?:to|from|as|a) (?:the |this |a |an |group )?(?:group|conversation|chat|group chat|community|admin|group admin|moderator|an? admin)(?: admin)?\.?"),
+    ("system", "group", "who", r"{S} (?:made|removed) {TO} (?:as )?(?:the |an? )?(?:group )?(?:admin|moderator)\.?"),
+    ("system", "look", "who", r"{S} (?:added|removed|changed) (?:the )?word effects?(?: .+)?\.?"),
+    ("system", "poll", "who", r"{S} (?:created a poll|voted|changed (?:their|his|her|your) vote|added (?:an? |\d+ )?(?:option|choice)s?|removed (?:their|your|an?) vote|closed the poll|updated the poll)(?:[ :].+)?"),
+    ("system", "plan", "who", r"{S} (?:created|updated|changed|named|deleted|canceled|cancelled|responded|set|added) (?:an? |the )?(?:plan|event|reminder|going|can't go|maybe|going to the (?:plan|event))\b.*"),
+    ("system", "sharing", "who", r"{S} (?:started|stopped) sharing (?:(?:their|his|her|your|a) )?(?:live )?location(?: with (?:you|{TO}))?\.?|{S}'s? (?:live )?location (?:sharing )?(?:has )?(?:ended|expired|stopped)\.?|live location (?:ended|shared)\.?"),
+    ("system", "check in", "her", r"check in(?::| -| \u2022).*|{S} (?:arrived(?: safely)?(?: at .+)?|started a check in|ended (?:the|a) check in|has arrived(?: at .+)?|canceled (?:the )?check in)\.?"),
+    ("system", "line type", "app", r"(?:text message|imessage|rcs|sms)(?: (?:\u2022|\u00b7|-) (?:rcs|sms|mms|imessage))?(?: with \"?{TO}\"?)?|(?:today|yesterday|imessage|text message)[ \-\u00b7\u2022]+{TIME}|{S} (?:changed (?:their |his |her )?(?:phone )?number(?: to .+)?|is now using rcs|updated (?:their|his|her) name and photo)\.?"),
+    ("system", "name and photo", "app", r"(?:share your name and photo\??|{S} (?:shared|updated) (?:their|his|her) name and photo(?: with you)?|update (?:contact|{TO}'s? contact card)|add to contacts\??)\.?"),
+    ("system", "reply label", "who", r"{S} (?:replied to|forwarded) (?:themselves|yourself|himself|herself|a message|a story|your story|{TO}'s story|an? .+ from .+)\.?|forwarded(?: message)?|\d+ repl(?:y|ies)|in reply to .+"),
+    ("system", "answer label", "who", r"{S} replied to (?:you|{TO})\.?"),
+]
+_LINES += [(k, "", "who", r"{S} (?:sent|shared|forwarded|posted|dropped|recorded)(?: (?:you|you both|{TO}))??(?: (?:with )?(?:you|{TO}))?? (?:an? |the |his |her |their |your |a new |\d+ |some |\d+ new )?(?:%s)(?: (?:to|with|in) (?:you|the (?:group|chat)|your story|{TO}))?[.!]?" % n)
+           for k, n in _NOUN.items() if k not in ("wave",)]
+_LINES += [(k, "", "", r"(?:attachment: )?(?:(?:an? |\d+ |new )?(?:%s)|(?:an? |\d+ )(?:%s))(?: \u2022 .+| \- .+| \u00b7 .+|\s?\(?{LONG}\)?)?" % (n, n))
+           for k, n in (("photo", r"photos?|images?|live photo"), ("video", r"videos?|movies?"), ("voice", _NOUN["voice"]), ("gif", r"gifs?"), ("sticker", r"stickers?"), ("file", r"attachments?|pdf documents?|files?|documents?"),
+                        ("location", r"(?:live |current )location|shared location"), ("contact", r"contact card"), ("post", r"shared (?:post|reel|story|link)|reel"), ("game", r"game (?:invite|challenge)"))]
+LINE_RULES = []
+QUIET = frozenset("reaction unsent receipt system failed gone nudge like match request".split())   # nobody is owed a reply for these
+TODO = {"photo": "she sent a photo", "video": "she sent a video", "voice": "she sent a voice message: listen", "gif": "she sent a GIF", "sticker": "she sent a sticker", "file": "she sent a file",
+        "link": "she sent a link: check it before you tap", "location": "she sent her location", "contact": "she sent a contact", "post": "she shared a post", "music": "she sent a song", "poll": "she sent a poll",
+        "game": "she sent a game", "money": "about money: careful", "touch": "she sent a touch", "wave": "she waved: say hi", "alert": "open the chat: only the alert was seen"}
+
+
+def _side_of(name):
+    """(side, name) for the name an app puts at the front of a line, or None when it is an ordinary word, not a name."""
+    s = (name or "").strip()
+    low = s.lower().rstrip(".")
+    if low in ("you", "you've", "you have"):
+        return ME, ""
+    if low in ("someone", "a friend", "a facebook friend", "facebook user", "this person", "a match", "your match", "unknown", "somebody"):
+        return HER, ""
+    if re.match(r"^[+(]{0,2}\d[\d() .\-]+$", s):
+        return (HER, s) if 7 <= len(digits_only(s)) <= 15 else None
+    toks = s.split()
+    if not 1 <= len(toks) <= 5:
+        return None
+    for n, t in enumerate(toks):
+        word = re.sub(r"[^\w]", "", t).lower()
+        if not word or (n == 0 and (word in NOT_NAMES or re.fullmatch(r"(?:%s)s?" % DAY, t, re.I))):
+            return None
+        if n and word in NOT_NAMES and word not in SMALL_IN_NAMES:
+            return None
+        c = t.lstrip("(\"'")[:1]
+        if c.isalpha() and c.lower() != c.upper() and not c.isupper() and not (n and word in SMALL_IN_NAMES):
+            return None
+        if not c.isalnum() and not EMOJI_RE.search(t) and ord(c or " ") < 128:
+            return None
+    return HER, s
+
+
+def _rules():
+    if not LINE_RULES:
+        for kind, what, by, src in _LINES:
+            for tag, group in (("{S}", _WHO), ("{TO}", _TO), ("{THING}", _THING), ("{TIME}", _TIME), ("{LONG}", _LONG), ("{CALL}", "(?:%s)" % _CALL), ("{FX}", _FX)):
+                src = src.replace(tag, group)
+            for g in ("who", "to", "quote"):        # one pattern may name her twice, so each place gets its own number
+                n = iter(range(1, 99))
+                src = re.sub(r"\(\?P<%s>" % g, lambda m, g=g, n=n: "(?P<%s%d>" % (g, next(n)), src)
+            LINE_RULES.append((kind, what, by, re.compile(src, re.I)))
+    return LINE_RULES
+
+
+def app_line(text, app=""):
+    """What the app itself is saying in this line, or None when a person wrote it.
+    {kind, what, side (who did it, or None), name, quote, emoji, sure}. sure is False for words a person may well type herself."""
+    t = re.sub(r"\s+", " ", straighten(norm_unicode(str(text or "")))).strip()
+    if not t or len(t) > 400:
+        return None
+    rules = _rules()
+    if "dating" in app.lower() or re.search(r"\b(?:in|on) (?:facebook )?dating\b|\b(?:profile|prompt|intro)\b", t, re.I):
+        rules = sorted(rules, key=lambda r: r[0] != "like")
+    for kind, what, by, rx in rules:
+        m = rx.fullmatch(t)
+        if not m:
+            continue
+        g = {k: v for k, v in m.groupdict().items() if v}
+        side, name, bad, front = None, "", False, False
+        for k in sorted(g):
+            if not re.match(r"(?:who|to)\d", k):
+                continue
+            if k.startswith("to") and g[k].lower() == "you":
+                continue
+            got = _side_of(g[k])
+            if got is None:
+                bad = True
+                break
+            if k.startswith("who"):
+                side, name, front = got[0], got[1] or name, True
+            else:
+                name = name or got[1]
+        if bad:
+            continue
+        side = {"me": ME, "her": HER, "app": None, "flip": {ME: HER, HER: ME}.get(side)}.get(by, side)
+        verb = (g.get("verb") or "").lower().replace("emphasised", "emphasized")
+        emo = g.get("emo") or NICE_EMOJI.get(verb) or (verb if verb and not re.search(r"\w", verb) else "")
+        sure = not MAYBE_RE.fullmatch(t) and ((front and side == HER) or not LOOSE_RE.match(t))
+        return {"kind": kind, "what": what, "side": side, "name": re.sub(r"[ .]+$", "", name), "quote": (g.get("quote1") or "").strip(),
+                "emoji": "" if emo.startswith("with") else emo, "sure": sure}
+    return None
+
+
+# words the apps show that a person may also type: they count only outside her bubble
+MAYBE_RE = re.compile(r"(?:replay|edited|read|seen|sent|sending|received|opened|delivered|try again|your (?:turn|move)(?: to \w+)?|learn more|no answer|not answered|typing|slam|loud|gentle|echo|love|big|small|shake|nod|explode|ripple|bloom|jitter|"
+                      r"photos?|pictures?|images?|videos?|movies?|gifs?|stickers?|files?|attachments?|documents?|reel|heartbeats?|fireballs?|broken hearts?|sketch(?:es)?|start chatting|send a message|start (?:a|the) conversation|break the ice|"
+                      r"rcs|sms|imessage|text message|facetime(?: \w+)?|(?:audio|video|voice|phone) (?:call|chat)|(?:tap to )?(?:join|rejoin) (?:the )?(?:\w+ )?(?:call|chat|facetime)|(?:the )?(?:\w+ )?(?:call|chat) (?:ended|declined|canceled|cancelled)|maybe: .*|forwarded(?: message)?|\d+ repl(?:y|ies)|"
+                      r"new (?:message|match|text|like)s?|you (?:both )?matched|it's a match|you both liked each other|apple cash|voicemail|"
+                      r"(?:couldn't|didn't) send|not sent|failed to send|in reply to .*)[.!\u2026]*", re.I)
+LOOSE_RE = re.compile(r"(?:lives in|from|works at|worked at|studied at|studies at|went to|goes to|you're both|you are both|you both|message|reply|say (?:hi|hello)|ask|start chatting with|start a conversation with|send a message to|"
+                      r"(?:loved|liked|disliked|questioned|laughed at|emphasi[sz]ed) (?:the|his|her|their|that|this|your)|you voted|you started an? (?:chat|conversation)|read|seen|sent|opened|received|you're friends|you are friends|you can(?:'t|not)|you can now|today|yesterday|if you (?:reply|accept)|"
+                      r"no one outside|only people|do you want)(?!\w)", re.I)
+FX_TAIL_RE = re.compile(r"\s*\(sent with (?:the )?(%s)(?: effect)?\)\s*$" % _FX, re.I)
+
+
+def owes(kind, what=""):
+    """Does this line, coming from her, leave you owing an answer?"""
+    return kind not in QUIET and not (kind == "call" and what != "missed")
+
+
+LEX_CONNECT = """Messages|reaction|-|Loved “See you at 7”
+Messages|reaction|-|Loved an image
+Messages|reaction|-|Loved 2 images
+Messages|reaction|-|Loved a movie
+Messages|reaction|-|Loved an audio message
+Messages|reaction|-|Loved an attachment
+Messages|reaction|-|Loved a sticker
+Messages|reaction|-|Loved a link
+Messages|reaction|-|Loved a location
+Messages|reaction|-|Loved a contact
+Messages|reaction|-|Loved a video
+Messages|reaction|-|Loved a photo
+Messages|reaction|HER|Greta loved “See you at 7”
+Messages|reaction|HER|Greta loved an image
+Messages|reaction|HER|Greta loved your message
+Messages|reaction|HER|(225) 555-0142 loved “See you at 7”
+Messages|reaction|ME|You loved “See you at 7”
+Messages|reaction|ME|You loved an image
+Messages|reaction|ME|You loved an audio message
+Messages|reaction|-|Liked “See you at 7”
+Messages|reaction|-|Liked an image
+Messages|reaction|-|Liked 2 images
+Messages|reaction|-|Liked a movie
+Messages|reaction|-|Liked an audio message
+Messages|reaction|-|Liked an attachment
+Messages|reaction|-|Liked a sticker
+Messages|reaction|-|Liked a link
+Messages|reaction|-|Liked a location
+Messages|reaction|-|Liked a contact
+Messages|reaction|-|Liked a video
+Messages|reaction|-|Liked a photo
+Messages|reaction|HER|Greta liked “See you at 7”
+Messages|reaction|HER|Greta liked an image
+Messages|reaction|HER|Greta liked your message
+Messages|reaction|HER|(225) 555-0142 liked “See you at 7”
+Messages|reaction|ME|You liked “See you at 7”
+Messages|reaction|ME|You liked an image
+Messages|reaction|ME|You liked an audio message
+Messages|reaction|-|Disliked “See you at 7”
+Messages|reaction|-|Disliked an image
+Messages|reaction|-|Disliked 2 images
+Messages|reaction|-|Disliked a movie
+Messages|reaction|-|Disliked an audio message
+Messages|reaction|-|Disliked an attachment
+Messages|reaction|-|Disliked a sticker
+Messages|reaction|-|Disliked a link
+Messages|reaction|-|Disliked a location
+Messages|reaction|-|Disliked a contact
+Messages|reaction|-|Disliked a video
+Messages|reaction|-|Disliked a photo
+Messages|reaction|HER|Greta disliked “See you at 7”
+Messages|reaction|HER|Greta disliked an image
+Messages|reaction|HER|Greta disliked your message
+Messages|reaction|HER|(225) 555-0142 disliked “See you at 7”
+Messages|reaction|ME|You disliked “See you at 7”
+Messages|reaction|ME|You disliked an image
+Messages|reaction|ME|You disliked an audio message
+Messages|reaction|-|Laughed at “See you at 7”
+Messages|reaction|-|Laughed at an image
+Messages|reaction|-|Laughed at 2 images
+Messages|reaction|-|Laughed at a movie
+Messages|reaction|-|Laughed at an audio message
+Messages|reaction|-|Laughed at an attachment
+Messages|reaction|-|Laughed at a sticker
+Messages|reaction|-|Laughed at a link
+Messages|reaction|-|Laughed at a location
+Messages|reaction|-|Laughed at a contact
+Messages|reaction|-|Laughed at a video
+Messages|reaction|-|Laughed at a photo
+Messages|reaction|HER|Greta laughed at “See you at 7”
+Messages|reaction|HER|Greta laughed at an image
+Messages|reaction|HER|Greta laughed at your message
+Messages|reaction|HER|(225) 555-0142 laughed at “See you at 7”
+Messages|reaction|ME|You laughed at “See you at 7”
+Messages|reaction|ME|You laughed at an image
+Messages|reaction|ME|You laughed at an audio message
+Messages|reaction|-|Emphasized “See you at 7”
+Messages|reaction|-|Emphasized an image
+Messages|reaction|-|Emphasized 2 images
+Messages|reaction|-|Emphasized a movie
+Messages|reaction|-|Emphasized an audio message
+Messages|reaction|-|Emphasized an attachment
+Messages|reaction|-|Emphasized a sticker
+Messages|reaction|-|Emphasized a link
+Messages|reaction|-|Emphasized a location
+Messages|reaction|-|Emphasized a contact
+Messages|reaction|-|Emphasized a video
+Messages|reaction|-|Emphasized a photo
+Messages|reaction|HER|Greta emphasized “See you at 7”
+Messages|reaction|HER|Greta emphasized an image
+Messages|reaction|HER|Greta emphasized your message
+Messages|reaction|HER|(225) 555-0142 emphasized “See you at 7”
+Messages|reaction|ME|You emphasized “See you at 7”
+Messages|reaction|ME|You emphasized an image
+Messages|reaction|ME|You emphasized an audio message
+Messages|reaction|-|Questioned “See you at 7”
+Messages|reaction|-|Questioned an image
+Messages|reaction|-|Questioned 2 images
+Messages|reaction|-|Questioned a movie
+Messages|reaction|-|Questioned an audio message
+Messages|reaction|-|Questioned an attachment
+Messages|reaction|-|Questioned a sticker
+Messages|reaction|-|Questioned a link
+Messages|reaction|-|Questioned a location
+Messages|reaction|-|Questioned a contact
+Messages|reaction|-|Questioned a video
+Messages|reaction|-|Questioned a photo
+Messages|reaction|HER|Greta questioned “See you at 7”
+Messages|reaction|HER|Greta questioned an image
+Messages|reaction|HER|Greta questioned your message
+Messages|reaction|HER|(225) 555-0142 questioned “See you at 7”
+Messages|reaction|ME|You questioned “See you at 7”
+Messages|reaction|ME|You questioned an image
+Messages|reaction|ME|You questioned an audio message
+Messages|reaction|-|Removed a heart from “See you at 7”
+Messages|reaction|-|Removed a heart from an image
+Messages|reaction|-|Removed a heart from an audio message
+Messages|reaction|HER|Greta removed a heart from “See you at 7”
+Messages|reaction|ME|You removed a heart from “See you at 7”
+Messages|reaction|-|Removed a like from “See you at 7”
+Messages|reaction|-|Removed a like from an image
+Messages|reaction|-|Removed a like from an audio message
+Messages|reaction|HER|Greta removed a like from “See you at 7”
+Messages|reaction|ME|You removed a like from “See you at 7”
+Messages|reaction|-|Removed a dislike from “See you at 7”
+Messages|reaction|-|Removed a dislike from an image
+Messages|reaction|-|Removed a dislike from an audio message
+Messages|reaction|HER|Greta removed a dislike from “See you at 7”
+Messages|reaction|ME|You removed a dislike from “See you at 7”
+Messages|reaction|-|Removed a laugh from “See you at 7”
+Messages|reaction|-|Removed a laugh from an image
+Messages|reaction|-|Removed a laugh from an audio message
+Messages|reaction|HER|Greta removed a laugh from “See you at 7”
+Messages|reaction|ME|You removed a laugh from “See you at 7”
+Messages|reaction|-|Removed an exclamation from “See you at 7”
+Messages|reaction|-|Removed an exclamation from an image
+Messages|reaction|-|Removed an exclamation from an audio message
+Messages|reaction|HER|Greta removed an exclamation from “See you at 7”
+Messages|reaction|ME|You removed an exclamation from “See you at 7”
+Messages|reaction|-|Removed a question mark from “See you at 7”
+Messages|reaction|-|Removed a question mark from an image
+Messages|reaction|-|Removed a question mark from an audio message
+Messages|reaction|HER|Greta removed a question mark from “See you at 7”
+Messages|reaction|ME|You removed a question mark from “See you at 7”
+Messages|reaction|-|Reacted 🔥 to “See you at 7”
+Messages|reaction|-|Reacted 🔥 to an image
+Messages|reaction|HER|Greta reacted 🔥 to “See you at 7”
+Messages|reaction|-|Reacted 😍 to “See you at 7”
+Messages|reaction|-|Reacted 😍 to an image
+Messages|reaction|HER|Greta reacted 😍 to “See you at 7”
+Messages|reaction|-|Reacted 😂 to “See you at 7”
+Messages|reaction|-|Reacted 😂 to an image
+Messages|reaction|HER|Greta reacted 😂 to “See you at 7”
+Messages|reaction|-|Reacted 😭 to “See you at 7”
+Messages|reaction|-|Reacted 😭 to an image
+Messages|reaction|HER|Greta reacted 😭 to “See you at 7”
+Messages|reaction|-|Reacted 👏 to “See you at 7”
+Messages|reaction|-|Reacted 👏 to an image
+Messages|reaction|HER|Greta reacted 👏 to “See you at 7”
+Messages|reaction|-|Reacted 🙏 to “See you at 7”
+Messages|reaction|-|Reacted 🙏 to an image
+Messages|reaction|HER|Greta reacted 🙏 to “See you at 7”
+Messages|reaction|-|Reacted 🎉 to “See you at 7”
+Messages|reaction|-|Reacted 🎉 to an image
+Messages|reaction|HER|Greta reacted 🎉 to “See you at 7”
+Messages|reaction|-|Reacted 🤣 to “See you at 7”
+Messages|reaction|-|Reacted 🤣 to an image
+Messages|reaction|HER|Greta reacted 🤣 to “See you at 7”
+Messages|reaction|-|Reacted 😘 to “See you at 7”
+Messages|reaction|-|Reacted 😘 to an image
+Messages|reaction|HER|Greta reacted 😘 to “See you at 7”
+Messages|reaction|-|Reacted 🥰 to “See you at 7”
+Messages|reaction|-|Reacted 🥰 to an image
+Messages|reaction|HER|Greta reacted 🥰 to “See you at 7”
+Messages|reaction|-|Reacted 😉 to “See you at 7”
+Messages|reaction|-|Reacted 😉 to an image
+Messages|reaction|HER|Greta reacted 😉 to “See you at 7”
+Messages|reaction|-|Reacted 🤔 to “See you at 7”
+Messages|reaction|-|Reacted 🤔 to an image
+Messages|reaction|HER|Greta reacted 🤔 to “See you at 7”
+Messages|reaction|-|Reacted 👀 to “See you at 7”
+Messages|reaction|-|Reacted 👀 to an image
+Messages|reaction|HER|Greta reacted 👀 to “See you at 7”
+Messages|reaction|-|Reacted 💯 to “See you at 7”
+Messages|reaction|-|Reacted 💯 to an image
+Messages|reaction|HER|Greta reacted 💯 to “See you at 7”
+Messages|reaction|-|Reacted 😳 to “See you at 7”
+Messages|reaction|-|Reacted 😳 to an image
+Messages|reaction|HER|Greta reacted 😳 to “See you at 7”
+Messages|reaction|-|Removed 🔥 from “See you at 7”
+Messages|reaction|ME|You reacted 🔥 to “See you at 7”
+Messages|reaction|-|Removed 😍 from “See you at 7”
+Messages|reaction|ME|You reacted 😍 to “See you at 7”
+Messages|reaction|-|Removed 😂 from “See you at 7”
+Messages|reaction|ME|You reacted 😂 to “See you at 7”
+Messages|reaction|-|Removed 😭 from “See you at 7”
+Messages|reaction|ME|You reacted 😭 to “See you at 7”
+Messages|reaction|-|Reacted with a sticker to “See you at 7”
+Messages|reaction|-|Reacted with a sticker to an image
+Messages|system|-|Sent with Slam
+Messages|system|-|(Sent with Slam)
+Messages|system|-|(Sent with Slam Effect)
+Messages|system|-|Sent with Loud
+Messages|system|-|(Sent with Loud)
+Messages|system|-|(Sent with Loud Effect)
+Messages|system|-|Sent with Gentle
+Messages|system|-|(Sent with Gentle)
+Messages|system|-|(Sent with Gentle Effect)
+Messages|system|-|Sent with Invisible Ink
+Messages|system|-|(Sent with Invisible Ink)
+Messages|system|-|(Sent with Invisible Ink Effect)
+Messages|system|-|Sent with Echo
+Messages|system|-|(Sent with Echo)
+Messages|system|-|(Sent with Echo Effect)
+Messages|system|-|Sent with Spotlight
+Messages|system|-|(Sent with Spotlight)
+Messages|system|-|(Sent with Spotlight Effect)
+Messages|system|-|Sent with Balloons
+Messages|system|-|(Sent with Balloons)
+Messages|system|-|(Sent with Balloons Effect)
+Messages|system|-|Sent with Confetti
+Messages|system|-|(Sent with Confetti)
+Messages|system|-|(Sent with Confetti Effect)
+Messages|system|-|Sent with Love
+Messages|system|-|(Sent with Love)
+Messages|system|-|(Sent with Love Effect)
+Messages|system|-|Sent with Lasers
+Messages|system|-|(Sent with Lasers)
+Messages|system|-|(Sent with Lasers Effect)
+Messages|system|-|Sent with Fireworks
+Messages|system|-|(Sent with Fireworks)
+Messages|system|-|(Sent with Fireworks Effect)
+Messages|system|-|Sent with Celebration
+Messages|system|-|(Sent with Celebration)
+Messages|system|-|(Sent with Celebration Effect)
+Messages|system|-|Replay
+Messages|receipt|ME|Read 7:12 PM
+Messages|receipt|ME|Read Yesterday
+Messages|receipt|ME|Read Tuesday
+Messages|receipt|ME|Read 12/21/26
+Messages|receipt|ME|Read Dec 21
+Messages|receipt|ME|Delivered
+Messages|receipt|ME|Sending...
+Messages|receipt|ME|Sent as Text Message
+Messages|receipt|ME|Sent as SMS
+Messages|receipt|ME|Sent via Satellite
+Messages|receipt|ME|Sent with Siri
+Messages|receipt|ME|Read 11:04 AM
+Messages|receipt|ME|Read Yesterday 9:15 PM
+Messages|receipt|HER|Delivered Quietly
+Messages|receipt|HER|Notify Anyway
+Messages|receipt|HER|Greta has notifications silenced
+Messages|receipt|HER|Greta has notifications silenced.
+Messages|receipt|HER|Greta is typing...
+Messages|receipt|HER|Greta is typing…
+Messages|receipt|HER|Greta is recording an audio message...
+Messages|failed|ME|Not Delivered
+Messages|failed|ME|Not Delivered. Tap to retry
+Messages|failed|ME|Message Failed to Send
+Messages|failed|ME|iMessage not delivered
+Messages|failed|ME|Couldn't send
+Messages|failed|ME|Tap to Retry
+Messages|failed|ME|Try Again
+Messages|failed|ME|Your message could not be sent
+Messages|failed|ME|Message Send Failure
+Messages|failed|ME|Photo not sent
+Messages|failed|ME|Waiting for network...
+Messages|unsent|HER|Greta unsent a message
+Messages|unsent|HER|Greta unsent a message.
+Messages|unsent|HER|Greta unsent a message. You may still see the message on devices running older software.
+Messages|unsent|ME|You unsent a message
+Messages|unsent|ME|You unsent a message.
+Messages|unsent|ME|You unsent a message. Greta may still see the message on devices where the software hasn't been updated.
+Messages|system|-|Edited
+Messages|system|-|Edited to “See you at 8”
+Messages|system|-|Edited 7:12 PM
+Messages|system|HER|Greta edited a message
+Messages|system|HER|Greta edited a message to “See you at 8”
+Messages|system|HER|Greta kept an audio message from you.
+Messages|system|HER|Greta kept an audio message
+Messages|system|ME|You kept an audio message from Greta.
+Messages|system|ME|You edited a message
+Messages|system|ME|You kept an audio message
+Messages|call|HER|Missed Call
+Messages|call|HER|Missed FaceTime
+Messages|call|HER|Missed FaceTime Video
+Messages|call|HER|Missed FaceTime Audio
+Messages|call|HER|Missed FaceTime Call
+Messages|call|HER|Missed FaceTime from Greta
+Messages|call|HER|Missed FaceTime Video call from Greta
+Messages|call|HER|Missed FaceTime Audio call from Greta
+Messages|call|HER|Missed call from Greta
+Messages|call|HER|Missed call from (225) 555-0142
+Messages|call|HER|Missed Call 7:12 PM
+Messages|call|HER|Incoming FaceTime Video
+Messages|call|HER|2 missed calls
+Messages|call|HER|2 missed calls from Greta
+Messages|call|HER|Missed FaceTime · 7:12 PM
+Messages|call|HER|Greta tried to FaceTime you
+Messages|call|HER|Greta tried to call you
+Messages|call|-|FaceTime Video
+Messages|call|-|FaceTime Audio
+Messages|call|-|FaceTime Call
+Messages|call|-|FaceTime Audio · 12 min
+Messages|call|-|FaceTime Video · 1 hr 4 min
+Messages|call|-|FaceTime ended
+Messages|call|-|FaceTime call ended
+Messages|call|-|Phone call
+Messages|call|-|Join FaceTime
+Messages|call|-|Call ended
+Messages|call|ME|Outgoing FaceTime Video
+Messages|call|ME|Canceled FaceTime Video
+Messages|call|ME|Canceled call
+Messages|call|ME|Outgoing call
+Messages|call|ME|FaceTime unanswered
+Messages|call|ME|You called Greta
+Messages|call|ME|You FaceTimed Greta
+Messages|call|HER|Greta called you
+Messages|call|HER|Greta FaceTimed you
+Messages|call|HER|Greta started a FaceTime
+Messages|call|HER|Greta joined the FaceTime
+Messages|call|HER|Greta left the FaceTime
+Messages|touch|HER|Digital Touch Message
+Messages|touch|HER|Handwritten Message
+Messages|touch|HER|Heartbeat
+Messages|touch|HER|Broken Heart
+Messages|touch|HER|Fireball
+Messages|touch|HER|Greta sent a heartbeat
+Messages|touch|HER|Greta sent you a kiss
+Messages|touch|HER|Greta sent a sketch
+Messages|touch|HER|Greta sent a handwritten message
+Messages|touch|HER|Greta sent a tap
+Messages|touch|HER|Greta sent a digital touch message
+Messages|photo|-|Attachment: 1 Image
+Messages|photo|-|Attachment: 2 Images
+Messages|photo|-|Attachment: 3 Photos
+Messages|photo|-|Attachment: 1 Photo
+Messages|photo|-|1 Photo
+Messages|photo|-|2 Photos
+Messages|photo|-|Photo
+Messages|photo|-|Live Photo
+Messages|photo|-|3 Images
+Messages|video|-|Attachment: 1 Movie
+Messages|video|-|Attachment: 1 Video
+Messages|video|-|Attachment: 2 Videos
+Messages|video|-|1 Video
+Messages|video|-|Video
+Messages|video|-|2 Movies
+Messages|voice|-|Audio Message
+Messages|voice|-|Voice Message
+Messages|voice|-|Audio message (0:12)
+Messages|voice|-|Voicemail
+Messages|voice|-|Voice Message 0:09
+Messages|voice|-|Attachment: 1 Audio Message
+Messages|file|-|Attachment: 1 File
+Messages|file|-|Attachment: 2 Files
+Messages|file|-|Attachment
+Messages|file|-|PDF Document
+Messages|file|-|2 Attachments
+Messages|file|-|1 Attachment
+Messages|file|-|Document
+Messages|sticker|-|Sticker
+Messages|sticker|-|Attachment: 1 Sticker
+Messages|sticker|-|2 Stickers
+Messages|location|-|Current Location
+Messages|location|-|Live Location
+Messages|location|-|Shared Location
+Messages|contact|-|Contact Card
+Messages|contact|-|Attachment: 1 Contact Card
+Messages|photo|HER|Greta sent a photo
+Messages|photo|HER|Greta shared a photo
+Messages|photo|ME|You sent a photo
+Messages|photo|HER|Greta sent 2 photos
+Messages|photo|HER|Greta shared 2 photos
+Messages|photo|ME|You sent 2 photos
+Messages|photo|HER|Greta sent an image
+Messages|photo|HER|Greta shared an image
+Messages|photo|ME|You sent an image
+Messages|photo|HER|Greta sent a live photo
+Messages|photo|HER|Greta shared a live photo
+Messages|photo|ME|You sent a live photo
+Messages|video|HER|Greta sent a video
+Messages|video|HER|Greta shared a video
+Messages|video|ME|You sent a video
+Messages|voice|HER|Greta sent an audio message
+Messages|voice|HER|Greta shared an audio message
+Messages|voice|ME|You sent an audio message
+Messages|sticker|HER|Greta sent a sticker
+Messages|sticker|HER|Greta shared a sticker
+Messages|sticker|ME|You sent a sticker
+Messages|gif|HER|Greta sent a GIF
+Messages|gif|HER|Greta shared a GIF
+Messages|gif|ME|You sent a GIF
+Messages|file|HER|Greta sent an attachment
+Messages|file|HER|Greta shared an attachment
+Messages|file|ME|You sent an attachment
+Messages|file|HER|Greta sent a PDF
+Messages|file|HER|Greta shared a PDF
+Messages|file|ME|You sent a PDF
+Messages|link|HER|Greta sent a link
+Messages|link|HER|Greta shared a link
+Messages|link|ME|You sent a link
+Messages|contact|HER|Greta sent a contact
+Messages|contact|HER|Greta shared a contact
+Messages|contact|ME|You sent a contact
+Messages|contact|HER|Greta sent a contact card
+Messages|contact|HER|Greta shared a contact card
+Messages|contact|ME|You sent a contact card
+Messages|location|HER|Greta sent their current location
+Messages|location|HER|Greta shared their current location
+Messages|location|ME|You sent their current location
+Messages|game|HER|Greta sent a game
+Messages|game|HER|Greta shared a game
+Messages|game|ME|You sent a game
+Messages|poll|HER|Greta sent a poll
+Messages|poll|HER|Greta shared a poll
+Messages|poll|ME|You sent a poll
+Messages|music|HER|Greta sent a song
+Messages|music|HER|Greta shared a song
+Messages|music|ME|You sent a song
+Messages|money|HER|Greta sent you $20 with Apple Cash
+Messages|money|HER|Greta requested $20 with Apple Cash
+Messages|money|HER|Greta sent $20 with Apple Cash
+Messages|money|HER|Apple Cash
+Messages|money|HER|Apple Cash payment
+Messages|money|HER|Apple Cash request
+Messages|money|HER|Greta requested $45
+Messages|money|HER|Apple Cash - $20
+Messages|money|ME|You sent $20 with Apple Cash
+Messages|money|ME|You sent Greta $20 with Apple Cash
+Messages|money|ME|You accepted $20
+Messages|money|ME|You requested $20 with Apple Cash
+Messages|system|HER|Greta started sharing location with you
+Messages|system|HER|Greta started sharing location with you.
+Messages|system|HER|Greta stopped sharing location with you
+Messages|system|HER|Greta stopped sharing their location
+Messages|system|HER|Greta's location sharing ended
+Messages|system|HER|Greta named the conversation “Crew”
+Messages|system|HER|Greta changed the group photo
+Messages|system|HER|Greta removed the group photo
+Messages|system|HER|Greta left the conversation
+Messages|system|HER|Greta left the conversation.
+Messages|system|HER|Greta added Kim to the conversation
+Messages|system|HER|Greta added Kim to the conversation.
+Messages|system|HER|Greta removed Kim from the conversation
+Messages|system|HER|Greta changed the conversation background
+Messages|system|HER|Greta set a new background
+Messages|system|HER|Greta removed the background
+Messages|system|HER|Greta created a poll
+Messages|system|HER|Greta voted for Friday
+Messages|system|HER|Greta added a choice to the poll
+Messages|system|HER|Greta added an option to the poll
+Messages|system|HER|Check In: Greta will let you know when she arrives
+Messages|system|HER|Check In • Arrived
+Messages|system|HER|Greta arrived
+Messages|system|HER|Greta arrived safely
+Messages|system|HER|Greta arrived at Home
+Messages|system|HER|Greta started a Check In
+Messages|system|HER|Greta ended the Check In
+Messages|system|HER|Greta canceled the Check In
+Messages|system|HER|Greta replied to you
+Messages|system|HER|Greta pinned a message
+Messages|system|ME|You started sharing location with Greta
+Messages|system|ME|You started sharing location with Greta.
+Messages|system|ME|You stopped sharing location with Greta
+Messages|system|ME|You named the conversation “Crew”
+Messages|system|ME|You changed the group photo
+Messages|system|ME|You left the conversation
+Messages|system|ME|You added Kim to the conversation
+Messages|system|ME|You removed Kim from the conversation
+Messages|system|ME|You changed the conversation background
+Messages|system|ME|You created a poll
+Messages|system|ME|You replied to Greta
+Messages|system|-|Text Message
+Messages|system|-|Text Message • RCS
+Messages|system|-|Text Message • SMS
+Messages|system|-|Text Message with “Greta”
+Messages|system|-|iMessage with Greta
+Messages|system|-|RCS
+Messages|system|-|SMS
+Messages|system|-|Today 7:12 PM
+Messages|system|-|Yesterday 9:15 AM
+Messages|system|-|Greta updated their name and photo
+Messages|system|-|Greta shared their name and photo
+Messages|system|-|Greta shared their name and photo with you
+Messages|system|-|Share your name and photo?
+Messages|system|-|Greta is now using RCS
+Messages|system|-|Greta changed their phone number
+Messages|system|-|Update Contact
+Messages|system|-|Add to Contacts
+Messages|system|-|2 Replies
+Messages|system|-|1 Reply
+Messages|system|-|Learn More
+Messages|request|HER|The sender is not in your contact list.
+Messages|request|HER|The sender is not in your contacts
+Messages|request|HER|Report Junk
+Messages|request|HER|Delete and Report Junk
+Messages|request|HER|Unknown Sender
+Messages|request|HER|Maybe: Greta
+Messages|request|HER|Maybe: Greta Brooks
+Messages|alert|HER|New message
+Messages|alert|HER|New message from Greta
+Messages|alert|HER|2 new messages from Greta
+Messages|alert|HER|3 new messages
+Messages|alert|HER|iMessage
+Messages|alert|HER|1 unread message
+Messages|alert|HER|New iMessage
+Messages|alert|HER|New text from Greta
+Messages|alert|HER|Greta texted you
+Messages|alert|HER|Greta sent you a message
+Messages|alert|HER|Greta replied to your message
+Messenger|reaction|-|Reacted ❤ to your message
+Messenger|reaction|-|Reacted ❤ to your photo
+Messenger|reaction|HER|Greta reacted ❤ to your message
+Messenger|reaction|HER|Greta reacted ❤ to your message.
+Messenger|reaction|ME|You reacted ❤ to Greta's message
+Messenger|reaction|-|Reacted 😆 to your message
+Messenger|reaction|-|Reacted 😆 to your photo
+Messenger|reaction|HER|Greta reacted 😆 to your message
+Messenger|reaction|HER|Greta reacted 😆 to your message.
+Messenger|reaction|ME|You reacted 😆 to Greta's message
+Messenger|reaction|-|Reacted 😮 to your message
+Messenger|reaction|-|Reacted 😮 to your photo
+Messenger|reaction|HER|Greta reacted 😮 to your message
+Messenger|reaction|HER|Greta reacted 😮 to your message.
+Messenger|reaction|ME|You reacted 😮 to Greta's message
+Messenger|reaction|-|Reacted 😢 to your message
+Messenger|reaction|-|Reacted 😢 to your photo
+Messenger|reaction|HER|Greta reacted 😢 to your message
+Messenger|reaction|HER|Greta reacted 😢 to your message.
+Messenger|reaction|ME|You reacted 😢 to Greta's message
+Messenger|reaction|-|Reacted 😡 to your message
+Messenger|reaction|-|Reacted 😡 to your photo
+Messenger|reaction|HER|Greta reacted 😡 to your message
+Messenger|reaction|HER|Greta reacted 😡 to your message.
+Messenger|reaction|ME|You reacted 😡 to Greta's message
+Messenger|reaction|-|Reacted 👍 to your message
+Messenger|reaction|-|Reacted 👍 to your photo
+Messenger|reaction|HER|Greta reacted 👍 to your message
+Messenger|reaction|HER|Greta reacted 👍 to your message.
+Messenger|reaction|ME|You reacted 👍 to Greta's message
+Messenger|reaction|-|Reacted 👎 to your message
+Messenger|reaction|-|Reacted 👎 to your photo
+Messenger|reaction|HER|Greta reacted 👎 to your message
+Messenger|reaction|HER|Greta reacted 👎 to your message.
+Messenger|reaction|ME|You reacted 👎 to Greta's message
+Messenger|reaction|-|Reacted 😍 to your message
+Messenger|reaction|-|Reacted 😍 to your photo
+Messenger|reaction|HER|Greta reacted 😍 to your message
+Messenger|reaction|HER|Greta reacted 😍 to your message.
+Messenger|reaction|ME|You reacted 😍 to Greta's message
+Messenger|reaction|-|Reacted 🔥 to your message
+Messenger|reaction|-|Reacted 🔥 to your photo
+Messenger|reaction|HER|Greta reacted 🔥 to your message
+Messenger|reaction|HER|Greta reacted 🔥 to your message.
+Messenger|reaction|ME|You reacted 🔥 to Greta's message
+Messenger|reaction|-|Reacted 😂 to your message
+Messenger|reaction|-|Reacted 😂 to your photo
+Messenger|reaction|HER|Greta reacted 😂 to your message
+Messenger|reaction|HER|Greta reacted 😂 to your message.
+Messenger|reaction|ME|You reacted 😂 to Greta's message
+Messenger|reaction|-|Reacted 🥰 to your message
+Messenger|reaction|-|Reacted 🥰 to your photo
+Messenger|reaction|HER|Greta reacted 🥰 to your message
+Messenger|reaction|HER|Greta reacted 🥰 to your message.
+Messenger|reaction|ME|You reacted 🥰 to Greta's message
+Messenger|reaction|-|Reacted 😘 to your message
+Messenger|reaction|-|Reacted 😘 to your photo
+Messenger|reaction|HER|Greta reacted 😘 to your message
+Messenger|reaction|HER|Greta reacted 😘 to your message.
+Messenger|reaction|ME|You reacted 😘 to Greta's message
+Messenger|reaction|-|Reacted 🤣 to your message
+Messenger|reaction|-|Reacted 🤣 to your photo
+Messenger|reaction|HER|Greta reacted 🤣 to your message
+Messenger|reaction|HER|Greta reacted 🤣 to your message.
+Messenger|reaction|ME|You reacted 🤣 to Greta's message
+Messenger|reaction|-|Reacted 👏 to your message
+Messenger|reaction|-|Reacted 👏 to your photo
+Messenger|reaction|HER|Greta reacted 👏 to your message
+Messenger|reaction|HER|Greta reacted 👏 to your message.
+Messenger|reaction|ME|You reacted 👏 to Greta's message
+Messenger|reaction|-|Reacted 🙏 to your message
+Messenger|reaction|-|Reacted 🙏 to your photo
+Messenger|reaction|HER|Greta reacted 🙏 to your message
+Messenger|reaction|HER|Greta reacted 🙏 to your message.
+Messenger|reaction|ME|You reacted 🙏 to Greta's message
+Messenger|reaction|HER|Greta reacted ❤ to your video
+Messenger|reaction|HER|Greta reacted ❤ to your story
+Messenger|reaction|HER|Greta reacted ❤ to a photo
+Messenger|reaction|HER|Greta Brooks reacted ❤ to your message
+Messenger|reaction|HER|Greta reacted ❤ to your voice message
+Messenger|reaction|HER|Greta reacted ❤ to your sticker
+Messenger|reaction|ME|You reacted ❤ to a message
+Messenger|reaction|ME|You reacted ❤ to Greta's photo
+Messenger|reaction|HER|Greta reacted 😆 to your video
+Messenger|reaction|HER|Greta reacted 😆 to your story
+Messenger|reaction|HER|Greta reacted 😆 to a photo
+Messenger|reaction|HER|Greta Brooks reacted 😆 to your message
+Messenger|reaction|HER|Greta reacted 😆 to your voice message
+Messenger|reaction|HER|Greta reacted 😆 to your sticker
+Messenger|reaction|ME|You reacted 😆 to a message
+Messenger|reaction|ME|You reacted 😆 to Greta's photo
+Messenger|reaction|HER|Greta reacted 😮 to your video
+Messenger|reaction|HER|Greta reacted 😮 to your story
+Messenger|reaction|HER|Greta reacted 😮 to a photo
+Messenger|reaction|HER|Greta Brooks reacted 😮 to your message
+Messenger|reaction|HER|Greta reacted 😮 to your voice message
+Messenger|reaction|HER|Greta reacted 😮 to your sticker
+Messenger|reaction|ME|You reacted 😮 to a message
+Messenger|reaction|ME|You reacted 😮 to Greta's photo
+Messenger|reaction|HER|Greta reacted 😢 to your video
+Messenger|reaction|HER|Greta reacted 😢 to your story
+Messenger|reaction|HER|Greta reacted 😢 to a photo
+Messenger|reaction|HER|Greta Brooks reacted 😢 to your message
+Messenger|reaction|HER|Greta reacted 😢 to your voice message
+Messenger|reaction|HER|Greta reacted 😢 to your sticker
+Messenger|reaction|ME|You reacted 😢 to a message
+Messenger|reaction|ME|You reacted 😢 to Greta's photo
+Messenger|reaction|HER|Greta reacted 😡 to your video
+Messenger|reaction|HER|Greta reacted 😡 to your story
+Messenger|reaction|HER|Greta reacted 😡 to a photo
+Messenger|reaction|HER|Greta Brooks reacted 😡 to your message
+Messenger|reaction|HER|Greta reacted 😡 to your voice message
+Messenger|reaction|HER|Greta reacted 😡 to your sticker
+Messenger|reaction|ME|You reacted 😡 to a message
+Messenger|reaction|ME|You reacted 😡 to Greta's photo
+Messenger|reaction|HER|Greta reacted 👍 to your video
+Messenger|reaction|HER|Greta reacted 👍 to your story
+Messenger|reaction|HER|Greta reacted 👍 to a photo
+Messenger|reaction|HER|Greta Brooks reacted 👍 to your message
+Messenger|reaction|HER|Greta reacted 👍 to your voice message
+Messenger|reaction|HER|Greta reacted 👍 to your sticker
+Messenger|reaction|ME|You reacted 👍 to a message
+Messenger|reaction|ME|You reacted 👍 to Greta's photo
+Messenger|reaction|HER|Greta reacted to your message
+Messenger|reaction|HER|Greta reacted to your message.
+Messenger|reaction|HER|Greta loved your message.
+Messenger|reaction|HER|Greta liked a message
+Messenger|reaction|HER|Greta reacted to your photo
+Messenger|reaction|HER|Greta reacted to your story
+Messenger|reaction|HER|Greta removed their reaction
+Messenger|reaction|HER|Greta removed a reaction from your message
+Messenger|reaction|ME|You reacted to Greta's message
+Messenger|reaction|ME|You liked a message
+Messenger|reaction|ME|You loved a message
+Messenger|reaction|ME|You removed your reaction
+Messenger|reaction|ME|You liked Greta's message
+Messenger|reaction|-|Reacted to your message
+Messenger|reaction|-|Liked a message
+Messenger|reaction|-|Loved a message
+Messenger|photo|HER|Greta sent a photo.
+Messenger|photo|HER|Greta sent you a photo.
+Messenger|photo|HER|Greta shared a photo.
+Messenger|photo|ME|You sent a photo.
+Messenger|photo|HER|Greta sent 2 photos.
+Messenger|photo|HER|Greta sent you 2 photos.
+Messenger|photo|HER|Greta shared 2 photos.
+Messenger|photo|ME|You sent 2 photos.
+Messenger|photo|HER|Greta sent 5 photos.
+Messenger|photo|HER|Greta sent you 5 photos.
+Messenger|photo|HER|Greta shared 5 photos.
+Messenger|photo|ME|You sent 5 photos.
+Messenger|photo|HER|Greta sent a picture.
+Messenger|photo|HER|Greta sent you a picture.
+Messenger|photo|HER|Greta shared a picture.
+Messenger|photo|ME|You sent a picture.
+Messenger|video|HER|Greta sent a video.
+Messenger|video|HER|Greta sent you a video.
+Messenger|video|HER|Greta shared a video.
+Messenger|video|ME|You sent a video.
+Messenger|video|HER|Greta sent 3 videos.
+Messenger|video|HER|Greta sent you 3 videos.
+Messenger|video|HER|Greta shared 3 videos.
+Messenger|video|ME|You sent 3 videos.
+Messenger|voice|HER|Greta sent a voice message.
+Messenger|voice|HER|Greta sent you a voice message.
+Messenger|voice|HER|Greta shared a voice message.
+Messenger|voice|ME|You sent a voice message.
+Messenger|voice|HER|Greta sent an audio message.
+Messenger|voice|HER|Greta sent you an audio message.
+Messenger|voice|HER|Greta shared an audio message.
+Messenger|voice|ME|You sent an audio message.
+Messenger|voice|HER|Greta sent a voice clip.
+Messenger|voice|HER|Greta sent you a voice clip.
+Messenger|voice|HER|Greta shared a voice clip.
+Messenger|voice|ME|You sent a voice clip.
+Messenger|gif|HER|Greta sent a GIF.
+Messenger|gif|HER|Greta sent you a GIF.
+Messenger|gif|HER|Greta shared a GIF.
+Messenger|gif|ME|You sent a GIF.
+Messenger|sticker|HER|Greta sent a sticker.
+Messenger|sticker|HER|Greta sent you a sticker.
+Messenger|sticker|HER|Greta shared a sticker.
+Messenger|sticker|ME|You sent a sticker.
+Messenger|sticker|HER|Greta sent an avatar sticker.
+Messenger|sticker|HER|Greta sent you an avatar sticker.
+Messenger|sticker|HER|Greta shared an avatar sticker.
+Messenger|sticker|ME|You sent an avatar sticker.
+Messenger|link|HER|Greta sent a link.
+Messenger|link|HER|Greta sent you a link.
+Messenger|link|HER|Greta shared a link.
+Messenger|link|ME|You sent a link.
+Messenger|file|HER|Greta sent an attachment.
+Messenger|file|HER|Greta sent you an attachment.
+Messenger|file|HER|Greta shared an attachment.
+Messenger|file|ME|You sent an attachment.
+Messenger|file|HER|Greta sent a file.
+Messenger|file|HER|Greta sent you a file.
+Messenger|file|HER|Greta shared a file.
+Messenger|file|ME|You sent a file.
+Messenger|file|HER|Greta sent a document.
+Messenger|file|HER|Greta sent you a document.
+Messenger|file|HER|Greta shared a document.
+Messenger|file|ME|You sent a document.
+Messenger|location|HER|Greta sent a location.
+Messenger|location|HER|Greta sent you a location.
+Messenger|location|HER|Greta shared a location.
+Messenger|location|ME|You sent a location.
+Messenger|location|HER|Greta sent a live location.
+Messenger|location|HER|Greta sent you a live location.
+Messenger|location|HER|Greta shared a live location.
+Messenger|location|ME|You sent a live location.
+Messenger|location|HER|Greta sent a pin.
+Messenger|location|HER|Greta sent you a pin.
+Messenger|location|HER|Greta shared a pin.
+Messenger|location|ME|You sent a pin.
+Messenger|contact|HER|Greta sent a contact.
+Messenger|contact|HER|Greta sent you a contact.
+Messenger|contact|HER|Greta shared a contact.
+Messenger|contact|ME|You sent a contact.
+Messenger|contact|HER|Greta sent a profile.
+Messenger|contact|HER|Greta sent you a profile.
+Messenger|contact|HER|Greta shared a profile.
+Messenger|contact|ME|You sent a profile.
+Messenger|post|HER|Greta sent a post.
+Messenger|post|HER|Greta sent you a post.
+Messenger|post|HER|Greta shared a post.
+Messenger|post|ME|You sent a post.
+Messenger|post|HER|Greta sent a reel.
+Messenger|post|HER|Greta sent you a reel.
+Messenger|post|HER|Greta shared a reel.
+Messenger|post|ME|You sent a reel.
+Messenger|post|HER|Greta sent a story.
+Messenger|post|HER|Greta sent you a story.
+Messenger|post|HER|Greta shared a story.
+Messenger|post|ME|You sent a story.
+Messenger|post|HER|Greta sent an event.
+Messenger|post|HER|Greta sent you an event.
+Messenger|post|HER|Greta shared an event.
+Messenger|post|ME|You sent an event.
+Messenger|post|HER|Greta sent a page.
+Messenger|post|HER|Greta sent you a page.
+Messenger|post|HER|Greta shared a page.
+Messenger|post|ME|You sent a page.
+Messenger|post|HER|Greta sent a group.
+Messenger|post|HER|Greta sent you a group.
+Messenger|post|HER|Greta shared a group.
+Messenger|post|ME|You sent a group.
+Messenger|post|HER|Greta sent a listing.
+Messenger|post|HER|Greta sent you a listing.
+Messenger|post|HER|Greta shared a listing.
+Messenger|post|ME|You sent a listing.
+Messenger|post|HER|Greta sent an article.
+Messenger|post|HER|Greta sent you an article.
+Messenger|post|HER|Greta shared an article.
+Messenger|post|ME|You sent an article.
+Messenger|music|HER|Greta sent a song.
+Messenger|music|HER|Greta sent you a song.
+Messenger|music|HER|Greta shared a song.
+Messenger|music|ME|You sent a song.
+Messenger|music|HER|Greta sent a playlist.
+Messenger|music|HER|Greta sent you a playlist.
+Messenger|music|HER|Greta shared a playlist.
+Messenger|music|ME|You sent a playlist.
+Messenger|poll|HER|Greta sent a poll.
+Messenger|poll|HER|Greta sent you a poll.
+Messenger|poll|HER|Greta shared a poll.
+Messenger|poll|ME|You sent a poll.
+Messenger|game|HER|Greta sent a game.
+Messenger|game|HER|Greta sent you a game.
+Messenger|game|HER|Greta shared a game.
+Messenger|game|ME|You sent a game.
+Messenger|money|HER|Greta sent a payment.
+Messenger|money|HER|Greta sent you a payment.
+Messenger|money|HER|Greta shared a payment.
+Messenger|money|ME|You sent a payment.
+Messenger|post|HER|Greta shared a story with you
+Messenger|post|HER|Greta shared a reel with you
+Messenger|post|HER|Greta shared a post with you.
+Messenger|money|HER|Greta sent you $20
+Messenger|money|HER|Greta sent you $20.00.
+Messenger|money|HER|Greta requested $20
+Messenger|money|HER|Greta requested $15.50.
+Messenger|money|ME|You sent Greta $20
+Messenger|money|ME|You sent $20
+Messenger|money|ME|You requested $20
+Messenger|wave|HER|Greta waved at you!
+Messenger|wave|HER|Greta waved at you.
+Messenger|wave|HER|Greta waved at you
+Messenger|wave|HER|Greta is waving at you!
+Messenger|wave|HER|Greta waved at you 👋
+Messenger|wave|HER|Greta sent you a wave
+Messenger|wave|HER|Greta sent a wave
+Messenger|wave|HER|Greta Brooks waved at you!
+Messenger|wave|ME|You waved at Greta!
+Messenger|wave|ME|You waved at Greta.
+Messenger|wave|ME|You waved at Greta
+Messenger|wave|ME|You sent a wave
+Messenger|call|HER|You missed a call from Greta.
+Messenger|call|HER|You missed a call from Greta
+Messenger|call|HER|You missed a call
+Messenger|call|HER|Missed call · 7:12 PM
+Messenger|call|HER|You missed a call from Greta at 7:12 PM
+Messenger|call|HER|Missed call at 7:12 PM
+Messenger|call|HER|Missed a call
+Messenger|call|ME|Greta missed your call.
+Messenger|call|ME|Greta missed your call
+Messenger|call|ME|Greta declined your call
+Messenger|call|-|Call · 12 mins
+Messenger|call|-|Call 3:12
+Messenger|call|-|The call ended.
+Messenger|call|HER|You missed a video call from Greta.
+Messenger|call|HER|You missed a video call from Greta
+Messenger|call|HER|You missed a video call
+Messenger|call|HER|Missed video call
+Messenger|call|HER|Missed video call from Greta
+Messenger|call|HER|Missed video call · 7:12 PM
+Messenger|call|HER|You missed a video call from Greta at 7:12 PM
+Messenger|call|HER|Missed video call at 7:12 PM
+Messenger|call|HER|Missed a video call
+Messenger|call|ME|Greta missed your video call.
+Messenger|call|ME|Greta missed your video call
+Messenger|call|ME|Greta declined your video call
+Messenger|call|-|Video call ended
+Messenger|call|-|Video call · 12 mins
+Messenger|call|-|Video call 3:12
+Messenger|call|-|The video call ended.
+Messenger|call|HER|You missed a audio call from Greta.
+Messenger|call|HER|You missed a audio call from Greta
+Messenger|call|HER|You missed a audio call
+Messenger|call|HER|Missed audio call
+Messenger|call|HER|Missed audio call from Greta
+Messenger|call|HER|Missed audio call · 7:12 PM
+Messenger|call|HER|You missed a audio call from Greta at 7:12 PM
+Messenger|call|HER|Missed audio call at 7:12 PM
+Messenger|call|HER|Missed a audio call
+Messenger|call|ME|Greta missed your audio call.
+Messenger|call|ME|Greta missed your audio call
+Messenger|call|ME|Greta declined your audio call
+Messenger|call|-|Audio call ended
+Messenger|call|-|Audio call · 12 mins
+Messenger|call|-|Audio call 3:12
+Messenger|call|-|The audio call ended.
+Messenger|call|HER|You missed a video chat from Greta.
+Messenger|call|HER|Greta called you.
+Messenger|call|HER|Greta video chatted you
+Messenger|call|HER|Greta started a video chat.
+Messenger|call|HER|Greta started a call.
+Messenger|call|HER|Greta started an audio call.
+Messenger|call|HER|Greta started a video call
+Messenger|call|HER|Greta joined the call.
+Messenger|call|HER|Greta joined the video chat.
+Messenger|call|HER|Greta left the call.
+Messenger|call|HER|Greta is in the call
+Messenger|call|HER|You declined a call from Greta
+Messenger|call|HER|You declined a video call from Greta
+Messenger|call|HER|You missed 2 calls from Greta
+Messenger|call|HER|3 missed calls
+Messenger|call|HER|Incoming call from Greta
+Messenger|call|HER|Incoming video call
+Messenger|call|ME|You called Greta.
+Messenger|call|ME|You started a video chat.
+Messenger|call|ME|You started a call.
+Messenger|call|ME|You started an audio call
+Messenger|call|ME|You joined the call.
+Messenger|call|ME|You joined the video chat.
+Messenger|call|ME|You left the call.
+Messenger|call|ME|Greta didn't answer your call
+Messenger|call|ME|No answer
+Messenger|call|ME|Call declined
+Messenger|call|ME|Call canceled
+Messenger|call|ME|Outgoing video call
+Messenger|call|ME|Video call declined
+Messenger|call|-|The video chat ended.
+Messenger|call|-|Audio call
+Messenger|call|-|Video call
+Messenger|call|-|Ongoing call
+Messenger|call|-|Tap to join call
+Messenger|call|-|Join call
+Messenger|call|-|Join video chat
+Messenger|call|-|Voice call
+Messenger|call|-|Video chat ended
+Messenger|call|-|Audio call 45 secs
+Messenger|call|-|Video call • 1 hr 5 mins
+Messenger|call|-|Ongoing video call
+Messenger|call|-|Audio call · 7:12 PM
+Messenger|unsent|HER|Greta deleted a message
+Messenger|unsent|HER|This message was deleted
+Messenger|unsent|HER|This message was unsent
+Messenger|unsent|HER|Message unsent
+Messenger|unsent|HER|Message deleted
+Messenger|unsent|HER|This message is no longer available because it was unsent by the sender.
+Messenger|unsent|HER|Message unavailable
+Messenger|unsent|HER|This message was removed because it goes against our Community Standards
+Messenger|receipt|ME|Seen
+Messenger|receipt|ME|Seen by Greta
+Messenger|receipt|ME|Seen by everyone
+Messenger|receipt|ME|Seen 7:12 PM
+Messenger|receipt|ME|Seen just now
+Messenger|receipt|ME|Seen yesterday
+Messenger|receipt|ME|Sent
+Messenger|receipt|ME|Sent 3m ago
+Messenger|receipt|ME|Sent 2h ago
+Messenger|receipt|ME|Sent just now
+Messenger|receipt|ME|Delivered 7:12 PM
+Messenger|receipt|ME|Sending
+Messenger|receipt|ME|Sent yesterday
+Messenger|receipt|ME|Seen by Greta at 7:12 PM
+Messenger|receipt|ME|Opened
+Messenger|receipt|ME|Sent 1d ago
+Messenger|receipt|ME|Opened 5m ago
+Messenger|receipt|ME|Received
+Messenger|receipt|HER|Active now
+Messenger|receipt|HER|Active today
+Messenger|receipt|HER|Active yesterday
+Messenger|receipt|HER|Active 5m ago
+Messenger|receipt|HER|Active 2h ago
+Messenger|receipt|HER|Active 1d ago
+Messenger|receipt|HER|Active recently
+Messenger|receipt|HER|Last active 3h ago
+Messenger|receipt|HER|Last seen 7:12 PM
+Messenger|receipt|HER|Last seen today at 7:12 PM
+Messenger|receipt|HER|Last seen recently
+Messenger|receipt|HER|Typing...
+Messenger|receipt|HER|Typing…
+Messenger|receipt|HER|Greta is active now
+Messenger|receipt|HER|Active 12 minutes ago
+Messenger|receipt|HER|Active 1 hour ago
+Messenger|receipt|HER|Greta is recording a voice message
+Messenger|failed|ME|Couldn't send. Tap to try again.
+Messenger|failed|ME|Message not sent
+Messenger|failed|ME|Not sent. Tap to retry.
+Messenger|failed|ME|Failed to send
+Messenger|failed|ME|Didn't send
+Messenger|failed|ME|Didn't send. Tap for options
+Messenger|failed|ME|Message wasn't delivered
+Messenger|failed|ME|Tap to resend
+Messenger|failed|ME|We couldn't send your message
+Messenger|failed|ME|Waiting for connection...
+Messenger|failed|ME|Video failed to send
+Messenger|failed|ME|Photo failed to send
+Messenger|system|-|You are now connected on Messenger.
+Messenger|system|-|You're now connected on Messenger
+Messenger|system|-|You're now connected on Messenger.
+Messenger|system|-|You can now message and call each other and see info like Active Status and when you've read messages.
+Messenger|system|-|You can now message and call each other
+Messenger|system|-|You can now call each other and see information like Active Status and when you've read messages.
+Messenger|system|-|You're friends on Facebook
+Messenger|system|-|You are friends on Facebook
+Messenger|system|-|Greta joined Messenger
+Messenger|system|-|Greta joined Messenger! Be the first to send a message.
+Messenger|system|-|Greta is on Messenger!
+Messenger|system|-|Greta accepted your friend request
+Messenger|system|-|Greta accepted your friend request.
+Messenger|system|-|You're now friends with Greta
+Messenger|system|-|You aren't connected on Facebook
+Messenger|system|-|You're not friends on Facebook
+Messenger|system|-|You became friends on Facebook today
+Messenger|system|-|Lives in Baton Rouge, Louisiana
+Messenger|system|-|From Gonzales, Louisiana
+Messenger|system|-|Works at Ochsner Health
+Messenger|system|-|Studied at LSU
+Messenger|system|-|Went to Dutchtown High School
+Messenger|system|-|Joined Facebook in 2009
+Messenger|system|-|3 mutual friends
+Messenger|system|-|1 mutual friend
+Messenger|system|-|12 mutual friends including Kim Lee
+Messenger|system|-|2 mutual groups
+Messenger|system|-|You both live in Baton Rouge, Louisiana
+Messenger|system|-|You both follow LSU Football
+Messenger|system|-|You both went to LSU
+Messenger|system|-|Messages and calls are secured with end-to-end encryption. Only people in this chat can read, listen to, or share them. Learn more.
+Messenger|system|-|Messages and calls are end-to-end encrypted. No one outside of this chat, not even Meta, can read or listen to them.
+Messenger|system|-|Messages and calls in this chat are now secured with end-to-end encryption.
+Messenger|system|-|New messages and calls are secured with end-to-end encryption.
+Messenger|system|-|This chat is now end-to-end encrypted
+Messenger|system|-|You started an end-to-end encrypted chat
+Messenger|system|-|Greta's device changed.
+Messenger|system|-|No one outside of this chat can read them
+Messenger|system|-|Only people in this chat can read them
+Messenger|system|-|Forwarded
+Messenger|system|-|Forwarded message
+Messenger|system|-|3 replies
+Messenger|system|-|You're in vanish mode
+Messenger|system|-|Swipe up to turn on vanish mode
+Messenger|system|-|Swipe up to turn off vanish mode
+Messenger|system|-|Vanish mode is on
+Messenger|system|-|Live location ended
+Messenger|system|HER|Greta set your nickname to Babe.
+Messenger|system|HER|Greta set your nickname to Red Beard.
+Messenger|system|HER|Greta set her own nickname to Dee.
+Messenger|system|HER|Greta set the nickname for Kim to K.
+Messenger|system|HER|Greta changed your nickname to Babe
+Messenger|system|HER|Greta cleared your nickname.
+Messenger|system|HER|Greta cleared her own nickname.
+Messenger|system|HER|Greta removed your nickname
+Messenger|system|HER|Greta changed the theme to Love.
+Messenger|system|HER|Greta changed the theme to Tie-Dye.
+Messenger|system|HER|Greta changed the theme to Berry.
+Messenger|system|HER|Greta changed the theme to Citrus.
+Messenger|system|HER|Greta changed the theme to Earth.
+Messenger|system|HER|Greta changed the chat theme to Ocean.
+Messenger|system|HER|Greta changed the chat theme.
+Messenger|system|HER|Greta changed the chat colors.
+Messenger|system|HER|Greta set the quick reaction to ❤.
+Messenger|system|HER|Greta set the quick reaction to 🔥.
+Messenger|system|HER|Greta set the emoji to 😂.
+Messenger|system|HER|Greta changed the quick reaction to 😍
+Messenger|system|HER|Greta changed the emoji to 👍
+Messenger|system|HER|Greta pinned a message.
+Messenger|system|HER|Greta unpinned a message.
+Messenger|system|HER|Greta named the group Crew.
+Messenger|system|HER|Greta changed the group name to Crew.
+Messenger|system|HER|Greta changed the group photo.
+Messenger|system|HER|Greta created the group.
+Messenger|system|HER|Greta created this group.
+Messenger|system|HER|Greta left the group.
+Messenger|system|HER|Greta left the group
+Messenger|system|HER|Greta added Kim to the group.
+Messenger|system|HER|Greta added you to the group.
+Messenger|system|HER|Greta removed Kim from the group.
+Messenger|system|HER|Greta joined the group.
+Messenger|system|HER|Greta joined the group via link.
+Messenger|system|HER|Greta made Kim a group admin.
+Messenger|system|HER|Greta made you an admin
+Messenger|system|HER|Greta removed Kim as a group admin
+Messenger|system|HER|Greta turned on disappearing messages.
+Messenger|system|HER|Greta turned on disappearing messages. New messages will disappear 24 hours after they're sent.
+Messenger|system|HER|Greta turned off disappearing messages.
+Messenger|system|HER|Greta turned on vanish mode.
+Messenger|system|HER|Greta turned off vanish mode.
+Messenger|system|HER|Greta took a screenshot.
+Messenger|system|HER|Greta took a screenshot of the chat
+Messenger|system|HER|Greta set disappearing messages to 24 hours
+Messenger|system|HER|Greta turned off read receipts
+Messenger|system|HER|Greta created a poll: Where to?
+Messenger|system|HER|Greta voted for Friday in the poll
+Messenger|system|HER|Greta voted in the poll
+Messenger|system|HER|Greta changed their vote to Saturday
+Messenger|system|HER|Greta created a plan
+Messenger|system|HER|Greta created a plan: Dinner
+Messenger|system|HER|Greta responded going
+Messenger|system|HER|Greta updated the plan
+Messenger|system|HER|Greta canceled the plan
+Messenger|system|HER|Greta edited a message.
+Messenger|system|HER|Greta replied to themselves
+Messenger|system|HER|Greta replied to a message
+Messenger|system|HER|Greta replied to your story
+Messenger|system|HER|Greta forwarded a message
+Messenger|system|HER|Greta started sharing live location
+Messenger|system|HER|Greta started sharing their live location
+Messenger|system|HER|Greta stopped sharing live location
+Messenger|system|HER|Greta's live location ended
+Messenger|system|HER|Greta updated the message timer
+Messenger|system|HER|Greta added word effects
+Messenger|system|ME|You set the nickname for Greta to Red.
+Messenger|system|ME|You set your nickname to Bear.
+Messenger|system|ME|You set Greta's nickname to Red.
+Messenger|system|ME|You cleared the nickname for Greta.
+Messenger|system|ME|You cleared Greta's nickname
+Messenger|system|ME|You changed the theme to Love.
+Messenger|system|ME|You changed the theme to Aqua.
+Messenger|system|ME|You changed the chat theme.
+Messenger|system|ME|You set the quick reaction to 🔥.
+Messenger|system|ME|You set the emoji to ❤.
+Messenger|system|ME|You changed the emoji to 😂
+Messenger|system|ME|You pinned a message.
+Messenger|system|ME|You unpinned a message
+Messenger|system|ME|You named the group Crew.
+Messenger|system|ME|You changed the group photo.
+Messenger|system|ME|You created the group.
+Messenger|system|ME|You created this group
+Messenger|system|ME|You left the group.
+Messenger|system|ME|You added Greta to the group.
+Messenger|system|ME|You removed Kim from the group.
+Messenger|system|ME|You joined the group
+Messenger|system|ME|You turned on disappearing messages.
+Messenger|system|ME|You turned off disappearing messages.
+Messenger|system|ME|You turned on vanish mode
+Messenger|system|ME|You turned off vanish mode
+Messenger|system|ME|You took a screenshot
+Messenger|system|ME|You created a poll: Where to?
+Messenger|system|ME|You voted for Friday
+Messenger|system|ME|You created a plan
+Messenger|system|ME|You replied to yourself
+Messenger|system|ME|You replied to a message
+Messenger|system|ME|You replied to Greta's story
+Messenger|system|ME|You forwarded a message
+Messenger|system|ME|You started sharing your live location
+Messenger|system|ME|You stopped sharing your live location
+Messenger|request|HER|Greta wants to send you a message
+Messenger|request|HER|Greta wants to send you a message.
+Messenger|request|HER|Greta Brooks wants to send you a message.
+Messenger|request|HER|Greta sent you a message request
+Messenger|request|HER|Greta sent you a friend request
+Messenger|request|HER|Message request
+Messenger|request|HER|New message request
+Messenger|request|HER|New message request from Greta
+Messenger|request|HER|3 message requests
+Messenger|request|HER|You have a new message request
+Messenger|request|HER|You have a message request from Greta
+Messenger|request|HER|2 new message requests
+Messenger|request|HER|Greta wants to connect with you
+Messenger|request|HER|Greta would like to send you a message
+Messenger|request|-|If you reply, Greta will be able to call you and see info like your Active Status and when you've read messages.
+Messenger|request|-|If you accept, Greta can message you
+Messenger|request|-|You accepted Greta's request
+Messenger|request|-|You accepted the message request
+Messenger|request|-|Greta accepted your message request
+Messenger|request|-|Do you want to let Greta message you?
+Messenger|request|-|Greta accepted your request
+Messenger|gone|-|This person is unavailable on Messenger.
+Messenger|gone|-|This person is unavailable on Messenger
+Messenger|gone|-|This person isn't available right now
+Messenger|gone|-|This person isn't receiving messages right now
+Messenger|gone|-|You can't reply to this conversation.
+Messenger|gone|-|You can't reply to this conversation. Learn more
+Messenger|gone|-|You can't message or call them in this chat, and you won't receive their messages or calls.
+Messenger|gone|-|You can't message this account
+Messenger|gone|-|This conversation is no longer available
+Messenger|gone|-|This account has been deactivated
+Messenger|gone|-|Greta is unavailable on Messenger
+Messenger|gone|-|This profile is unavailable
+Messenger|gone|-|You cannot reply to this conversation
+Messenger|gone|-|You can't message this person
+Messenger|gone|-|You can't send messages to this chat
+Messenger|gone|ME|You blocked messages and calls from Greta
+Messenger|gone|ME|You blocked Greta
+Messenger|gone|ME|You've blocked this person
+Messenger|gone|ME|You've blocked messages and calls from this account
+Messenger|gone|ME|You unblocked Greta
+Messenger|gone|ME|You restricted Greta
+Messenger|gone|ME|You reported this conversation
+Messenger|gone|ME|You ignored this conversation
+Messenger|gone|ME|You have blocked this account
+Messenger|alert|HER|Greta sent a message
+Messenger|alert|HER|Greta sent you a message.
+Messenger|alert|HER|Greta messaged you
+Messenger|alert|HER|Greta sent 2 messages
+Messenger|alert|HER|Greta sent you 3 new messages
+Messenger|alert|HER|You have a new message
+Messenger|alert|HER|You have 2 new messages
+Messenger|alert|HER|2 unread messages
+Messenger|alert|HER|New messages from Greta
+Messenger|alert|HER|Greta mentioned you
+Messenger|alert|HER|Greta mentioned you in the group
+Messenger|alert|HER|Greta sent you a new message
+Messenger|alert|HER|5 new messages
+Messenger|alert|HER|New messages
+Messenger|alert|HER|You have new messages
+Messenger|alert|HER|3 messages in 2 chats
+Messenger|alert|HER|Greta Brooks sent you a message
+Messenger|alert|HER|Unread message
+Messenger|alert|HER|2 messages from Greta
+Facebook Dating|alert|HER|Greta sent you a message in Dating.
+Facebook Dating|alert|HER|Greta sent you a message in Dating
+Facebook Dating|alert|HER|Greta sent you a message on Dating
+Facebook Dating|alert|HER|Greta sent you a message in Facebook Dating
+Facebook Dating|alert|HER|Greta sent a message in Dating
+Facebook Dating|alert|HER|Greta messaged you in Dating
+Facebook Dating|alert|HER|Greta replied to you in Dating
+Facebook Dating|alert|HER|Greta replied to your message in Dating
+Facebook Dating|alert|HER|Greta sent you a new message in Dating.
+Facebook Dating|alert|HER|You have a new message in Dating
+Facebook Dating|alert|HER|You have a new message in Dating.
+Facebook Dating|alert|HER|New message in Dating
+Facebook Dating|alert|HER|2 new messages in Dating
+Facebook Dating|alert|HER|You have 3 new messages in Dating
+Facebook Dating|alert|HER|Greta sent you 2 messages in Dating
+Facebook Dating|alert|HER|Someone sent you a message in Dating
+Facebook Dating|alert|HER|Someone sent you a message
+Facebook Dating|alert|HER|Betty Lou sent you a message in Dating.
+Facebook Dating|alert|HER|Jo'Anna sent you a message in Dating.
+Facebook Dating|alert|HER|Zoë sent you a message in Dating.
+Facebook Dating|alert|HER|D'Asia sent you a message in Dating.
+Facebook Dating|alert|HER|Lou-Ellen sent you a message in Dating.
+Facebook Dating|match|-|It's a match!
+Facebook Dating|match|-|It's a match
+Facebook Dating|match|-|It's a match with Greta!
+Facebook Dating|match|-|You matched with Greta
+Facebook Dating|match|-|You matched with Greta!
+Facebook Dating|match|-|You matched with Greta in Dating.
+Facebook Dating|match|-|You matched with Greta in Dating
+Facebook Dating|match|-|You matched with Greta in Facebook Dating
+Facebook Dating|match|-|You matched
+Facebook Dating|match|-|You matched!
+Facebook Dating|match|-|You've matched with Greta
+Facebook Dating|match|-|You've matched in Secret Crush!
+Facebook Dating|match|-|You matched on Dec 21
+Facebook Dating|match|-|You matched yesterday
+Facebook Dating|match|-|You matched on 12/21/26
+Facebook Dating|match|-|You and Greta matched
+Facebook Dating|match|-|You and Greta matched in Dating
+Facebook Dating|match|-|You and Greta have matched
+Facebook Dating|match|-|You have a new match
+Facebook Dating|match|-|You have a new match in Dating
+Facebook Dating|match|-|You have a new match in Dating.
+Facebook Dating|match|-|You have a new match!
+Facebook Dating|match|-|You got a new match
+Facebook Dating|match|-|You've got a new match
+Facebook Dating|match|-|You've got a new match with Greta
+Facebook Dating|match|-|You have 2 new matches
+Facebook Dating|match|-|You have 3 matches
+Facebook Dating|match|-|2 new matches
+Facebook Dating|match|-|New match
+Facebook Dating|match|-|New match!
+Facebook Dating|match|-|New match: Greta
+Facebook Dating|match|-|New match with Greta
+Facebook Dating|match|-|Greta matched with you
+Facebook Dating|match|-|Greta matched with you in Dating
+Facebook Dating|match|-|Greta liked you back
+Facebook Dating|match|-|Greta liked you back!
+Facebook Dating|match|-|You both liked each other
+Facebook Dating|match|-|You both matched
+Facebook Dating|like|HER|Greta liked you
+Facebook Dating|like|HER|Greta likes you
+Facebook Dating|like|HER|Greta liked you in Dating
+Facebook Dating|like|HER|Greta liked you in Dating.
+Facebook Dating|like|HER|Greta liked your profile
+Facebook Dating|like|HER|Greta liked your profile in Dating
+Facebook Dating|like|HER|Greta liked your photo
+Facebook Dating|like|HER|Greta liked your photo in Dating
+Facebook Dating|like|HER|Greta liked your answer
+Facebook Dating|like|HER|Greta liked your intro
+Facebook Dating|like|HER|Greta liked your prompt
+Facebook Dating|like|HER|Greta commented on your photo
+Facebook Dating|like|HER|Greta commented on your photo: Nice truck
+Facebook Dating|like|HER|Greta commented on your answer
+Facebook Dating|like|HER|Greta commented on your profile
+Facebook Dating|like|HER|Greta commented on your photo in Dating
+Facebook Dating|like|HER|Greta replied to your answer
+Facebook Dating|like|HER|Greta responded to your prompt
+Facebook Dating|like|HER|Someone liked you
+Facebook Dating|like|HER|Someone liked you!
+Facebook Dating|like|HER|Someone liked you in Dating
+Facebook Dating|like|HER|Someone liked your profile
+Facebook Dating|like|HER|Someone likes you
+Facebook Dating|like|HER|Someone likes you in Dating
+Facebook Dating|like|HER|You have a new like
+Facebook Dating|like|HER|You have a new like in Dating
+Facebook Dating|like|HER|You have 3 new likes
+Facebook Dating|like|HER|You have 3 new likes in Dating
+Facebook Dating|like|HER|You have 12 likes
+Facebook Dating|like|HER|You got a like
+Facebook Dating|like|HER|You got 2 new likes
+Facebook Dating|like|HER|3 new likes
+Facebook Dating|like|HER|1 new like
+Facebook Dating|like|HER|5 likes waiting
+Facebook Dating|like|HER|3 people liked you
+Facebook Dating|like|HER|3 people like you
+Facebook Dating|like|HER|3 people liked you in Dating
+Facebook Dating|like|HER|3 people liked your profile
+Facebook Dating|like|HER|7 people liked you this week
+Facebook Dating|like|HER|2 women liked you
+Facebook Dating|like|HER|See who liked you
+Facebook Dating|like|HER|See who likes you
+Facebook Dating|like|HER|See who likes you in Dating
+Facebook Dating|like|HER|See who liked you in Dating
+Facebook Dating|like|HER|Greta sent you a like
+Facebook Dating|like|HER|Greta sent you a like with a comment
+Facebook Dating|like|HER|Greta sent you a like with a message
+Facebook Dating|like|HER|Someone has a crush on you
+Facebook Dating|like|HER|Someone has a crush on you!
+Facebook Dating|like|HER|A friend has a crush on you
+Facebook Dating|like|HER|A friend added you as a secret crush
+Facebook Dating|like|HER|A friend added you as a secret crush.
+Facebook Dating|like|HER|Someone added you as a Secret Crush
+Facebook Dating|like|HER|Someone added you to their Secret Crush list
+Facebook Dating|like|HER|You have a new Secret Crush
+Facebook Dating|like|HER|You have a secret crush
+Facebook Dating|like|HER|You have 2 secret crushes
+Facebook Dating|like|HER|You're someone's Secret Crush
+Facebook Dating|like|HER|A Facebook friend added you as a Secret Crush
+Facebook Dating|like|HER|2 friends added you as a Secret Crush
+Facebook Dating|like|HER|New Secret Crush
+Facebook Dating|like|HER|Someone sent you a crush
+Facebook Dating|like|HER|Greta sent you a crush
+Facebook Dating|like|ME|You liked Greta's profile
+Facebook Dating|like|ME|You liked Greta's photo
+Facebook Dating|like|ME|You liked Greta's answer
+Facebook Dating|like|ME|You commented on Greta's photo
+Facebook Dating|like|ME|You commented on Greta's answer
+Facebook Dating|like|ME|You liked Greta in Dating
+Facebook Dating|like|ME|You sent a like
+Facebook Dating|like|ME|You sent a like to Greta
+Facebook Dating|like|ME|You sent Greta a like
+Facebook Dating|like|ME|You added Greta as a Secret Crush
+Facebook Dating|like|ME|You added Greta to your Secret Crush list
+Facebook Dating|like|ME|You sent a crush to Greta
+Facebook Dating|like|ME|You sent Greta a crush
+Facebook Dating|like|ME|You sent a crush
+Facebook Dating|nudge|-|Your turn
+Facebook Dating|nudge|-|Your turn!
+Facebook Dating|nudge|-|Your turn to reply
+Facebook Dating|nudge|-|Your move
+Facebook Dating|nudge|-|Your turn to message
+Facebook Dating|nudge|-|Greta is waiting for your reply
+Facebook Dating|nudge|-|Greta is waiting for a reply
+Facebook Dating|nudge|-|Greta is waiting for your message
+Facebook Dating|nudge|-|Greta is waiting on your reply
+Facebook Dating|nudge|-|Don't keep Greta waiting
+Facebook Dating|nudge|-|Don't leave Greta hanging
+Facebook Dating|nudge|-|Don't keep Greta waiting!
+Facebook Dating|nudge|-|Say hi to Greta
+Facebook Dating|nudge|-|Say hi to Greta!
+Facebook Dating|nudge|-|Say hi to your new match
+Facebook Dating|nudge|-|Say hi to your new match!
+Facebook Dating|nudge|-|Say hello to Greta
+Facebook Dating|nudge|-|Send a message to Greta
+Facebook Dating|nudge|-|Send a message
+Facebook Dating|nudge|-|Start the conversation
+Facebook Dating|nudge|-|Start a conversation with Greta
+Facebook Dating|nudge|-|Start chatting with Greta
+Facebook Dating|nudge|-|Start chatting
+Facebook Dating|nudge|-|Message Greta
+Facebook Dating|nudge|-|Break the ice
+Facebook Dating|nudge|-|Break the ice with Greta
+Facebook Dating|nudge|-|Say hi to your new Facebook friend, Greta.
+Facebook Dating|nudge|-|You haven't replied to Greta
+Facebook Dating|nudge|-|You haven't replied to Greta yet
+Facebook Dating|nudge|-|You haven't messaged Greta yet
+Facebook Dating|nudge|-|You have 2 conversations waiting
+Facebook Dating|nudge|-|You have 3 matches waiting
+Facebook Dating|nudge|-|Finish your Dating profile
+Facebook Dating|nudge|-|Finish setting up your Dating profile
+Facebook Dating|nudge|-|New people near you
+Facebook Dating|nudge|-|New people near you in Dating
+Facebook Dating|nudge|-|New profiles to see
+Facebook Dating|nudge|-|New people to meet in Dating
+Facebook Dating|nudge|-|New suggestions in Dating
+Facebook Dating|nudge|-|Check out new profiles
+Facebook Dating|nudge|-|See new suggestions in Dating
+Facebook Dating|nudge|-|Greta is new in Dating
+Facebook Dating|nudge|-|Greta is a good match for you
+Facebook Dating|nudge|-|Greta might be a good match
+Facebook Dating|nudge|-|Dating Assistant
+Facebook Dating|nudge|-|Dating Assistant: Ask her about the lake photo
+Facebook Dating|nudge|-|Dating assistant can help you start the conversation
+Facebook Dating|nudge|-|Ask Greta about her photo at the lake
+Facebook Dating|nudge|-|Ask Greta what she likes to cook from her profile
+Facebook Dating|gone|-|Greta unmatched
+Facebook Dating|gone|-|Greta unmatched you
+Facebook Dating|gone|-|Greta unmatched with you
+Facebook Dating|gone|-|This person unmatched with you
+Facebook Dating|gone|-|Greta ended the conversation
+Facebook Dating|gone|-|Greta is no longer available
+Facebook Dating|gone|-|Greta is no longer available in Dating
+Facebook Dating|gone|-|Greta isn't available
+Facebook Dating|gone|-|This person is no longer available
+Facebook Dating|gone|-|This profile is no longer available
+Facebook Dating|gone|-|This profile is no longer available in Dating
+Facebook Dating|gone|-|This match is no longer available
+Facebook Dating|gone|-|Greta left Dating
+Facebook Dating|gone|-|Greta left Facebook Dating
+Facebook Dating|gone|-|Greta deleted their Dating profile
+Facebook Dating|gone|-|Greta is no longer using Dating
+Facebook Dating|gone|-|Greta is no longer using Facebook Dating
+Facebook Dating|gone|-|This match has expired
+Facebook Dating|gone|-|Your match with Greta has expired
+Facebook Dating|gone|-|This conversation has ended
+Facebook Dating|gone|-|This conversation was closed
+Facebook Dating|gone|-|This profile was deleted
+Facebook Dating|gone|-|This profile has been removed
+Facebook Dating|gone|-|Your conversation with Greta has ended
+Facebook Dating|gone|-|This account is no longer available
+Facebook Dating|gone|-|You can't message Greta
+Facebook Dating|gone|-|You can't message this person in Dating
+Facebook Dating|gone|-|You can't send messages in this conversation
+Facebook Dating|gone|ME|You unmatched
+Facebook Dating|gone|ME|You unmatched with Greta
+Facebook Dating|gone|ME|You unmatched Greta
+Facebook Dating|gone|ME|You blocked this person
+Facebook Dating|gone|ME|You reported this person
+Facebook Dating|gone|ME|You blocked this profile
+Facebook Dating|gone|ME|You reported Greta
+Facebook Dating|photo|HER|Greta sent you a selfie
+Facebook Dating|photo|HER|Greta sent you 2 photos
+Facebook Dating|system|-|You have 3 things in common
+Facebook Dating|system|-|You have 2 mutual friends
+Facebook Dating|system|-|From Prairieville, Louisiana
+Facebook Dating|system|-|Works at Lamar Advertising
+Facebook Dating|system|-|Lives in Denham Springs, Louisiana
+Facebook Dating|system|-|You both like cooking
+Facebook Dating|system|-|You both like fishing and crawfish
+Facebook Dating|system|-|You're both from Louisiana
+Facebook Dating|system|-|You are both from Baton Rouge
+Facebook Dating|system|-|You both studied at LSU"""
+LEX_ORDINARY = """I loved your photo
+Loved your photo
+Loved it
+Loved the picture you sent
+Liked that song you sent
+I liked your profile, you seem fun
+Liked your profile
+I like your profile
+Your profile made me laugh
+Laughed at your joke all day
+Laughed at myself for that one
+I missed your call, sorry
+Missed your call
+Sorry I missed your call
+Missed you today
+I missed you
+Missed you too
+She missed you
+Did you call me?
+Call me later
+Call me when you get off
+Can you call me?
+Can I call you?
+I tried to call you
+I called you yesterday
+Video call tonight?
+Wanna video call?
+Want to FaceTime later?
+FaceTime me
+FaceTime tonight?
+Can we FaceTime at 8?
+Let's do a phone call
+No calls after 9 please
+Who called you?
+Mom called me
+My mom called you a gentleman
+My sister called me
+Kids called their dad
+Work called me in
+Read it yesterday
+I read it
+Read that book twice
+Read my last message
+Seen it
+Seen that movie already
+Seen any good movies?
+I seen it
+Sent it
+Sent you a pic
+Sent you a message on here
+Sent you my number
+I sent you a photo
+I sent a photo to my mom
+I sent you a message
+Just sent you a friend request
+Did you get the photo I sent?
+Did you get my message?
+Send me a photo
+Send me a picture of the truck
+Send a selfie
+Photo of your dog please
+That photo of you at the lake is great
+Photo credit goes to my daughter
+Video of the kids is so funny
+Delivered pizza for two years in college
+Delivered a baby today at work lol
+They delivered it to the wrong house
+Amazon delivered my couch
+Edited my plans, I'm free Friday
+I edited it already
+Opened a bottle of wine
+Opened my own shop last year
+Received it thanks
+Got your message
+Got your messages
+Your message made my day
+Your turn to pick the place
+Your turn to cook lol
+Your turn, tell me about you
+Your move cowboy
+My turn
+It's your turn to ask a question
+We matched!
+We matched on here last year too
+I think we matched because of the dog
+You matched my energy
+You matched with a crazy one haha
+It's a match made in heaven
+Good match for my couch
+I like you
+I like you a lot
+I liked you from the first message
+You like fishing?
+You liked my picture so I wrote you
+You liked me first
+You seem nice
+You're cute
+You're friends with my cousin right?
+You are friends with Kim?
+You both like fishing? That's great
+You can message me anytime
+You can now come over lol
+You can't message me at work
+You can't be serious
+You can call me Dee
+You have a new job?
+You have a new truck?
+You have 2 kids right?
+You have 3 dogs?!
+You have new messages from me lol
+You sent the wrong picture
+You sent me a heart, what's up
+You sent that to the wrong girl
+You missed a good time
+You missed a turn
+You missed a spot
+You missed a great game last night
+You started it
+You started a new job?
+You called it
+You called me baby
+You called?
+You left the party early
+You left your hat
+You left the stove on
+You changed your picture
+You changed the subject
+You changed my mind
+You changed jobs?
+You set the date
+You set the bar high
+You named your dog Roux?
+You pinned me down lol
+You turned on the charm
+You turned off the lights?
+You removed your picture
+You deleted your pictures?
+You blocked me?
+You blocked my driveway
+You reported to work today?
+You waved at me
+You waved at the wrong person
+You added me on Facebook?
+You added too much salt
+You joined the gym?
+You created a monster
+You took a picture of the food?
+You asked for a picture
+You replied fast
+You reacted fast
+You forgot to answer
+You voted?
+You voted for who
+I voted today
+I voted for Friday
+I changed my number
+I changed my mind
+I changed the sheets
+I changed my picture
+I left the group
+I left the house already
+I left work early
+I left my ex in 2019
+I deleted a message by accident
+I deleted my profile
+I deleted the app
+I unsent it
+I blocked him
+I blocked my ex
+I blocked that number
+I reported that guy
+I added you
+I added Kim to the list
+I joined the gym
+I started a new job
+I started sharing recipes
+I started the car
+I started crying
+I turned off my phone
+I turned off notifications
+I took a screenshot
+I took a screenshot of that lol
+I replied to you
+I replied to your message
+I accepted your request
+I accepted the job
+I waved at you
+I waved at you today
+I shared a post about that
+I shared my location with my mom
+I shared a room with my sister
+I created a poll at work
+I set my alarm
+I set the table
+I set a reminder
+I pinned it
+I forwarded it to you
+I forwarded your message to my boss
+I requested $20 from him
+I requested Friday off
+I sent him $50
+I paid the bill
+We FaceTimed for hours
+We called the landlord
+We left the party
+We joined a bowling league
+We started a group chat for the party
+We added you to the list
+She sent me a photo of him
+She sent you a message
+She called you
+She left the group
+She changed her number
+He sent me a message
+He called me a dozen times
+He blocked me
+He liked my photo
+He deleted a message
+They sent me a photo
+They called me back
+They left the party
+They added me to the group
+Mom sent a photo
+Mom sent me a video
+Mom left the group
+Dad sent a video
+My ex called me
+My ex sent me a message
+My son sent a video
+My boss called
+My friend added me to a group
+My friend liked your photo
+Everyone left the party
+Everybody liked the food
+Someone called me from your number
+Somebody sent me a friend request
+People liked it
+Who sent you a message?
+Who liked your photo?
+Who left the group?
+That sent me a message
+Nobody called you
+Active in church
+Active on here much?
+Active kids keep me busy
+I'm active, I run every day
+Lives in Gonzales now
+Lives in Baton Rouge but works in Port Allen
+From Gonzales, you?
+From Louisiana originally
+From what I hear
+From the photo I thought you were taller
+Works at the plant
+Works at a hospital
+Went to LSU
+Went to the store
+Went to bed early
+Studied at LSU for two years
+Goes to church every Sunday
+Message me
+Message me when you're home
+Message me on Messenger
+Message Kim and ask
+Reply when you can
+Say hi to your mom
+Say hi to Roux for me
+Ask me anything
+Ask your mom
+Ask Kim about it
+Text me
+Text me at 7
+Text me when you get there
+New phone who dis
+New truck?
+New here
+New messages are not loading for me
+New to dating
+New job?
+New people make me nervous
+No answer yet
+No answer from her
+Try again tomorrow
+Try again lol
+Tap the link
+Join us
+Join me for dinner
+Join the call at 5
+Link?
+Link me
+Location?
+Location please
+Game night?
+Game on
+Game starts at 7
+Games are fun
+Song of the day
+Heart eyes
+Hearts for days
+Kiss
+Kisses
+Kiss me
+Love
+Love it
+Love you
+Love that
+Love that photo
+Echo that
+Slam dunk
+Loud and clear
+Gentle giant
+Fireworks tonight
+Fireworks!
+Confetti everywhere
+Celebration time
+Balloons for the party
+Lasers and all
+Big day tomorrow
+Small world
+Sticker shock lol
+File my taxes
+Files are at home
+Movie tonight?
+Movie?
+Movies or dinner?
+Video games?
+Photos came out great
+Picture this
+Pictures don't do it justice
+Contact me
+Contact them Monday
+Post it
+Posted up at home
+Shared custody of my two girls
+Shared with my sister
+Forward it to me
+Forwarded it
+Payment is due Friday
+Cash is fine
+Cash only
+$20 to get in
+$20 cover
+Gift for you
+Poll the group
+Notes from class
+Event at the fairgrounds
+Event is at 6
+Events all weekend
+Group of us going out
+Group date?
+Page me
+Unavailable tonight
+Unavailable until 6
+This person is crazy
+This person is not available for games lol
+This profile is me, promise
+This account is my real one
+This chat is fun
+This conversation is great
+This conversation has made my night
+This message is for you
+The call ended
+The call dropped
+The video call was fun
+The link doesn't work
+The game ended late
+Greta left the party
+Greta called the plumber
+Greta added sugar
+Greta changed the oil
+Greta set the table
+Greta sent the kids home
+Greta joined the army
+Greta started the fire
+Greta likes you, she told me
+Greta likes tacos
+Greta missed the bus
+Greta removed her shoes
+Greta is waiting for the bus
+Greta is active in church
+Greta is new here
+Greta is on the way
+Greta is unavailable tonight
+Greta replied yes
+Greta waved back
+Greta paid for dinner
+Greta ended up staying
+Kim called and we talked for an hour
+Kim sent me your number
+Roux sent the cat running
+See who can cook better
+See who shows up
+See you at 7
+See new Orleans with me
+Don't keep me waiting
+Don't leave me hanging
+You haven't answered me
+You haven't replied
+Finish your dinner
+Finish your work first
+If you reply I will call you
+If you accept my apology
+Do you want to let me drive?
+Do you want to meet?
+Can't send pictures on here
+Couldn't send it, no signal
+It didn't send
+It says not delivered
+It said message failed
+It says you unsent a message
+Did you unsend a message?
+What did you unsend?
+What did you delete?
+Your photo is cute
+Your last call ended so fast
+Your phone called me
+Your message was deleted
+Everything is encrypted lol
+Messages are slow today
+Messages and calls all day long
+Calls drop out here
+Chat later
+Chats with you are fun
+Learn more about you over dinner
+Typing with one hand
+Typing this from the truck
+Turned on your location?
+Turn on your location
+Turn off the lights
+Yesterday was fun
+Yesterday I went fishing
+Today was long
+Today at 5 works
+Today at 7
+Tuesday
+Tuesday works
+Friday at 7:30
+7:30
+7:30 PM works
+2 kids
+2 dogs and a cat
+3 photos of the same fish lol
+3 likes and no messages
+5 minutes away
+10 min
+20 minutes ago I was asleep
+Kept it
+Saved you a seat
+Saved a plate for you
+Arrived safely
+I arrived safely
+Arrived at the party
+Made it home
+Check in with me later
+Check in is at 3
+Checking in
+Break the ice then
+Start a conversation then
+Start chatting then lol
+You started a conversation with me
+Vanish mode is creepy
+Swipe right on you
+Swipe up
+Apple pie or cake?
+Maybe
+Maybe later
+Maybe: depends on work
+Maybe Friday
+In reply to your question, yes
+Replied to you already
+Reacted too slow lol
+Removed it
+Removed my shoes
+Emphasized my best side
+Questioned my life choices
+Disliked the ending
+Disliked that place"""       # everyday messages that must never be taken for an app line
+
+
+def app_lines():
+    """[(app, kind, side, the line)]: every app line it was taught, with the right answer. The self-test checks each one."""
+    return [tuple(x.split("|", 3)) for x in LEX_CONNECT.strip().split("\n")]
+
+
+# ---------------------------------------------------------------- connections: what Facebook Dating, Messenger and iMessage can hand over
+
+MAX_PART = 1 << 26                          # one file inside an export
+KEEP_DAYS = 60
+FB_MSG_RE = re.compile(r"(?:^|/)messages/(inbox|archived_threads|message_requests|filtered_threads|e2ee_cutover)/([^/]+)/message_\d+\.(json|html)$", re.I)
+FB_DATE_RE = re.compile(r"^%s \d{1,2}, \d{4},? \d{1,2}:\d{2}(?::\d{2})? ?[ap]m$" % MON, re.I)
+LOG_WHEN = (r"(?:\d{4}-\d{2}-\d{2}[T ]\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?|%s \d{1,2}, \d{4},?(?: at)? \d{1,2}:\d{2}(?::\d{2})? ?[AP]M|"
+            r"\d{1,2}/\d{1,2}/\d{2,4},? \d{1,2}:\d{2}(?::\d{2})?(?: ?[AP]M)?)") % MON
+LOG_RE = re.compile(r"^\s*(%s)\s*\|\s*([^|\n]{1,40}?)\s*\|\s*([^|\n]{0,80}?)\s*\|\s?(.*)$" % LOG_WHEN, re.I)
+APP_IDS = {"com.facebook.messenger": "Messenger", "messenger": "Messenger", "facebook": "Facebook", "com.facebook.facebook": "Facebook", "facebook dating": "Facebook Dating", "dating": "Facebook Dating",
+           "messages": "Messages", "imessage": "Messages", "sms": "Messages", "text": "Messages", "texts": "Messages", "com.apple.mobilesms": "Messages", "phone": "Phone", "facetime": "Messages"}
+TAPBACK = {0: "\u2764\ufe0f", 1: "\U0001F44D", 2: "\U0001F44E", 3: "\U0001F602", 4: "\u203c\ufe0f", 5: "\u2753"}
+
+
+def unmangle(s):
+    """Facebook writes 'Ã©' and 'â¤' into its JSON files; this gives back the real letter or emoji."""
+    if not isinstance(s, str) or s.isascii():
+        return s if isinstance(s, str) else ""
+    try:
+        return s.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return s
+
+
+def log_time(s):
+    """Any date a Shortcut or an export writes -> local ISO text."""
+    s = re.sub(r"\s+", " ", str(s or "").replace("\u202f", " ").replace("\u00a0", " ")).strip()
+    got = local_time(s) if re.match(r"\d{4}-|\d{10}", s) else None
+    if got:
+        return got
+    s = re.sub(r"(?i)(\d) ?([ap])\.?m\.?$", lambda m: m.group(1) + " " + m.group(2).upper() + "M", s.replace(" at ", " "))
+    s = re.sub(r"(\d{4}|/\d{2}),", r"\1", s)
+    s = re.sub(r"^([A-Za-z]{3})[a-z]*\.?", lambda m: m.group(1).title(), s)
+    for f in ("%b %d, %Y %I:%M:%S %p", "%b %d, %Y %I:%M %p", "%b %d, %Y %H:%M", "%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y %I:%M %p", "%m/%d/%y %I:%M:%S %p", "%m/%d/%y %I:%M %p", "%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M", "%m/%d/%y %H:%M"):
+        try:
+            return datetime.datetime.strptime(s, f).isoformat(timespec="minutes")
+        except ValueError:
+            pass
+    return None
+
+
+def thread(app, name, src, **kw):
+    return dict({"app": app, "name": name or "", "file": src, "number": "", "group": False, "people": [], "request": False, "one_side": False, "msgs": []}, **kw)
+
+
+def _attached(r):
+    """What a Facebook message without words was."""
+    n = len(r.get("photos") or ())
+    if n:
+        return "sent %s" % ("a photo" if n == 1 else "%d photos" % n)
+    for k, what in (("videos", "a video"), ("audio_files", "a voice message"), ("gifs", "a GIF"), ("sticker", "a sticker"), ("files", "a file")):
+        if r.get(k):
+            return "sent " + what
+    link = r.get("share") or {}
+    if isinstance(link, dict) and (link.get("link") or link.get("share_text")):
+        return str(link.get("link") or link["share_text"])
+    return ""
+
+
+def fb_json_thread(data, src, folder="", place="inbox"):
+    """One conversation from Facebook's own JSON download, or from Messenger's secure-storage download."""
+    secure = "threadName" in data
+    names = [unmangle(p.get("name") if isinstance(p, dict) else p) for p in data.get("participants") or [] if p]
+    title = re.sub(r"_\d+$", "", unmangle(data.get("threadName") or "")) if secure else unmangle(data.get("title") or "")
+    t = thread("Messenger", title, src, folder=title if secure else folder or data.get("thread_path") or title, names=[n for n in names if n], request=place in ("message_requests", "filtered_threads"), filtered=place == "filtered_threads")
+    for r in data.get("messages") or ():
+        if not isinstance(r, dict):
+            continue
+        who = unmangle(r.get("senderName") if secure else r.get("sender_name"))
+        text = unmangle(r.get("text") if secure else r.get("content"))
+        if r.get("is_unsent") or r.get("isUnsent"):
+            text = "%s unsent a message" % who
+        link = r.get("share") if isinstance(r.get("share"), dict) else {}
+        extra = _attached(r) if not secure else ("sent %s" % ("a photo" if len(r["media"]) == 1 else "%d attachments" % len(r["media"])) if r.get("media") else "")
+        if not text.strip() and extra:
+            text = extra if extra.startswith("http") else "%s %s" % (who, extra)
+        elif link.get("link") and str(link["link"]) not in text and not re.search(r"\bsent an? (?:link|attachment)\b", text):
+            text += " " + str(link["link"])
+        if r.get("missed") and "missed" not in text:
+            text = "You missed a call from %s" % who
+        hearts = [(unmangle(x.get("reaction") or ""), unmangle(x.get("actor") or "")) for x in r.get("reactions") or () if isinstance(x, dict)]
+        t["msgs"].append({"who": who, "text": text.strip(), "ts": local_time(r.get("timestamp_ms") or r.get("timestamp")), "ms": r.get("timestamp_ms") or r.get("timestamp") or 0, "hearts": [h for h in hearts if h[0]]})
+    t["msgs"].sort(key=lambda m: m["ms"])
+    return t
+
+
+class _FbPage(html.parser.HTMLParser):
+    """Facebook's own web-page download: one block a message, with the name on top and the time at the foot."""
+    VOID = frozenset("br img hr meta link input source wbr".split())
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.h1 = self.aside = ""
+        self.blocks, self.stack, self.b, self.links = [], [], None, []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.VOID:
+            if self.b is not None and self.b["in"] == "body":
+                if tag == "br":
+                    self.b["body"].append("\n")
+                elif tag == "img" and "emoji" not in dict(attrs).get("src", ""):
+                    self.b["media"].append("a photo")
+            return
+        cls = (dict(attrs).get("class") or "").split()
+        mark = ""
+        if tag == "h1":
+            mark = "h1"
+        elif tag == "aside":
+            mark = "aside"
+        elif "_a6-g" in cls:
+            self.b = {"who": "", "body": [], "hearts": [], "when": "", "media": [], "in": ""}
+            mark = "block"
+        elif self.b is not None:
+            if "_a6-h" in cls:
+                mark = "who"
+            elif "_a6-q" in cls:
+                mark = "hearts"
+            elif "_a6-p" in cls:
+                mark = "body"
+            elif "_a6-o" in cls or tag == "footer":
+                mark = "when"
+            elif tag in ("video", "audio"):
+                self.b["media"].append("a video" if tag == "video" else "a voice message")
+            elif tag in ("div", "p") and self.b["in"] == "body":
+                self.b["body"].append("\n")
+            elif tag == "li" and self.b["in"] == "hearts":
+                self.b["hearts"].append("")
+            if tag == "a" and self.b["in"] == "body":
+                self.b["link"] = dict(attrs).get("href", "")
+        if tag == "a" and self.b is None:
+            self.links.append([dict(attrs).get("href", ""), ""])
+            mark = "a"
+        self.stack.append((tag, mark, self.b["in"] if self.b else ""))
+        if self.b is not None and mark in ("who", "hearts", "body", "when"):
+            self.b["in"] = mark
+
+    def handle_endtag(self, tag):
+        if tag in self.VOID or not any(t == tag for t, _, _ in self.stack):
+            return
+        while self.stack:
+            t, mark, before = self.stack.pop()
+            if mark == "block" and self.b is not None:
+                self.blocks.append(self.b)
+                self.b = None
+            elif self.b is not None and mark in ("who", "hearts", "body", "when"):
+                self.b["in"] = before
+            if t == tag:
+                break
+
+    def handle_data(self, data):
+        marks = [m for _, m, _ in self.stack]
+        if "h1" in marks:
+            self.h1 += data
+        elif "aside" in marks:
+            self.aside += data
+        elif self.b is not None:
+            where = self.b["in"]
+            if where == "who":
+                self.b["who"] += data
+            elif where == "when":
+                self.b["when"] += data
+            elif where == "hearts" and self.b["hearts"]:
+                self.b["hearts"][-1] += data
+            elif where == "body":
+                self.b["body"].append(data)
+        elif "a" in marks and self.links:
+            self.links[-1][1] += data
+
+
+def fb_page(text):
+    p = _FbPage()
+    p.feed(text)
+    p.close()
+    if p.b is not None:
+        p.blocks.append(p.b)
+    for b in p.blocks:
+        b["text"] = re.sub(r"[ \t]*\n\s*", "\n", "".join(b["body"])).strip()
+        b["who"], b["when"] = b["who"].strip(), re.sub(r"\s+", " ", b["when"]).strip()
+    m = re.search(r"Generated by (.+?) on ", p.aside)
+    return p, (m.group(1).strip() if m else "")
+
+
+def fb_html_thread(text, src, folder="", place="inbox"):
+    p, owner = fb_page(text)
+    t = thread("Messenger", p.h1.strip(), src, folder=folder or p.h1.strip(), names=[], owner=owner, request=place in ("message_requests", "filtered_threads"), filtered=place == "filtered_threads")
+    for b in p.blocks:
+        if not b["when"]:                   # the rows at the top list who is in the chat
+            if b["text"].startswith("Participants:"):
+                t["names"] = [x.strip() for x in re.split(r",| and ", b["text"][13:]) if x.strip()]
+            continue
+        words = re.sub(r"\s*\n\s*", " ", b["text"])
+        hearts = []
+        for h in b["hearts"]:
+            m = re.match(r"(\W+)(.*)", h.strip())
+            if m:
+                hearts.append((m.group(1).strip(), m.group(2).strip()))
+        if not words and b["media"]:
+            words = "%s sent %s" % (b["who"], b["media"][0] if len(b["media"]) == 1 else "%d photos" % len(b["media"]))
+        t["msgs"].append({"who": b["who"], "text": words, "ts": log_time(b["when"]), "ms": 0, "hearts": hearts})
+    t["msgs"].reverse()                     # the page has the newest on top
+    t["msgs"].sort(key=lambda m: m["ts"] or "")
+    return t
+
+
+def fb_dating_threads(files):
+    """Dating's part of the download. Facebook puts only your own side in it."""
+    names, out = {}, []
+    for path, data in files:
+        if re.search(r"dating/messages\.html$", path, re.I):
+            for href, label in fb_page(data)[0].links:
+                names[re.sub(r"^.*?(?=messages/)", "", href)] = label.strip()
+    for path, data in files:
+        m = re.search(r"dating/(messages/[^/]+)\.(html|json)$", path, re.I)
+        if m and m.group(2).lower() == "html":
+            t = thread("Facebook Dating", names.get(m.group(1) + ".html", ""), os.path.basename(path), folder=path, one_side=True)
+            for b in fb_page(data)[0].blocks:
+                if b["when"] and b["text"]:
+                    t["msgs"].append({"mine": True, "text": re.sub(r"\s*\n\s*", " ", b["text"]), "ts": log_time(b["when"]), "hearts": []})
+            out.append(t)
+        elif path.lower().endswith(".json") and "/dating/" in "/" + path.lower():
+            try:
+                d = json.loads(data)
+            except ValueError:
+                continue
+            for x in _dating_dicts(d):
+                t = thread("Facebook Dating", unmangle(str(x["recipient"].get("name", "") if isinstance(x["recipient"], dict) else x["recipient"])), os.path.basename(path), folder=path, one_side=True)
+                for r in x["messages"]:
+                    if isinstance(r, dict) and (r.get("body") or r.get("text")):
+                        t["msgs"].append({"mine": True, "text": unmangle(str(r.get("body") or r.get("text"))), "ts": local_time(r.get("timestamp") or r.get("timestamp_ms")), "hearts": []})
+                out.append(t)
+    for t in out:
+        t["msgs"].sort(key=lambda m: m["ts"] or "")
+    return [t for t in out if t["msgs"]]
+
+
+def _dating_dicts(d):
+    if isinstance(d, dict):
+        if "recipient" in d and isinstance(d.get("messages"), list):
+            yield d
+        else:
+            for v in d.values():
+                yield from _dating_dicts(v)
+    elif isinstance(d, list):
+        for v in d:
+            yield from _dating_dicts(v)
+
+
+def apple_text(blob):
+    """The words inside a message that the Messages database keeps only in its packed form."""
+    if not blob or b"NSString" not in blob:
+        return ""
+    b = blob.split(b"NSString", 1)[1][5:]
+    if not b:
+        return ""
+    if b[0] == 0x81:
+        n, at = int.from_bytes(b[1:3], "little"), 3
+    elif b[0] == 0x82:
+        n, at = int.from_bytes(b[1:5], "little"), 5
+    else:
+        n, at = b[0], 1
+    return b[at:at + n].decode("utf-8", "ignore").replace("\ufffc", "").strip()
+
+
+def apple_time(v):
+    if not v:
+        return None
+    v = v / 1e9 if v > 1e11 else v
+    try:
+        return datetime.datetime.fromtimestamp(v + 978307200).isoformat(timespec="minutes")
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def imessage_threads(path, src, since=None):
+    """The Messages database (sms.db in an iPhone backup made on a computer, chat.db on a Mac). Opened for reading only."""
+    try:
+        import sqlite3
+        import urllib.parse
+    except ImportError:
+        raise ValueError("this Python cannot open databases; use OCR Plus in a-Shell for this file")
+    db = sqlite3.connect("file:%s?mode=ro&immutable=1" % urllib.parse.quote(os.path.abspath(path)), uri=True)
+    db.text_factory = lambda b: b.decode("utf-8", "replace")
+    try:
+        def cols(t):
+            return {r[1] for r in db.execute("PRAGMA table_info(%s)" % t)}
+        mc, cc = cols("message"), cols("chat")
+        if not mc or "handle_id" not in mc:
+            raise ValueError("this database is not from Messages")
+        want = ["ROWID", "guid", "text", "attributedBody", "handle_id", "date", "is_from_me", "is_read", "error", "service", "associated_message_guid", "associated_message_type", "associated_message_emoji", "item_type", "date_retracted", "date_edited", "is_audio_message"]
+        pick = ", ".join(("m." + c) if c in mc or c == "ROWID" else "NULL AS " + c for c in want)
+        handles = dict(db.execute("SELECT ROWID, id FROM handle"))
+        chats = {r[0]: r[1:] for r in db.execute("SELECT ROWID, chat_identifier, %s, %s FROM chat" % ("display_name" if "display_name" in cc else "''", "is_filtered" if "is_filtered" in cc else "0"))}
+        in_chat = dict(db.execute("SELECT message_id, chat_id FROM chat_message_join"))
+        members = {}
+        for c, h in db.execute("SELECT chat_id, handle_id FROM chat_handle_join") if cols("chat_handle_join") else ():
+            members.setdefault(c, []).append(handles.get(h, ""))
+        media = {}
+        if cols("message_attachment_join") and cols("attachment"):
+            for mid, kind in db.execute("SELECT j.message_id, a.mime_type FROM message_attachment_join j JOIN attachment a ON a.ROWID = j.attachment_id"):
+                media.setdefault(mid, []).append((kind or "").split("/")[0])
+        threads, by_guid, taps = {}, {}, []
+        for row in db.execute("SELECT %s FROM message m ORDER BY m.date" % pick):
+            r = dict(zip(want, row))
+            ts = apple_time(r["date"])
+            if since and ts and ts < since:
+                continue
+            kind = r["associated_message_type"] or 0
+            if 2000 <= kind < 4000:
+                taps.append(r)
+                continue
+            if r["item_type"]:
+                continue
+            cid = in_chat.get(r["ROWID"])
+            who = chats[cid][0] if cid in chats else handles.get(r["handle_id"], "")
+            if not who:
+                continue
+            t = threads.get(who)
+            if t is None:
+                people = [p for p in members.get(cid, []) if p]
+                group = len(people) > 1
+                num = digits_only(who)[-10:] if not group and re.match(r"\+?1?\d{10}$", re.sub(r"[^\d+]", "", who)) else ""
+                t = threads[who] = thread("Messages", chats[cid][1] or "" if cid in chats else "", src, folder=who, handle=who, number="+1" + num if num else "", group=group, people=people if group else [], request=bool(chats[cid][2]) if cid in chats else False)
+            text = (r["text"] or "").replace("\ufffc", "").strip() or apple_text(r["attributedBody"])
+            pics = media.get(r["ROWID"], [])
+            if r["date_retracted"]:
+                text = "You unsent a message" if r["is_from_me"] else "This message was unsent"
+            elif not text and pics:
+                one = {"image": "a photo", "video": "a video", "audio": "an audio message"}.get(pics[0], "a file")
+                text = ("You sent " if r["is_from_me"] else "Someone sent ") + (one if len(pics) == 1 else "%d photos" % len(pics) if set(pics) == {"image"} else "%d files" % len(pics))
+            if not text:
+                continue
+            m = {"mine": bool(r["is_from_me"]), "text": text, "ts": ts, "hearts": [], "failed": bool(r["error"] and r["is_from_me"])}
+            if group_from(t, handles.get(r["handle_id"], "")) and not m["mine"]:
+                m["who"] = handles.get(r["handle_id"], "")
+            t["msgs"].append(m)
+            by_guid[r["guid"]] = m
+        for r in taps:                      # a tapback belongs to the message it was put on
+            m = by_guid.get(re.sub(r"^(?:p:\d+/|bp:)", "", r["associated_message_guid"] or ""))
+            if m is None:
+                continue
+            who, n = ("me" if r["is_from_me"] else "her"), r["associated_message_type"]
+            emo = TAPBACK.get(n % 1000) or r["associated_message_emoji"] or "\u2764\ufe0f"
+            m["hearts"] = [h for h in m["hearts"] if h[1] != who] + ([(emo, who)] if n < 3000 else [])
+        return [t for t in threads.values() if t["msgs"]]
+    except sqlite3.Error as e:
+        raise ValueError("this database is damaged, or its backup is locked with a password (%s)" % str(e)[:60])
+    finally:
+        db.close()
+
+
+def group_from(t, who):
+    return bool(t["group"] and who)
+
+
+def log_records(raw):
+    """The live log that a Shortcut adds to: 'date | app | person | words', or one JSON record a line. Lines without a date belong to the message above."""
+    out = []
+    for line in raw.splitlines():
+        if line.lstrip().startswith("{"):
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(r, dict):
+                out.append({"ts": log_time(r.get("date") or r.get("at") or r.get("time") or r.get("when")), "app": str(r.get("app") or ""), "who": str(r.get("from") or r.get("name") or r.get("title") or r.get("sender") or r.get("person") or ""),
+                            "text": str(r.get("text") or r.get("body") or r.get("message") or ""), "sub": str(r.get("subtitle") or ""), "mine": bool(r.get("sent") or r.get("mine"))})
+            continue
+        m = LOG_RE.match(line.replace("\u202f", " ").replace("\u00a0", " "))
+        if m:
+            text, mine = m.group(4), False
+            tail = re.search(r"\s*\|\s*(sent|me|out)\s*$", text, re.I)
+            if tail:
+                text, mine = text[:tail.start()], True
+            out.append({"ts": log_time(m.group(1)), "app": m.group(2), "who": m.group(3), "text": text.strip(), "sub": "", "mine": mine})
+        elif out and line.strip():
+            out[-1]["text"] += (" " if out[-1]["text"] else "") + line.strip()
+    return out
+
+
+def log_threads(raw, src):
+    """Alerts and texts that came in, one thread a person."""
+    people, order = {}, []
+    for r in log_records(raw):
+        app = APP_IDS.get(r["app"].strip().lower(), r["app"].strip())
+        who, text, mine = r["who"].strip(), re.sub(r"\s+", " ", r["text"]).strip(), r["mine"]
+        e = app_line(text, app) if text else None
+        if app in ("Facebook", "Facebook Dating") or re.search(r"\bdating\b", who + " " + r["sub"], re.I):
+            named = "dating" in (who + " " + r["sub"] + " " + text).lower() or app == "Facebook Dating" or (e and e["kind"] in ("match", "like"))
+            if not named:                   # Facebook also sends alerts about posts and groups
+                continue
+            app = "Facebook Dating"
+            if who.lower() in ("", "facebook", "dating", "facebook dating"):
+                who = ""
+        elif who.lower() in ("messenger", "messages", app.lower()):
+            who = ""
+        if e and e["name"] and not who:
+            who = e["name"]
+        if not who and app == "Messenger":  # 'Greta: hey' in one line
+            m = re.match(r"([^:]{2,40}):\s+(.+)$", text)
+            if m and _side_of(m.group(1)) and _side_of(m.group(1))[0] == HER:
+                who, text = m.group(1).strip(), m.group(2)
+        if not text or (not who and not e):
+            continue
+        said = re.match(r"([^\W\d_][\w'\-]*)(?: [^:]{1,30})?: +(\S.*)$", text) if app == "Messenger" and who and not e else None
+        sender = said.group(1) if said and said.group(1).lower() in first_names() and said.group(1).lower() != who.split()[0].lower() else ""       # 'Crew' / 'Kim: who is in?' is a group
+        num = digits_only(who)[-10:] if re.match(r"^[+(]{0,2}\d[\d() .\-]+$", who) and len(digits_only(who)) >= 10 else ""
+        key = (app, (num or who or "someone").lower())
+        t = people.get(key)
+        if t is None:
+            t = people[key] = thread(app, who or "Someone", src, folder=str(key), number="+1" + num if num else "", live=True)
+            order.append(key)
+        if any(x["text"] == text and x["mine"] == mine and close_in_time(x["ts"], r["ts"], 2) for x in t["msgs"][-6:]):
+            continue                        # the same alert twice
+        if sender:
+            t["group"], text = True, said.group(2)
+            t["people"] = sorted(set(t["people"]) | {sender})
+        t["msgs"].append(dict({"mine": mine, "text": text, "ts": r["ts"], "hearts": []}, **({"who": sender} if sender else {})))
+    return [people[k] for k in order]
+
+
+FB_KEY_RE = re.compile(r"(?:^|/)[^/]+_\d+$")       # inbox/greta_123: the number tells two people with one name apart
+
+
+def close_in_time(a, b, minutes):
+    x, y = when_dt(a), when_dt(b)
+    return bool(x and y) and abs((x - y).total_seconds()) <= minutes * 60
+
+
+def whose(threads, my_names=()):
+    """Your own name in a Facebook download: given, printed on the page, or the one name that is in every chat."""
+    mine = {n.lower() for n in my_names}
+    printed = [t["owner"] for t in threads if t.get("owner")]
+    if printed:
+        return printed[0]
+    count = {}
+    for t in threads:
+        for n in {x for x in t.get("names", [])} | {m.get("who") or "" for m in t["msgs"]}:
+            if n and n.lower() in mine:
+                return n
+            if n:
+                count[n] = count.get(n, 0) + 1
+    if not count:
+        return ""
+    best = max(count.values())
+    top = [n for n, k in count.items() if k == best]
+    if len(top) == 1:
+        return top[0]
+    others = {t["name"] for t in threads}   # with a single chat, its title is the other person
+    left = [n for n in top if n not in others]
+    return left[0] if len(left) == 1 else ""
+
+
+def source_kind(path):
+    """'export', 'imessage', 'chat', 'texts' or 'log' when this file is something the three apps can hand over, else ''."""
+    p = os.path.expanduser(path)
+    try:
+        if os.path.isdir(p):
+            return "export" if any(os.path.isdir(os.path.join(p, d)) for d in ("your_facebook_activity", "messages/inbox")) or os.path.isfile(os.path.join(p, "3d", "3d0d7e5fb2ce288813306e4d4636395e047a3d28")) else ""
+        with open(p, "rb") as f:
+            head = f.read(4096)
+            if head.startswith(b"SQLite format 3\0"):
+                return "imessage"
+        if zipfile.is_zipfile(p):
+            with zipfile.ZipFile(p) as z:
+                return "export" if any(FB_MSG_RE.search(n) or re.search(r"(?:^|/)dating/", n) or n.lower().endswith((".json", "sms.db", "chat.db")) for n in z.namelist()) else ""
+        low = p.lower()
+        text = head.decode("utf-8", "ignore")
+        if low.endswith((".html", ".htm")):
+            return "chat" if "_a6-g" in text or "_a6-p" in text or re.search(r"Generated by .+? on ", text) else ""
+        if low.endswith(".json"):
+            if re.search(r'"(?:participants|threadName|recipient)"\s*:', text):
+                return "chat"
+            return "texts"
+        if low.endswith((".txt", ".log", ".jsonl", ".csv")) and any(LOG_RE.match(x.replace("\u202f", " ")) or re.match(r'\s*\{.*"app"\s*:', x) for x in text.splitlines()[:40]):
+            return "log"
+    except (OSError, ValueError, zipfile.BadZipFile):
+        pass
+    return ""
+
+
+def _export_files(path):
+    """(name inside, reader) for the message files of a zip or folder; pictures and videos are never opened."""
+    wanted = re.compile(r"(?:%s)|(?:^|/)dating/(?:.*\.(?:json|html))$|\.json$|(?:sms|chat)\.db$|3d0d7e5fb2ce288813306e4d4636395e047a3d28$" % FB_MSG_RE.pattern.replace("(inbox", "(?:inbox").replace("([^/]+)", "[^/]+").replace("(json|html)", "(?:json|html)"), re.I)
+    def other(name):                        # posts, groups, ads: the rest of a whole Facebook download
+        return name.lower().endswith(".json") and not FB_MSG_RE.search(name) and not re.search(r"(?:^|/)dating/", name, re.I)
+    if os.path.isdir(path):
+        whole = any(os.path.isdir(os.path.join(path, x)) for x in ("your_facebook_activity", "messages"))
+        for d, dirs, names in os.walk(path):
+            dirs[:] = [x for x in sorted(dirs) if not x.startswith(".") and x not in ("photos", "videos", "audio", "files", "gifs", "stickers_used")]
+            for n in sorted(names):
+                full = os.path.join(d, n)
+                rel = os.path.relpath(full, path).replace(os.sep, "/")
+                if wanted.search(rel) and not n.startswith(".") and not (whole and other(rel)) and os.path.getsize(full) <= MAX_PART * (16 if n.endswith(".db") else 1):
+                    yield rel, full, (lambda full=full: open(full, "rb").read())
+        return
+    with zipfile.ZipFile(path) as z:
+        whole = any(FB_MSG_RE.search(n) or "your_facebook_activity/" in n for n in z.namelist())
+        for i in z.infolist():
+            if not i.is_dir() and wanted.search(i.filename) and i.file_size <= MAX_PART and not i.filename.startswith("__MACOSX") and not (whole and other(i.filename)):
+                yield i.filename, None, (lambda i=i: z.read(i))
+
+
+def source_threads(path, since=None, my_names=(), lost=None):
+    """Everything the file holds, as threads: {app, name, msgs: [{mine or who, text, ts, hearts}]}. Damaged parts are named in `lost`, and the rest is still read."""
+    lost = [] if lost is None else lost
+    try:
+        out = _threads(path, since, my_names, lost)
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, OSError, UnicodeError, TypeError, AttributeError, KeyError) as e:
+        raise ValueError("this file is damaged or cut short, so get it again (%s)" % (str(e) or e.__class__.__name__)[:80])
+    if lost and not out:
+        raise ValueError("this file is damaged or cut short, so get it again")
+    return out
+
+
+def _threads(path, since, my_names, lost):
+    path = os.path.expanduser(path)
+    src, kind = os.path.basename(path.rstrip("/")), source_kind(path)
+    threads, dating = {}, []
+
+    def join(t):
+        k = (t["app"], t["folder"])
+        if k in threads:
+            threads[k]["msgs"] += t["msgs"]
+            threads[k]["msgs"].sort(key=lambda m: (m.get("ms") or 0, m["ts"] or ""))
+        else:
+            threads[k] = t
+
+    def one_json(data, name, folder, place):
+        try:
+            d = json.loads(data)
+        except ValueError:
+            lost.append(name)
+            return
+        if isinstance(d, dict) and isinstance(d.get("messages"), list) and ("participants" in d or "threadName" in d):
+            join(fb_json_thread(d, src, folder, place))
+        else:
+            dating.append(("dating/" + os.path.basename(name), data))
+    if kind == "imessage":
+        return imessage_threads(path, src, since)
+    if kind == "log":
+        return log_threads(read_text(path), src)
+    if kind == "chat":
+        data = read_text(path)
+        if path.lower().endswith(".json"):
+            one_json(data, path, "", "inbox")
+        elif "dating" in path.lower() or not re.search(r"class=\"[^\"]*_a6-h", data):
+            dating.append(("dating/messages/" + src, data))
+        else:
+            join(fb_html_thread(data, src))
+    elif kind == "export":
+        for name, full, read in _export_files(path):
+            low = name.lower()
+            if low.endswith((".db", "3d0d7e5fb2ce288813306e4d4636395e047a3d28")):
+                if full:
+                    return imessage_threads(full, src, since)
+                with tempfile.TemporaryDirectory(prefix="ocrplus-") as tmp:
+                    f = os.path.join(tmp, "m.db")
+                    with open(f, "wb") as h:
+                        h.write(read())
+                    return imessage_threads(f, src, since)
+            try:
+                data = read().decode("utf-8", "replace")
+                m = FB_MSG_RE.search(name)
+                if m and m.group(3).lower() == "html":
+                    join(fb_html_thread(data, src, m.group(1) + "/" + m.group(2), m.group(1).lower()))
+                elif m:
+                    one_json(data, name, m.group(1) + "/" + m.group(2), m.group(1).lower())
+                elif re.search(r"(?:^|/)dating/", low):
+                    dating.append((name, data))
+                elif '"threadName"' in data[:4096] or '"participants"' in data[:4096]:
+                    one_json(data, name, "", "inbox")
+            except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, OSError, ValueError, TypeError, AttributeError, KeyError):
+                lost.append(name)               # one damaged part never costs the others
+    out = list(threads.values())
+    me = whose(out, my_names)
+    for t in out:
+        rest = [n for n in dict.fromkeys(t.get("names", []) + [m.get("who") or "" for m in t["msgs"]]) if n and n != me]
+        t["group"] = len(rest) > 1
+        if t["group"]:
+            t["people"] = rest
+        if not t["name"] or t["name"] == me:
+            t["name"] = rest[0] if rest else t["name"]
+        if not me:
+            t["unsure"] = True
+        for m in t["msgs"]:
+            m["mine"] = m.get("who") == me if me else None
+    return out + fb_dating_threads(dating)
+
+
+def read_source(path, opts=None):
+    """One export, backup, saved log or text file -> chats in the same form as a screenshot. Reads only; nothing is ever sent."""
+    opts = opts or {}
+    kind = source_kind(path)
+    if not kind:
+        raise ValueError("this zip is damaged or cut short, so get it again" if path.lower().endswith(".zip") and not zipfile.is_zipfile(os.path.expanduser(path)) else "not something Messenger, Facebook Dating or Messages hands over")
+    if kind == "texts":
+        return read_texts(path, opts)
+    now = opts.get("now") or datetime.datetime.now()
+    days = opts.get("days") if opts.get("days") is not None else KEEP_DAYS
+    since = (now - datetime.timedelta(days=days)).isoformat(timespec="minutes") if days else None
+    book, out = opts.get("contact_numbers") or {}, []
+    lost = []
+    for t in source_threads(path, None, opts.get("my_names", ()), lost):
+        msgs = []
+        for r in t["msgs"]:
+            if not r["text"]:
+                continue
+            old = since and r["ts"] and r["ts"] < since
+            if old and (r.get("mine") or not find_phones(r["text"], opts.get("my_number", ""))):
+                continue                    # an old message is kept only when it holds her number
+            side = UNK if r.get("mine") is None else ME if r["mine"] else HER
+            m = make_msg(side, [{"raw": r["text"], "clean": re.sub(r"\s+", " ", r["text"]), "conf": -1, "flags": set()}], t["file"], len(msgs), r["ts"])
+            m["app"] = t["app"]
+            tag_kind(m)
+            if m["kind"] == "reaction" and not t.get("live"):
+                continue                    # the download also puts the emoji on the message itself
+            if r.get("mine") is not None and not (m.get("event") and m["event"]["what"] == "missed"):
+                m["side"] = side if m["kind"] not in ("call",) else m["side"]
+            annotate(m, opts.get("my_number", ""), when_dt(r["ts"]) or now)
+            if r.get("hearts"):
+                m["reactions"] = [h[0] for h in r["hearts"]]
+            if r.get("failed"):
+                m["receipt"] = "not delivered"
+            if t["group"] and side == HER and r.get("who"):
+                m["from"] = r["who"]
+            msgs.append(m)
+        if not msgs:
+            continue
+        if not t["number"] and t["app"] == "Messages" and not t["group"]:       # a name without a number: your contacts may know it
+            hers = [n for n, who in book.items() if who.lower() == t["name"].lower()]
+            t["number"] = "+1" + hers[0] if len(hers) == 1 else ""
+        num = digits_only(t["number"])[-10:]
+        nice = "(%s) %s-%s" % (num[:3], num[3:6], num[6:]) if len(num) == 10 else t.get("handle", "")
+        one = {"type": "chat", "file": t["file"], "name": t["name"] or book.get(num) or nice, "messages": msgs, "notes": [], "town": AREA.get(num[:3], "") if num else "",
+               "app": t["app"], "photo": None, "shot": max((m["ts"] for m in msgs if m["ts"]), default=None), "number": t["number"], "imported": True,
+               "key": t["folder"].rsplit("/", 1)[-1].lower() if FB_KEY_RE.search(t.get("folder") or "") or t.get("handle") else ""}
+        if num and book.get(num):
+            one["name"] = book[num]
+        if t["group"]:
+            one["group"], one["people"] = True, t["people"]
+        if t["request"]:
+            one["request"] = "filtered" if t.get("filtered") else "request"
+        if t["one_side"]:
+            one["one_side"] = True
+            one["notes"].append("Facebook's Dating download holds only your own messages, so this chat is kept off the lists")
+        if t.get("unsure"):
+            one["notes"].append("your own name could not be told from hers: add it to my_names in the settings")
+        out.append(one)
+    if lost and opts.get("lost") is not None:
+        opts["lost"].append((os.path.basename(path.rstrip("/")), "%d damaged part%s left out, the rest was read" % (len(lost), "" if len(lost) == 1 else "s")))
+    return out
+
+
+def join_sources(screens):
+    """The same chat from two places (a download and the live log) -> one, each message once."""
+    out = []
+    for s in screens:
+        if not s.get("imported"):
+            out.append(s)
+            continue
+        hit = next((o for o in out if o.get("imported") and o["app"] == s["app"] and bool(o.get("group")) == bool(s.get("group")) and (not o.get("key") or not s.get("key") or o["key"] == s["key"]) and
+                    ((o["number"] and o["number"] == s["number"]) or (o["name"].lower() == s["name"].lower() and not (o["number"] and s["number"])))), None)
+        if hit is None:
+            out.append(s)
+            continue
+        by_day = {}
+        for x in hit["messages"]:
+            by_day.setdefault((x["side"], (x["ts"] or "")[:10]), []).append(x)
+        for m in s["messages"]:
+            t = when_dt(m["ts"])
+            days = {(t + datetime.timedelta(minutes=k)).isoformat()[:10] for k in (-3, 3)} if t else ()
+            if not any(close_in_time(x["ts"], m["ts"], 3) and alike(x["text"], m["text"], 0.9) for d in days for x in by_day.get((m["side"], d), ())):
+                hit["messages"].append(m)
+        hit["messages"].sort(key=lambda m: m["ts"] or "")
+        hit["shot"] = max([x for x in (hit["shot"], s["shot"]) if x], default=None)
+        hit["notes"] += [n for n in s["notes"] if n not in hit["notes"]]
+        hit["number"] = hit["number"] or s["number"]
+        hit["key"] = hit.get("key") or s.get("key", "")
+        if s["file"] not in hit["file"]:
+            hit["file"] += ", " + s["file"]
+        for k in ("request", "one_side"):
+            if k in hit and k not in s:
+                hit.pop(k)
+    return out
+
+
+def news_of(result):
+    """Matches, likes, missed calls, requests and messages that did not go out, newest first."""
+    say = {"match": "new match: say hi", "like": "liked you", "request": "message request", "failed": "your message did not send", "gone": "no longer there"}
+    out = []
+
+    def put(name, app, kind, what, text, when, src):
+        line = "secret crush" if what == "secret crush" else "missed call: call back" if kind == "call" and what == "missed" else say.get(kind, "")
+        if line and not any(o["name"] == name and o["app"] == app and o["what"] == line for o in out):
+            out.append({"name": name, "app": app, "what": line, "text": text, "when": when or "", "file": src})
+    for c in result["chats"]:
+        if c.get("one_side"):
+            continue
+        last_me = max([i for i, m in enumerate(c["messages"]) if m["side"] == ME and m["kind"] not in QUIET], default=-1)
+        for i, m in reversed(list(enumerate(c["messages"]))):
+            e = m.get("event") or {}
+            if e.get("kind") in ("gone", "like") and e.get("side") == ME or (e.get("kind") in ("match", "call", "request", "like") and i < last_me):
+                continue
+            put(c["label"], c["app"], e.get("kind", ""), e.get("what", ""), m["text"], m["ts"], m["file"])
+            if m.get("receipt") == "not delivered" and i >= last_me:
+                put(c["label"], c["app"], "failed", "", m["text"], m["ts"], m["file"])
+        if c.get("request"):
+            put(c["label"], c["app"], "request", "", c["last_text"], c["last_ts"], c["files"][0])
+        for e in c.get("seen_lines", []):
+            put(c["label"], c["app"], e["kind"], e["what"], e["text"], c["shot"], c["files"][-1])
+    for r in result["inbox"]:
+        e = r.get("event") or {}
+        if not r["person"] and not (e.get("side") == ME and e.get("kind") in ("gone", "like")):
+            put(r["label"], r["app"], e.get("kind", ""), e.get("what", ""), r["preview"], r["when_iso"] or r["when"], r["file"])
+    return sorted(out, key=lambda o: o["when"], reverse=True)
+
+
+# ---------------------------------------------------------------- opening the right chat
+
+def tap_links(app, number="", user=""):
+    """[(label, link)] that open her chat on the phone. Opening is all they do: you write and send it yourself."""
+    n = "+" + digits_only(number) if number else ""
+    out = []
+    if n:
+        out += [("Text", "sms:" + n), ("Call", "tel:" + n), ("FaceTime", "facetime:" + n)]
+    if app == "Messenger":
+        u = re.sub(r"[^\w.\-]", "", user or "")
+        out.insert(0, ("Messenger", "https://m.me/" + u if u else "fb-messenger://"))
+    elif app == "Facebook Dating":
+        out.insert(0, ("Dating", "https://www.facebook.com/dating"))
+    elif app == "WhatsApp" and n:
+        out.insert(0, ("WhatsApp", "https://wa.me/" + digits_only(n)))
+    return out
+
+
+def find_link(saved, name, how="", usernames=None):
+    """(person, label, link) for 'open NAME [text|call|facetime]' from the last saved report."""
+    t, best = name.strip().lower(), []
+    people = [(c["label"], c["app"], c.get("number") or (c["numbers"][0]["e164"] if c.get("numbers") else ""), c.get("last_ts") or "") for c in saved.get("chats", [])]
+    people += [(r["label"], r["app"], "", r.get("when_iso") or "") for r in saved.get("inbox", []) if not r.get("person")]
+    for label, app, number, when in people:
+        low = label.lower()
+        rank = 3 if low == t else 2 if low.split()[:1] == [t] else 1 if t in low else 0
+        if rank:
+            best.append((rank, when, label, app, number))
+    if not best:
+        return None
+    best.sort(reverse=True)
+    for rank, _, label, app, number in best:        # the best name first, then her newest chat; another chat of hers may know the number
+        user = next((v for k, v in (usernames or {}).items() if k.lower() == label.lower()), "")
+        links = [x for x in tap_links(app, number, user) if not how or x[0].lower() == how.lower()]
+        if links and rank == best[0][0]:
+            return (label,) + links[0]
+    return best[0][2], "", ""
+
+
+def open_link(url):
+    """a-Shell hands any link to the iPhone, which opens the app it belongs to."""
+    if not _on_iphone():
+        return False
+    return os.system('openurl "%s"' % re.sub(r'["$`\\\s]', "", url)) == 0
+
+
+CONNECT_STEPS = """HOW TO CONNECT THE THREE APPS
+None of them lets another program sign in, so each one hands its messages over as a file.
+
+iMessage and texts, as they come in
+  1. Shortcuts app > Automation > + > Message. Message Contains: type one space. Run Immediately. New Blank Automation.
+  2. Action Text, with these four and a bar between them:  Current Date | Messages | Sender | Message
+     Sender and Message come from the Shortcut Input. (A text of one single word has no space, so it is missed.)
+  3. Action Append to Text File. File name:  live.txt   Folder:  On My iPhone > a-Shell > ocrplus > connect
+
+Messenger and Facebook Dating, as they come in (iOS 27 and later)
+  1. Shortcuts app > Automation > + > Notification. App: Messenger. Run Immediately. New Blank Automation.
+  2. Action Text:  Current Date | Messenger | Title | Body      3. Append to Text File, the same live.txt
+  4. Make it again for the Facebook app:  Current Date | Facebook | Title | Body    (only Dating alerts are kept)
+  It stays silent for an app that you locked with Face ID.
+
+Messenger and Facebook Dating, everything so far
+  1. accountscenter.facebook.com > Your information and permissions > Export your information > Create export > Export to device
+  2. Pick Messages and Dating, format JSON (HTML works too). Download the zip within four days and move it into the connect folder.
+  3. End-to-end encrypted chats are a separate download, made in Messenger on a computer (secure storage data). Put that in too.
+  Facebook puts only your own side of Dating chats in the download. Use screenshots for hers.
+
+iMessage, everything so far
+  Only from a backup made on a computer without a password (the file sms.db), or a Mac's chat.db. An iPhone alone cannot open it.
+
+Then type:  ocrplus
+To open a chat:  ocrplus open Greta      or  ocrplus open Greta call"""
+
+
+def connect_status(folder, opts=None):
+    """What each app has handed over so far. [(app, line)]"""
+    opts, got, files = opts or {}, {}, []
+    for f in connect_files(folder):
+        try:
+            kind = source_kind(f)
+            for s in (read_texts(f, opts) if kind == "texts" else source_threads(f, None, opts.get("my_names", ()))):
+                ms = s["messages"] if kind == "texts" else s["msgs"]
+                g = got.setdefault(s["app"], {"people": set(), "n": 0, "last": "", "files": set()})
+                g["people"].add((s["name"] or s["number"] or s.get("handle", "")).lower())
+                g["n"] += len(ms)
+                g["last"] = max([g["last"]] + [m["ts"] for m in ms if m["ts"]])
+                g["files"].add(os.path.basename(f))
+        except Exception as e:
+            files.append((os.path.basename(f), str(e) or e.__class__.__name__))
+    out = []
+    for app in ("Messages", "Messenger", "Facebook Dating"):
+        names = [app] + (["Texts"] if app == "Messages" else [])
+        g = [got[n] for n in names if n in got]
+        if g:
+            last = max(x["last"] for x in g)
+            out.append((app, "connected: %d messages, %d people, newest %s, from %s" % (sum(x["n"] for x in g), len(set().union(*[x["people"] for x in g])), last.replace("T", " ") or "not dated", ", ".join(sorted(set().union(*[x["files"] for x in g]))))))
+        else:
+            out.append((app, "nothing handed over yet"))
+    return out + [("problem", "%s: %s" % x) for x in files]
+
+
+def connect_files(folder):
+    folder = os.path.expanduser(folder)
+    if not os.path.isdir(folder):
+        return []
+    if source_kind(folder) == "export":
+        return [folder]
+    out = []
+    for n in sorted(os.listdir(folder)):
+        p = os.path.join(folder, n)
+        if not n.startswith(".") and source_kind(p):
+            out.append(p)
+    return out
+
+
 # ---------------------------------------------------------------- output
 
 def mask(s):
@@ -8458,6 +11580,9 @@ def report(result, errors=(), redact=False, me="YOU"):
             L.append("  %s: %s%s" % (c["label"], p["pretty"], "  (%s)" % ", ".join(bits) if bits else ""))
         L.append("")
     L += old_shots(result) + waiting_lines(result.get("due", []), "TIME TO ANSWER, waited %s days or more" % result.get("remind_days", 3)) + waiting_lines(result.get("waiting", []))
+    if result.get("news"):
+        L.append("NEW IN YOUR APPS (%d)" % len(result["news"]))
+        L += ["  %s, %s: %s%s" % (n["name"], n["app"], n["what"], " (%s)" % n["when"].replace("T", " ") if n["when"] else "") for n in result["news"][:40]] + [""]
     for c in result["chats"]:
         L.append("%s (%s%s%s)" % (c["label"], c["app"], ", " + c["town"] if c.get("town") else "", ", about %d miles from Baton Rouge" % c["miles"] if c.get("miles") else ""))
         if c.get("group"):
@@ -8477,7 +11602,7 @@ def report(result, errors=(), redact=False, me="YOU"):
             who = m.get("from") or {ME: me, HER: "HER", UNK: "?", SYS: "note"}[m["side"]]
             if m.get("reply_to"):
                 L.append("        answering: \"%s\"" % m["reply_to"][:90])
-            L.append("  %-5s %s%s%s" % (who, m["text"], " [%s]" % m["kind"] if m["kind"] not in ("text", "emoji", "system") else "",
+            L.append("  %-5s %s%s%s" % (who, m["text"], " [%s%s]" % (m["kind"], ", " + m["event"]["what"] if m["kind"] == "call" and (m.get("event") or {}).get("what") else "") if m["kind"] not in ("text", "emoji", "system") else "",
                                         ("  " + "".join(m["reactions"]) if m.get("reactions") else "") + "  (check: cut off by the screen edge)" if m.get("clipped") else ("  " + "".join(m["reactions"]) if m.get("reactions") else "") + ("  (check)" if m["needs_review"] else "")))
         L += ["  note: " + n for n in dict.fromkeys(c["notes"])]
         L.append("")
@@ -8487,7 +11612,7 @@ def report(result, errors=(), redact=False, me="YOU"):
             bits = [b for b in ("unread" if r["unread"] else "", "YOUR TURN" if r["your_turn"] else "", "you sent last" if r["from_me"] else "",
                                 "this is %s, same %s" % (r["person"], r["linked_by"]) if r["person"] and (r["hidden_name"] or r["name_missing"]) else "name hidden" if r["hidden_name"] else "",
                                 "app helper, not a person" if r.get("assistant") else "", "the app's own prompt" if r.get("nudge") else "", "group" if r.get("group") else "",
-                                "Messages does not show who wrote last" if r.get("sender_unknown") else "", "says she is " + r["says_name"] if r.get("says_name") else "", "reaction only" if r["kind"] == "reaction" else "",
+                                "Messages does not show who wrote last" if r.get("sender_unknown") else "", "says she is " + r["says_name"] if r.get("says_name") else "", "reaction only" if r["kind"] == "reaction" else r["kind"] if r["kind"] in ("match", "like", "request", "gone", "failed") else "",
                                 "cut off" if r["partial"] else "", "preview not read" if r.get("preview_missing") else "") if b]
             L.append("  %s: %s%s%s" % (r["label"], r["preview"] or "-", (" | " + r["when"]) if r["when"] else "", ("  [" + ", ".join(bits) + "]") if bits else ""))
         L.append("")
@@ -8507,7 +11632,7 @@ def report(result, errors=(), redact=False, me="YOU"):
 CSS = """:root{color-scheme:light dark;--b:#fff;--t:#111;--s:#667;--h:#eceef1;--c:#f7f8fa;--l:#dde}@media(prefers-color-scheme:dark){:root{--b:#111315;--t:#eee;--s:#9aa;--h:#2b2f34;--c:#1a1d20;--l:#333}}
 body{font:16px/1.4 -apple-system,system-ui,sans-serif;margin:0 auto;max-width:680px;padding:16px;background:var(--b);color:var(--t)}h1{font-size:22px}h2{font-size:18px;margin:28px 0 8px}
 .card{background:var(--c);border:1px solid var(--l);border-radius:14px;padding:12px;margin:10px 0}.s{color:var(--s);font-size:14px}.m{display:table;max-width:82%;padding:8px 12px;border-radius:16px;margin:4px 0;overflow-wrap:anywhere}
-.HER{background:var(--h)}.ME{background:#6d3fd6;color:#fff;margin-left:auto}.SYSTEM,.Q{background:none;color:var(--s);margin:4px auto}.w{color:#b3261e;font-weight:600}@media(prefers-color-scheme:dark){.w{color:#ff8a80}}a{color:inherit}"""
+.HER{background:var(--h)}.ME{background:#6d3fd6;color:#fff;margin-left:auto}.SYSTEM,.Q{background:none;color:var(--s);margin:4px auto}.w{color:#b3261e;font-weight:600}@media(prefers-color-scheme:dark){.w{color:#ff8a80}}a{color:inherit}.t{margin-top:10px}.t a{display:inline-block;padding:8px 14px;margin:0 8px 6px 0;border-radius:18px;background:var(--h);text-decoration:none;font-size:15px}"""
 
 
 def to_html(result, errors=(), redact=False):
@@ -8517,10 +11642,17 @@ def to_html(result, errors=(), redact=False):
     nums = [(c, p) for c in result["chats"] for p in c["numbers"]]
     if nums:
         H.append("<h2>Numbers</h2>" + "".join("<div class=card><b>%s</b> %s <span class=s>%s</span></div>" % (e(c["label"]), e(p["pretty"]) if redact else "<a href='tel:%s'>%s</a>" % (e(p["e164"]), e(p["pretty"])), e(p.get("area", ""))) for c, p in nums))
+    if result.get("news"):
+        H.append("<h2>New in your apps</h2>" + "".join("<div class=card><b>%s</b> <span class=s>%s</span><br>%s</div>" % (e(n["name"]), e(n["app"]), e(n["what"])) for n in result["news"][:40]))
+
+    def taps(i):
+        if redact or i.get("rough_link"):
+            return ""
+        return "<div class=t>%s</div>" % "".join("<a href='%s'>%s</a>" % (html.escape(u, True), e(k)) for k, u in tap_links(i["app"], i.get("number", ""), (result.get("usernames") or {}).get(i["name"].lower(), "")))
     for title, key in (("Waiting on you, oldest first", "waiting"), ("Went quiet", "quiet"), ("Leave alone", "alone")):
         if result.get(key):
             H.append("<h2>%s</h2>" % title + "".join("<div class=card><b>%s</b> <span class=s>%s, %s</span><br>%s%s</div>" % (
-                e(i["name"]), e(i["app"]), e(waited(i["days"])), e(i["last"]), "<br><span class=s>%s</span>" % e("; ".join(i["marks"])) if i["marks"] else "") for i in result[key]))
+                e(i["name"]), e(i["app"]), e(waited(i["days"])), e(i["last"]), ("<br><span class=s>%s</span>" % e("; ".join(i["marks"])) if i["marks"] else "") + (taps(i) if key == "waiting" else "")) for i in result[key]))
     for c in result["chats"]:
         H.append("<h2>%s <span class=s>%s</span></h2>" % (e(c["label"]), e(", ".join(x for x in (c["app"], c.get("town")) if x))))
         if c["scam_level"] != "none":
@@ -8571,7 +11703,7 @@ def load_config(path):
     return {}
 
 
-CONFIG_KEYS = {"my_number": str, "me": str, "names": list, "app": str, "ignore": list, "contacts": str, "lang": str, "aliases": dict, "my_names": list, "remind": int}
+CONFIG_KEYS = {"my_number": str, "me": str, "names": list, "app": str, "ignore": list, "contacts": str, "lang": str, "aliases": dict, "my_names": list, "remind": int, "usernames": dict, "days": int}
 
 
 def config_problems(cfg):
@@ -8649,7 +11781,12 @@ def read_recording(p, opts):
 
 def wrap_up(screens, errors, skipped, odd, opts, now, hist=None):
     """Screens that were read -> the finished result, plus the saved state when one was given."""
+    seen = {(s.get("app"), s["name"].lower()) for s in screens if s["type"] == "chat" and not s.get("one_side")}
+    screens = [s for s in screens if not (s.get("one_side") and (s.get("app"), s["name"].lower()) in seen)]       # a screenshot shows both sides
     result = merge(screens, opts.get("app", APP_DEFAULT), opts)
+    result["news"] = news_of(result)
+    if opts.get("usernames"):
+        result["usernames"] = {str(k).lower(): str(v) for k, v in opts["usernames"].items()}
     w, q, a = waiting(result, now, opts.get("ignore", ()), opts.get("my_names", ()))
     if hist is not None:
         w, hist = remember(hist, w, q, a, now)
@@ -8680,6 +11817,12 @@ def run(paths, opts, text=None, tokens=None, progress=None):
             screens += read_texts(p, dict(opts, shot=now))
         except Exception as e:
             errors.append((os.path.basename(p), str(e) or e.__class__.__name__))
+    for p in opts.get("sources") or ():
+        try:
+            screens += read_source(p, dict(opts, shot=now, now=now, lost=errors))
+        except Exception as e:
+            errors.append((os.path.basename(p.rstrip("/")), str(e) or e.__class__.__name__))
+    screens = join_sources(screens)
     files = list_inputs(paths)
     if opts.get("limit"):
         files = files[-opts["limit"]:]
@@ -8826,7 +11969,7 @@ def doctor(config_path):
 def setup(config_path):
     """Folders, settings file, device check and self-test. Safe to run again."""
     config_path = os.path.expanduser(config_path)
-    for d in ("shots", "ocr_out"):
+    for d in ("shots", "ocr_out", "connect"):
         os.makedirs(os.path.join(BASE, d), exist_ok=True)
     old = os.path.join(os.path.dirname(BASE), "OCR Plus", "ocr_plus_config.json")
     if not os.path.exists(config_path):
@@ -8976,10 +12119,52 @@ def plain_emoji(x):
     return [plain_emoji(v) for v in x] if isinstance(x, list) else x
 
 
+def open_tool(args):
+    """ocrplus open NAME [text|call|facetime|messenger|dating]: opens her chat. You write and send it yourself."""
+    ways = ("text", "call", "facetime", "messenger", "dating", "whatsapp")
+    how = args[-1].lower() if len(args) > 1 and args[-1].lower() in ways else ""
+    name = " ".join(args[:-1] if how else args).strip()
+    if not name:
+        print("Type a name, like:  ocrplus open Greta      or  ocrplus open Greta call", file=sys.stderr)
+        return 2
+    if name.lower() in ways or name.lower() == "messages":
+        url = {"messenger": "fb-messenger://", "dating": "https://www.facebook.com/dating", "text": "sms:", "messages": "sms:", "call": "tel:", "facetime": "facetime:", "whatsapp": "whatsapp://"}[name.lower()]
+        hit = (name, name.capitalize(), url)
+    else:
+        cfg = load_config(os.path.join(BASE, "ocr_plus_config.json"))
+        hit = find_link(load_config(os.path.join(BASE, "ocr_out", "report.json")), name, how, cfg.get("usernames") if isinstance(cfg.get("usernames"), dict) else {})
+    if hit is None:
+        print("No %s in the last report. Run ocrplus first." % name, file=sys.stderr)
+        return 1
+    who, label, url = hit
+    if not url:
+        print("There is no number for %s yet, so %s cannot open." % (who, how or "it"), file=sys.stderr)
+        return 1
+    done = open_link(url)
+    print(("Opening %s for %s" if done else "%s for %s: %s") % ((label, who) if done else (label, who, url)))
+    return 0
+
+
+def connect_tool(args):
+    """ocrplus connect: what each app has handed over, and how to connect the rest."""
+    folder = os.path.join(BASE, "connect")
+    os.makedirs(folder, exist_ok=True)
+    cfg = load_config(os.path.join(BASE, "ocr_plus_config.json"))
+    rows = connect_status(folder, default_opts(my_number=str(cfg.get("my_number", "")), my_names=[x for x in cfg.get("my_names", []) if isinstance(x, str)] if isinstance(cfg.get("my_names"), list) else []))
+    print("CONNECTED APPS (files go in %s)" % folder)
+    for app, line in rows:
+        print("  %-16s %s" % (app, line))
+    if "--steps" in args or any("nothing" in line for _, line in rows):
+        print("\n" + CONNECT_STEPS)
+    return 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["doc"]:                 # papers, PDFs, zips and links
         return doc_tool(argv[1:])
+    if argv[:1] in (["open"], ["connect"]):  # the three apps
+        return (open_tool if argv[0] == "open" else connect_tool)(argv[1:])
     ap = argparse.ArgumentParser(description="Read chat and inbox screenshots. Reads only; never sends.")
     ap.add_argument("paths", nargs="*", help="screenshots, videos or folders")
     ap.add_argument("--text", help="file with recognised text, or - for piped text")
@@ -8999,6 +12184,8 @@ def main(argv=None):
     ap.add_argument("--json", action="store_true", help="print JSON only")
     ap.add_argument("--waiting", action="store_true", help="print only who is waiting on you, oldest first")
     ap.add_argument("--texts", metavar="FILE", action="append", default=[], help="saved text messages (JSON) to join with the screenshots")
+    ap.add_argument("--connect", metavar="FILE", action="append", default=[], help="a Facebook download (zip or folder), Messenger secure-storage download, Messages database or live log to join in")
+    ap.add_argument("--days", type=int, default=None, help="how many days back to read from a download (60 unless you say; 0 = everything)")
     ap.add_argument("--timeline", action="store_true", help="print one timeline per person across all apps")
     ap.add_argument("--same", metavar="A=B", action="append", default=[], help="A in one app is B in another: join them in the timeline")
     ap.add_argument("--remind", metavar="DAYS", type=int, nargs="?", const=3, default=0, help="list who has waited this many days and make a calendar reminder")
@@ -9079,6 +12266,10 @@ def main(argv=None):
         if k.strip() and v.strip():
             old = al.get(k.strip(), [])
             al[k.strip()] = (old if isinstance(old, list) else [old]) + [v.strip()]
+    given = [p for p in a.paths if source_kind(p) in ("export", "imessage", "chat", "log")]        # a download dropped in with the screenshots
+    a.paths = [p for p in a.paths if p not in given]
+    days = a.days if a.days is not None else cfg.get("days") if isinstance(cfg.get("days"), int) else KEEP_DAYS
+    opts.update(sources=a.connect + given, days=max(0, days), usernames=cfg.get("usernames") if isinstance(cfg.get("usernames"), dict) else {})
     opts.update(aliases=al, texts=a.texts, remind=a.remind or (cfg.get("remind") if isinstance(cfg.get("remind"), int) else 0),
                 my_names=[x for x in cfg.get("my_names", []) if isinstance(x, str)] if isinstance(cfg.get("my_names", []), list) else [])
     me = a.me or cfg.get("me") or "YOU"
@@ -9100,16 +12291,17 @@ def main(argv=None):
             print("a-Shell could not see any photos. Type:  photos --help   then allow the screenshots you want read.", file=sys.stderr)
             return 1
         a.paths, home_run = a.paths + [d], True
-    elif text is None and tokens is None and not a.paths and not a.texts:
+    elif text is None and tokens is None and not a.paths and not a.texts and not opts["sources"]:
         shots = os.path.join(BASE, "shots")
         if not os.path.isdir(shots):
             return setup(a.config)
-        if not list_inputs([shots]):
+        opts["sources"] = connect_files(os.path.join(BASE, "connect"))
+        if not list_inputs([shots]) and not opts["sources"]:
             if a.waiting:
                 saved, _ = remember(load_config(os.path.join(out_home, "history.json")), [], [], [], datetime.datetime.now())
                 print("\n".join(waiting_lines(saved) or ["Nobody is waiting on you."]))
                 return 0
-            print("The shots folder is empty. Save screenshots there, then run this again.")
+            print("The shots folder is empty. Save screenshots there, then run this again. To join Messenger, Dating and Messages, type:  ocrplus connect")
             return 0
         a.paths, home_run = [shots], True
     opts.update(sweep=home_run, chats_only=a.photos)
@@ -9812,7 +13004,7 @@ def selftest(verbose=True, full=False, quick=False):
                 try:
                     with contextlib.redirect_stdout(io.StringIO()) as buf:
                         rc = main(["--config", cfgp])
-                    T(112, sorted(os.listdir(base)) == ["ocr_out", "ocr_plus_config.json", "shots"] and "set up" in buf.getvalue()
+                    T(112, sorted(os.listdir(base)) == ["connect", "ocr_out", "ocr_plus_config.json", "shots"] and "set up" in buf.getvalue()
                       and load_config(cfgp)["names"] == [], (os.listdir(base), buf.getvalue()[-200:]))
                     save_text(cfgp, json.dumps({"my_number": "5045550199", "names": ["Zed"], "app": "match"}))
                     with contextlib.redirect_stdout(io.StringIO()):
@@ -9989,6 +13181,7 @@ def selftest(verbose=True, full=False, quick=False):
             T(100, "new_contacts.vcf" not in write_outputs(dict(mg2, waiting=[]), [], out2, ["text"], redact=True))
             new_words(T, td, full)
             any_video(T, td)
+            connect_tests(T, td)
             if quick:                       # at install: the words, the lists and two drawn screens; --selftest runs everything
                 for look in ("hinge", "imessage dark"):
                     q = _read_drawn(_draw_app(look), {"head": ["Tessa"], "bubble": ["Hi", "Hey", "Nice hat", "Thanks", "Bye"], "foot": [APPS_DRAWN[look][6]]})
@@ -10643,6 +13836,421 @@ def any_video(T, td):
         T(314, n == 0 and r["not_chats"][0]["why"] == "no words were found in this video", (r["not_chats"], e))
     finally:
         G.update(keep)
+
+
+def _imsg_db(path):
+    """A small Messages database with made-up people, laid out like the real one."""
+    import sqlite3
+    db = sqlite3.connect(path)
+    db.executescript("""CREATE TABLE handle(ROWID INTEGER PRIMARY KEY, id TEXT, service TEXT);
+        CREATE TABLE chat(ROWID INTEGER PRIMARY KEY, chat_identifier TEXT, display_name TEXT, is_filtered INTEGER);
+        CREATE TABLE message(ROWID INTEGER PRIMARY KEY, guid TEXT, text TEXT, attributedBody BLOB, handle_id INTEGER, date INTEGER, is_from_me INTEGER, is_read INTEGER, error INTEGER, service TEXT,
+            associated_message_guid TEXT, associated_message_type INTEGER, associated_message_emoji TEXT, item_type INTEGER, date_retracted INTEGER, date_edited INTEGER, is_audio_message INTEGER);
+        CREATE TABLE chat_message_join(chat_id INTEGER, message_id INTEGER);
+        CREATE TABLE chat_handle_join(chat_id INTEGER, handle_id INTEGER);
+        CREATE TABLE attachment(ROWID INTEGER PRIMARY KEY, mime_type TEXT);
+        CREATE TABLE message_attachment_join(message_id INTEGER, attachment_id INTEGER);
+        INSERT INTO handle VALUES(1,'+12255550142','iMessage'),(2,'+15045550177','SMS'),(3,'kim@example.com','iMessage'),(4,'+13375550111','iMessage');
+        INSERT INTO chat VALUES(1,'+12255550142','',0),(2,'+15045550177','',1),(3,'chat99','Crew',0),(4,'+13375550111','',0);
+        INSERT INTO chat_handle_join VALUES(1,1),(2,2),(3,1),(3,3),(4,4);
+        INSERT INTO attachment VALUES(1,'image/heic'),(2,'image/jpeg'),(3,'audio/amr');""")
+    day = datetime.datetime(2026, 12, 20, 18, 0)
+    long = "Packed words that only the second column holds, and they run on well past one hundred and twenty eight letters so that the length takes two bytes to write down."
+
+    def packed(s):
+        b = s.encode()
+        return b"\x04\x0bstreamtyped\x81\xe8\x03\x84\x01@\x84\x84\x84\x12NSAttributedString\x00\x84\x84\x08NSObject\x00\x85\x92\x84\x84\x84\x08NSString\x01\x94\x84\x01+" + (bytes([len(b)]) if len(b) < 128 else b"\x81" + len(b).to_bytes(2, "little")) + b + b"\x86\x84\x02iI"
+    rows = [  # chat, guid, text, packed, handle, minutes, mine, error, on, type, emoji, item, retracted, attachments
+        (1, "a1", "Want to see the lights Friday?", None, 0, 0, 1, 0, None, 0, None, 0, 0, ()),
+        (1, "a2", None, packed("Yes! What time?"), 1, 5, 0, 0, None, 0, None, 0, 0, ()),
+        (1, "t1", "Loved \u201cYes! What time?\u201d", None, 0, 6, 1, 0, "p:0/a2", 2000, None, 0, 0, ()),
+        (1, "t2", "Liked", None, 1, 7, 0, 0, "bp:a1", 2001, None, 0, 0, ()),
+        (1, "t3", "Removed", None, 1, 8, 0, 0, "bp:a1", 3001, None, 0, 0, ()),
+        (1, "t4", "Reacted", None, 1, 9, 0, 0, "p:0/a1", 2006, "\U0001F525", 0, 0, ()),
+        (1, "a3", "\ufffc\ufffc", None, 1, 20, 0, 0, None, 0, None, 0, 0, (1, 2)),
+        (2, "b1", None, packed(long), 2, 30, 0, 0, None, 0, None, 0, 0, ()),
+        (3, "c1", "Who is bringing ice?", None, 3, 40, 0, 0, None, 0, None, 0, 0, ()),
+        (3, "c2", None, None, 1, 41, 0, 0, None, 0, None, 2, 0, ()),
+        (4, "d1", "Oops", None, 4, 50, 0, 0, None, 0, None, 0, 1, ()),
+        (4, "d2", "On my way", None, 0, 55, 1, 22, None, 0, None, 0, 0, ())]
+    for n, (c, g, t, p, h, mins, mine, err, on, kind, emo, item, gone, att) in enumerate(rows, 1):
+        date = int(((day + datetime.timedelta(minutes=mins)).timestamp() - 978307200) * 1e9)
+        db.execute("INSERT INTO message VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (n, g, t, p, h, date, mine, 1, err, "iMessage", on, kind, emo, item, date if gone else 0, 0, 0))
+        db.execute("INSERT INTO chat_message_join VALUES(?,?)", (c, n))
+        for a in att:
+            db.execute("INSERT INTO message_attachment_join VALUES(?,?)", (n, a))
+    db.commit()
+    db.close()
+
+
+def _broken(s):
+    """The way Facebook writes a letter or emoji into its JSON files."""
+    return s.encode("utf-8").decode("latin-1")
+
+
+def _fb_html(owner, title, rows):
+    """A Facebook web page download, newest message on top. rows: (sender, words, hearts, time)."""
+    b = ['<html><head><title>x</title></head><body class="_5vb_"><div class="_a705"><h1 class="_a72c">%s</h1><aside role="contentinfo" class="_3-8y">Generated by %s on <time datetime="2026-12-13T08:00:00-06:00">Sunday, December 13, 2026 at 8:00 AM</time></aside><main class="_a706" role="main">'
+         '<section class="_3-95 _a6-g"><h2 class="_2ph_ _a6-h _a6-i"></h2><div class="_2ph_ _a6-p">Participants: %s and %s</div></section>' % (title, owner, title, owner)]
+    for who, words_, hearts, when in rows:
+        b.append('<section class="_3-95 _a6-g"><h2 class="_2ph_ _a6-h _a6-i" id="u1">%s</h2><div class="_2ph_ _a6-p"><div><div></div><div>%s</div><div></div><div></div><div>%s</div></div></div><footer class="_3-94 _a6-o"><div class="_a72d">%s</div></footer></section>'
+                 % (who, html.escape(words_), '<ul class="_a6-q"><li><span>%s</span></li></ul>' % hearts if hearts else "", when))
+    return "".join(b) + "</main></div></body></html>"
+
+
+def connect_tests(T, td):
+    """Everything about Facebook Dating, Messenger and Messages. All people and numbers here are made up."""
+    G = globals()
+    now = datetime.datetime(2026, 12, 21, 12, 0)
+    opts = default_opts(now=now, shot=now, my_number="2255550100")
+    want = {"HER": HER, "ME": ME, "-": None}
+    # ---- every line, one check each
+    lines = app_lines()
+    T(327, len(lines) == 1397 and len({x.lower() for _, _, _, x in lines}) == 1397, len(lines))
+    T(327, all(a in ("Messages", "Messenger", "Facebook Dating") for a, _, _, _ in lines))
+    for a, kind, side, x in lines:
+        e = app_line(x, a)
+        T(327, e and e["kind"] == kind and e["side"] == want[side], (a, x, e))
+    for x in LEX_ORDINARY.strip().split("\n"):
+        T(328, not any((app_line(x, a) or {}).get("sure") for a in ("", "Messages", "Messenger", "Facebook Dating")), x)
+    plain = [p for k in ("asks", "handover", "stop") for p in lex(k)[1]] + list(lex("scam")[1])
+    T(328, not [p for p in plain if (app_line(p) or {}).get("sure")], len(plain))
+
+    def said(text, side=HER, app="Messenger"):
+        m = make_msg(side, [{"raw": text, "clean": text, "conf": -1, "flags": set()}], "t", 0, "2026-12-21T09:00")
+        m["app"] = app
+        return annotate(m, "2255550100", now)
+
+    def chat(*ms, **kw):
+        s = dict({"type": "chat", "file": "t.png", "name": "Greta", "messages": [said(t, s) for s, t in ms], "notes": [], "app": "Messenger", "photo": None, "shot": "2026-12-21T09:30"}, **kw)
+        return wrap_up([s], [], [], [], default_opts(now=now), now)[0]
+    # ---- two older parts that had no test of their own
+    long_ = "Good evening, I just moved back to town and love fishing and good music"
+    two = [dict({"type": "chat", "file": "t.png", "name": n, "messages": [said(x)], "notes": [], "app": "Messenger", "photo": None, "shot": "2026-12-21T09:30"}) for n, x in
+           (("Greta", long_), ("Kim", long_.replace("evening", "evenin")), ("Ruth", "I moved back to town last year, do you like fishing or music at all?"))]
+    r = wrap_up(two, [], [], [], default_opts(now=now), now)[0]
+    T(204, {c["name"]: c["scam_why"] for c in r["chats"]} == {"Greta": ["same long message as Kim"], "Kim": ["same long message as Greta"], "Ruth": []}, [(c["name"], c["scam_why"]) for c in r["chats"]])
+    tall, view = _Page((255, 255, 255), 200, 700), []
+    for k in range(34):
+        tall.box(10 + k * 37 % 90, 20 * k, 120 + k * 53 % 70, 20 * k + 11, (k * 7 % 200, k * 29 % 160, 90))
+    for y, c in ((180, (200, 0, 0)), (60, (0, 0, 200))):        # scrolled up: the second picture is higher in the chat
+        q = _Page((255, 255, 255), 200, 430)
+        q.rows = [bytearray(x) for x in tall.rows[y:y + 430]]
+        q.box(0, 0, 200, 40, c)
+        q.box(0, 400, 200, 430, c)
+        view.append(q.pix())
+    j = join_frames(view, [0, -120])
+    T(148, j is not None and j.size == (200, 550) and j.getpixel((5, 5)) == (0, 0, 200) and j.getpixel((5, 545)) == (200, 0, 0), j and (j.size, j.getpixel((5, 5)), j.getpixel((5, 545))))
+    # ---- reactions
+    m = said("Greta reacted \U0001F525 to \u201cSee you at 7\u201d")
+    T(329, m["kind"] == "reaction" and m["event"]["side"] == HER and m["event"]["emoji"] == "\U0001F525" and m["event"]["quote"] == "See you at 7", m)
+    m = said("You loved \u201cSee you at 7\u201d", HER)
+    T(329, m["event"]["emoji"] == "\u2764\ufe0f" and m["event"]["side"] == ME and m["side"] == ME, m)
+    r = chat((ME, "Friday then"), (HER, "Greta reacted \u2764 to your message"))
+    T(330, not r["waiting"] and r["chats"][0]["turn"] == "hers", r["waiting"])
+    r = chat((ME, "Friday then"), (HER, "Greta changed the theme to Love."))
+    T(330, not r["waiting"] and r["chats"][0]["turn"] == "hers")
+    m = said("Liked \u201cCall me at (225) 555-0142 on Friday at 7, ok?\u201d")
+    T(331, m["kind"] == "reaction" and not m["phones"] and not m["plans"] and not m["questions"] and not m["days"], m)
+    m = said("Call me at (225) 555-0142 on Friday at 7, ok?")
+    T(331, len(m["phones"]) == 1 and m["plans"] and not m["event"], m)
+    T(332, [app_line(x)["what"] for x in ("Removed a heart from \u201cHi\u201d", "Loved \u201cHi\u201d", "Greta edited a message", "You kept an audio message from Greta.")] == ["taken back", "added", "edited", "kept"])
+    T(332, said("Greta unsent a message")["kind"] == "unsent" and said("This message was deleted")["kind"] == "unsent")
+    m = said("Happy birthday! (Sent with Balloons)")
+    T(333, m["text"] == "Happy birthday!" and m["effect"] == "Balloons" and m["kind"] == "text", m)
+    T(333, said("Look (Sent with Slam Effect)")["effect"] == "Slam" and said("(I laughed)")["text"] == "(I laughed)" and said("Loud and clear")["kind"] == "text")
+    # ---- calls
+    r = chat((ME, "Friday then"), (HER, "You missed a video call from Greta."))
+    T(334, len(r["waiting"]) == 1 and "she called and you missed it: call back" in r["waiting"][0]["marks"], r["waiting"])
+    r = chat((HER, "Are you up?"), (ME, "Greta missed your call."))
+    T(335, r["chats"][0]["turn"] == "hers" and not r["waiting"] and app_line("Greta missed your call.")["what"] == "no answer" and app_line("Missed call from Greta")["what"] == "missed", r["chats"][0]["turn"])
+    r = chat((HER, "Are you up?"), (HER, "Greta called you."))
+    T(336, r["chats"][0]["turn"] == "talked" and not r["waiting"] and not r["quiet"], r["chats"][0]["turn"])
+    r = chat((HER, "Greta called you."), (HER, "That was fun"))
+    T(336, r["chats"][0]["turn"] == "yours" and len(r["waiting"]) == 1)
+    # ---- what she sent
+    for x, mark in (("Greta sent a voice message.", "listen"), ("Greta sent a photo.", "photo"), ("Greta sent a GIF.", "GIF"), ("Greta sent a sticker.", "sticker"), ("Greta sent an attachment.", "file"), ("Greta sent a link.", "check it"),
+                    ("Greta sent a location.", "location"), ("Greta sent a song.", "song"), ("Greta sent a poll.", "poll"), ("Greta sent a game.", "game"), ("Greta requested $20.", "money"), ("Greta waved at you!", "say hi")):
+        r = chat((ME, "Hey"), (HER, x))
+        T(337, len(r["waiting"]) == 1 and mark in " ".join(r["waiting"][0]["marks"]), (x, r["waiting"]))
+    r = chat((HER, "Hey you"), (ME, "On my way"))
+    r2 = read_screen("t", text="Greta\nHey you\nOn my way\nNot Delivered")
+    T(338, not r["waiting"] and [e["kind"] for e in r2["seen_lines"]] == ["failed"], r2)
+    s = {"type": "chat", "file": "t", "name": "Greta", "messages": [said("Hey you"), dict(said("On my way", ME), receipt="not delivered")], "notes": [], "app": "Messages", "photo": None, "shot": "2026-12-21T09:30"}
+    r = wrap_up([s], [], [], [], default_opts(now=now), now)[0]
+    T(338, len(r["waiting"]) == 1 and "did not send" in " ".join(r["waiting"][0]["marks"]) and "your message did not send" in [n["what"] for n in r["news"]], (r["waiting"], r["news"]))
+
+    def box(*rows):
+        out = []
+        for n, (name, prev, app) in enumerate(rows):
+            q = new_row(name, "inbox.png")
+            q.update(app=app, shot="2026-12-21T09:30", row=n + 1)
+            fill_preview(q, prev)
+            out.append(q)
+        return wrap_up([{"type": "inbox", "file": "inbox.png", "rows": out, "notes": []}], [], [], [], default_opts(now=now), now)[0]
+    r = box(("Greta", "You matched with Greta in Dating.", "Facebook Dating"), ("Kim", "Kim liked your profile", "Facebook Dating"), ("Ruth", "Someone added you as a Secret Crush", "Facebook Dating"), ("Paula", "Missed video call", "Messenger"),
+            ("Ona", "Ona wants to send you a message", "Messenger"), ("Zed", "Hey, you up?", "Messenger"), ("Bea", "Bea reacted \u2764 to your message", "Messenger"), ("Cleo", "You sent a photo.", "Messenger"), ("Fern", "Audio call ended", "Messenger"))
+    got = {n["name"]: n["what"] for n in r["news"]}
+    T(339, got == {"Greta": "new match: say hi", "Kim": "liked you", "Ruth": "secret crush", "Paula": "missed call: call back", "Ona": "message request"}, got)
+    T(339, sorted(i["name"] for i in r["waiting"]) == ["Paula", "Zed"] and "NEW IN YOUR APPS (5)" in report(r) and "New in your apps" in to_html(r), [i["name"] for i in r["waiting"]])
+    r = box(("Greta", "Greta unmatched you", "Facebook Dating"), ("Kim", "This person is unavailable on Messenger.", "Messenger"), ("Zed", "Are you there?", "Messenger"))
+    T(340, [i["name"] for i in r["waiting"]] == ["Zed"] and "no longer there" in [n["what"] for n in r["news"]], r["waiting"])
+    r = read_screen("t", text="Greta\nHey you there?\nThis conversation has ended")
+    T(340, [e["kind"] for e in r["seen_lines"]] == ["gone"], r)
+    s = dict(r, app="Facebook Dating", shot="2026-12-21T09:30", photo=None)
+    for q in s["messages"]:
+        q["side"] = HER
+    r = wrap_up([s], [], [], [], default_opts(now=now), now)[0]
+    T(340, not r["waiting"] and r["chats"][0]["gone"])
+    r = chat((HER, "Hi, saw your page"), request="filtered")
+    T(341, "filtered" in " ".join(r["waiting"][0]["marks"]) and "accept it" in " ".join(r["waiting"][0]["marks"]) and "message request" in [n["what"] for n in r["news"]], r["waiting"])
+    r = box(("Greta", "Greta is waiting for your reply", "Facebook Dating"), ("Kim", "Say hi to Kim!", "Facebook Dating"))
+    T(342, [i["name"] for i in r["waiting"]] == ["Greta"] and "app says your turn" in r["waiting"][0]["marks"], r["waiting"])
+    s = read_screen("t", text="Greta\nYou are now connected on Messenger.\nGreta set your nickname to Red.\nHey there\nGreta pinned a message.\nMessages and calls are secured with end-to-end encryption. Only people in this chat can read, listen to, or share them.\nGreta named the group Crew.")
+    T(343, [q["text"] for q in s["messages"]] == ["Hey there"], [q["text"] for q in s["messages"]])
+    m = make_msg(UNK, [{"raw": "x", "clean": "Greta sent a photo.", "conf": -1, "flags": set()}], "t", 0)
+    T(344, m["needs_review"] and tag_kind(m)["side"] == HER and not m["needs_review"], m)
+    m = make_msg(HER, [{"raw": "x", "clean": "You unsent a message", "conf": -1, "flags": set()}], "t", 0)
+    T(344, tag_kind(m)["side"] == ME)
+
+    # ---- Facebook's download
+    ex = os.path.join(td, "fbzip")
+    base = "your_facebook_activity/messages/"
+    ms = lambda *a: int(datetime.datetime(2026, 12, *a).timestamp() * 1000)
+    me, greta = "Rex Owner", "Greta Brooks"
+
+    def thread_json(title, people, rows, path):
+        return json.dumps({"participants": [{"name": _broken(p)} for p in people], "title": _broken(title), "is_still_participant": True, "thread_path": path, "magic_words": [],
+                           "messages": [dict({"sender_name": _broken(w), "timestamp_ms": t, "is_geoblocked_for_viewer": False}, **k) for w, t, k in reversed(rows)]})
+    files = {
+        base + "inbox/gretabrooks_111/message_1.json": thread_json(greta, [greta, me], [
+            (greta, ms(1, 9, 0), {"content": _broken("My cell is 225 555 0142 \U0001F60A")}),
+            (me, ms(20, 9, 0), {"content": "Lights on Friday?"}),
+            (greta, ms(20, 9, 5), {"content": _broken("Caf\u00e9 first? \U0001F602"), "reactions": [{"reaction": _broken("\u2764"), "actor": _broken(me)}]}),
+            (greta, ms(20, 9, 6), {"photos": [{"uri": "a.jpg", "creation_timestamp": 1}]}),
+            (greta, ms(20, 9, 7), {"content": _broken("Reacted \U0001F60D to your message ")})], "inbox/gretabrooks_111"),
+        base + "inbox/crew_222/message_1.json": thread_json("Crew", [greta, "Kim Lee", me], [("Kim Lee", ms(20, 10, 0), {"content": "Who is in?"})], "inbox/crew_222"),
+        base + "message_requests/ona_333/message_1.json": thread_json("Ona Fay", ["Ona Fay", me], [("Ona Fay", ms(20, 11, 0), {"content": "Hi, saw your page"})], "message_requests/ona_333"),
+        base + "filtered_threads/zia_444/message_1.json": thread_json("Zia Poe", ["Zia Poe", me], [("Zia Poe", ms(20, 12, 0), {"content": "Hello dear"})], "filtered_threads/zia_444"),
+        base + "archived_threads/lena_555/message_1.json": thread_json("Lena Ruiz", ["Lena Ruiz", me], [("Lena Ruiz", ms(20, 13, 0), {"content": "Lena called you.", "call_duration": 65}), ("Lena Ruiz", ms(20, 13, 30), {"content": "You missed a video chat with Lena."})], "archived_threads/lena_555"),
+        "your_facebook_activity/posts/your_posts_1.json": "[]",
+    }
+    for n, data in files.items():
+        os.makedirs(os.path.dirname(os.path.join(ex, n)), exist_ok=True)
+        save_text(os.path.join(ex, n), data)
+    zp = os.path.join(td, "facebook-rex-2026-12-21.zip")
+    with zipfile.ZipFile(zp, "w") as z:
+        for n, data in files.items():
+            z.writestr(n, data)
+        z.writestr(base + "inbox/gretabrooks_111/photos/a.jpg", b"\xff\xd8not a picture")
+    for src in (zp, ex):
+        got = {s["name"]: s for s in read_source(src, opts)}
+        T(345, sorted(got) == ["Crew", greta, "Lena Ruiz", "Ona Fay", "Zia Poe"] and source_kind(src) == "export", sorted(got))
+        d = got[greta]
+        T(347, [m["text"] for m in d["messages"]][:3] == ["My cell is 225 555 0142 \U0001F60A", "Lights on Friday?", "Caf\u00e9 first? \U0001F602"], [m["text"] for m in d["messages"]])
+        T(348, [m["side"] for m in d["messages"]][:3] == [HER, ME, HER], [m["side"] for m in d["messages"]])
+        T(349, d["messages"][2]["reactions"] == ["\u2764"] and all(m["kind"] != "reaction" for m in d["messages"]), d["messages"][2])
+        T(337, d["messages"][3]["kind"] == "photo" and d["messages"][3]["text"] == "Greta Brooks sent a photo", d["messages"][3])
+    r, e, n = run([], dict(opts, sources=[zp]))
+    w = {i["name"]: " ".join(i["marks"]) for i in r["waiting"]}
+    T(345, sorted(w) == [greta, "Lena Ruiz", "Ona Fay", "Zia Poe"] and not e, (w, e))
+    T(341, "requests: accept" in w["Ona Fay"] and "the filtered ones" in w["Zia Poe"], w)
+    T(334, "call back" in w["Lena Ruiz"], w)
+    T(352, "Crew" not in w and next(c for c in r["chats"] if c["label"] == "Crew")["group"] and next(c for c in r["chats"] if c["label"] == "Crew")["messages"][0]["from"] == "Kim Lee", w)
+    card = vcard(r)
+    T(372, "FN:Greta Brooks Messenger" in card and "+12255550142" in card and "no draft" in w[greta], card)
+    T(363, [m["text"][:7] for m in next(c for c in r["chats"] if c["label"] == greta)["messages"]][0] == "My cell")
+    short = {s["name"]: s for s in read_source(zp, dict(opts, days=5))}
+    T(363, len(short[greta]["messages"]) == 4 and short[greta]["messages"][0]["phones"], [m["text"] for m in short[greta]["messages"]])
+    T(363, len(read_source(zp, dict(opts, days=0, now=datetime.datetime(2030, 1, 1)))) == 5 and [s["name"] for s in read_source(zp, dict(opts, now=datetime.datetime(2030, 1, 1)))] == [greta])
+    real_open, opened = zipfile.ZipFile.read, []
+    zipfile.ZipFile.read = lambda self, n, *a: (opened.append(getattr(n, "filename", n)), real_open(self, n, *a))[1]
+    try:
+        read_source(zp, opts)
+    finally:
+        zipfile.ZipFile.read = real_open
+    T(370, len([n for n, _, _ in _export_files(ex)]) == 5 and not [n for n, _, _ in _export_files(ex) if "posts" in n], [n for n, _, _ in _export_files(ex)])
+    T(370, len(opened) == 5 and not [x for x in opened if x.endswith(".jpg") or "posts" in x], opened)
+    twins = os.path.join(td, "twins.zip")
+    with zipfile.ZipFile(twins, "w") as z:
+        for box_, n, x in (("inbox", 1, "Hey from the first"), ("inbox", 2, "Hey from the second"), ("e2ee_cutover", 2, "And one more")):
+            z.writestr(base + "%s/facebookuser_%d/message_1.json" % (box_, n), thread_json("Facebook user", ["Facebook user", me], [("Facebook user", ms(20, 9 + n, len(x)), {"content": x})], "%s/facebookuser_%d" % (box_, n)))
+        z.writestr(base + "inbox/kimlee_3/message_1.json", thread_json("Kim Lee", ["Kim Lee", me], [("Kim Lee", ms(20, 9, 0), {"content": "Hi there"})], "inbox/kimlee_3"))
+    r, e, n = run([], dict(opts, sources=[twins]))
+    T(362, sorted((c["label"], len(c["messages"])) for c in r["chats"]) == [("Facebook user", 2), ("Facebook user 2", 1), ("Kim Lee", 1)] or sorted((c["label"], len(c["messages"])) for c in r["chats"]) == [("Facebook user", 1), ("Facebook user 2", 2), ("Kim Lee", 1)], [(c["label"], [m["text"] for m in c["messages"]]) for c in r["chats"]])
+    hurt = os.path.join(td, "hurt.zip")
+    data = bytearray(open(twins, "rb").read())
+    data[data.index(b"Hey from the first")] ^= 1
+    with open(hurt, "wb") as f:
+        f.write(data)
+    r, e, n = run([], dict(opts, sources=[hurt]))
+    T(371, "Kim Lee" in [c["label"] for c in r["chats"]] and "1 damaged part left out" in str(e), (e, [c["label"] for c in r["chats"]]))
+    with open(hurt, "wb") as f:
+        f.write(data[:900])
+    r, e, n = run([], dict(opts, sources=[hurt]))
+    T(371, "cut short" in str(e) and not r["chats"], e)
+    # the web page form
+    page = _fb_html(me, greta, [(greta, "Bring a coat & gloves", "", "Dec 20, 2026 9:30:00 pm"), (me, "Will do", "\u2764" + greta, "Dec 20, 2026 9:15:25 pm"), (greta, "It is <cold>", "", "Dec 20, 2026 9:14:01 pm")])
+    hp = os.path.join(td, "message_1.html")
+    save_text(hp, page)
+    s = read_source(hp, opts)
+    T(346, len(s) == 1 and s[0]["name"] == greta and [(m["side"], m["text"], m["ts"]) for m in s[0]["messages"]] == [(HER, "It is <cold>", "2026-12-20T21:14"), (ME, "Will do", "2026-12-20T21:15"), (HER, "Bring a coat & gloves", "2026-12-20T21:30")], s)
+    T(349, s[0]["messages"][1]["reactions"] == ["\u2764"], s[0]["messages"][1])
+    T(348, whose([{"names": ["Ann", "Bo"], "msgs": [], "name": "Ann"}]) == "Bo" and whose([{"names": ["Ann", "Bo"], "msgs": [], "name": "Pals"}]) == "" and whose([{"names": ["Ann", "Bo"], "msgs": [], "name": "Pals"}], ["bo"]) == "Bo")
+    # encrypted chats
+    sp = os.path.join(td, "Greta Brooks_9.json")
+    save_text(sp, json.dumps({"participants": [greta, me], "threadName": "Greta Brooks_9", "messages": [
+        {"isUnsent": False, "media": [], "reactions": [], "senderName": greta, "text": "This one is encrypted", "timestamp": ms(20, 15, 0), "type": "text"},
+        {"isUnsent": True, "media": [], "reactions": [], "senderName": greta, "text": "", "timestamp": ms(20, 15, 1), "type": "text"},
+        {"isUnsent": False, "media": [{"uri": "x.jpg"}], "reactions": [{"actor": me, "reaction": "\U0001F44D"}], "senderName": greta, "text": "", "timestamp": ms(20, 15, 2), "type": "media"}]}))
+    s = read_source(sp, opts)
+    T(350, s[0]["name"] == greta and [(m["side"], m["kind"]) for m in s[0]["messages"]] == [(HER, "text"), (HER, "unsent"), (HER, "photo")] and s[0]["messages"][2]["reactions"] == ["\U0001F44D"], s)
+    zs = os.path.join(td, "messages.zip")
+    with zipfile.ZipFile(zs, "w") as z:
+        z.write(sp, "Greta Brooks_9.json")
+    T(350, [x["name"] for x in read_source(zs, opts)] == [greta])
+    # Dating
+    dz = os.path.join(td, "dating.zip")
+    with zipfile.ZipFile(dz, "w") as z:
+        z.writestr("your_facebook_activity/dating/messages.html", '<html><body><h1>Your Dating messages</h1><a href="dating/messages/0.html">Kim</a><a href="your_facebook_activity/dating/messages/1.html">Ruth</a></body></html>')
+        for n, x in enumerate(("Hey Kim, that lake photo is something", "Hi Ruth")):
+            z.writestr("your_facebook_activity/dating/messages/%d.html" % n, '<html><body><h1>x</h1><main><section class="_3-95 _a6-g"><div class="_2ph_ _a6-p"><div>%s</div></div><footer class="_3-94 _a6-o"><div class="_a72d">Dec 19, 2026 5:15:25 pm</div></footer></section></main></body></html>' % x)
+        z.writestr("your_facebook_activity/dating/your_dating_messages.json", json.dumps({"dating_messages": [{"recipient": "Ona", "messages": [{"body": "Hi Ona", "timestamp": ms(19, 8, 0) // 1000}]}]}))
+    s = {x["name"]: x for x in read_source(dz, opts)}
+    T(351, sorted(s) == ["Kim", "Ona", "Ruth"] and all(m["side"] == ME for x in s.values() for m in x["messages"]) and s["Kim"]["app"] == "Facebook Dating" and s["Kim"]["messages"][0]["ts"] == "2026-12-19T17:15", s)
+    r, e, n = run([], dict(opts, sources=[dz], now=datetime.datetime(2026, 12, 26)))
+    T(351, len(r["chats"]) == 3 and not r["waiting"] and not r["quiet"] and not e, (r["quiet"], e))
+    seen = {"type": "chat", "file": "s.png", "name": "Kim", "messages": [said("Thank you!", HER, "Facebook Dating")], "notes": [], "app": "Facebook Dating", "photo": None, "shot": "2026-12-20T09:30"}
+    r = wrap_up(list(s.values()) + [seen], [], [], [], default_opts(now=now), now)[0]
+    T(351, [i["name"] for i in r["waiting"]] == ["Kim"])
+
+    # ---- the Messages database
+    try:
+        import sqlite3
+        have_db = bool(sqlite3)
+    except ImportError:
+        have_db = False
+    dbp = os.path.join(td, "sms.db")
+    if have_db:
+        _imsg_db(dbp)
+        before = open(dbp, "rb").read()
+        s = {x["name"]: x for x in read_source(dbp, dict(opts, contact_numbers={"2255550142": "Greta Brooks"}))}
+        T(353, sorted(s) == ["(337) 555-0111", "(504) 555-0177", "Crew", "Greta Brooks"] and source_kind(dbp) == "imessage" and open(dbp, "rb").read() == before and sorted(os.listdir(td)).count("sms.db-journal") == 0, sorted(s))
+        d = s["Greta Brooks"]
+        T(353, [(m["side"], m["text"], m["ts"]) for m in d["messages"]][:2] == [(ME, "Want to see the lights Friday?", "2026-12-20T18:00"), (HER, "Yes! What time?", "2026-12-20T18:05")] and d["app"] == "Messages" and d["number"] == "+12255550142", d)
+        T(354, s["(504) 555-0177"]["messages"][0]["text"].startswith("Packed words that only") and s["(504) 555-0177"]["messages"][0]["text"].endswith("to write down.") and s["(504) 555-0177"]["request"], s["(504) 555-0177"])
+        T(355, d["messages"][1]["reactions"] == ["\u2764\ufe0f"] and d["messages"][0]["reactions"] == ["\U0001F525"] and len(d["messages"]) == 3, [m.get("reactions") for m in d["messages"]])
+        x = s["(337) 555-0111"]["messages"]
+        T(356, d["messages"][2]["kind"] == "photo" and "2 photos" in d["messages"][2]["text"] and x[0]["kind"] == "unsent" and x[1]["receipt"] == "not delivered" and s["Crew"]["group"] and len(s["Crew"]["messages"]) == 1, (d["messages"][2], x))
+        r, e, n = run([], dict(opts, sources=[dbp]))
+        w = {i["name"]: i for i in r["waiting"]}
+        T(356, "Crew" not in w and "did not send" in " ".join(w["(337) 555-0111"]["marks"]) and w["(225) 555-0142"]["number"] == "+12255550142" and not r["chats"][0]["no_reply_draft"], w)
+        bak = os.path.join(td, "backup", "3d")
+        os.makedirs(bak)
+        shutil.copy(dbp, os.path.join(bak, "3d0d7e5fb2ce288813306e4d4636395e047a3d28"))
+        T(353, source_kind(os.path.dirname(bak)) == "export" and len(read_source(os.path.dirname(bak), opts)) == 4)
+    else:                                   # this Python was built without databases: it must say so plainly
+        with open(dbp, "wb") as f:
+            f.write(b"SQLite format 3\0" + bytes(200))
+        for k in (353, 354, 355, 356):
+            try:
+                read_source(dbp, opts)
+                T(k, False)
+            except ValueError as err:
+                T(k, "cannot open databases" in str(err), str(err))
+    odd = os.path.join(td, "odd.db")
+    with open(odd, "wb") as f:
+        f.write(b"SQLite format 3\0" + bytes(100))
+
+    # ---- the live log
+    log = os.path.join(td, "live.txt")
+    save_text(log, "2026-12-21T08:00:00-06:00 | Messages | Greta Brooks | Morning!\nWant coffee?\n"
+                   "Dec 21, 2026 at 8:05\u202fAM | Messenger | Kim Lee | Kim sent a photo.\n"
+                   "Dec 21, 2026 at 8:05\u202fAM | Messenger | Kim Lee | Kim sent a photo.\n"
+                   "12/21/26, 8:10 AM | Facebook | Facebook | Ruth sent you a message in Dating.\n"
+                   "12/21/26, 8:11 AM | Facebook | Facebook | Ann Poe commented on your post.\n"
+                   "12/21/26, 8:12 AM | Facebook | Facebook | You have a new match in Dating.\n"
+                   "2026-12-21 08:20 | Messages | (225) 555-0142 | On my way | sent\n"
+                   '{"date": "2026-12-21T08:30:00-06:00", "app": "Messenger", "title": "Ona Fay", "body": "You there?"}\n')
+    s = {x["name"]: x for x in read_source(log, opts)}
+    T(357, source_kind(log) == "log" and sorted(s) == ["(225) 555-0142", "Greta Brooks", "Kim Lee", "Ona Fay", "Ruth", "Someone"], sorted(s))
+    T(357, s["(225) 555-0142"]["messages"][0]["side"] == ME and s["(225) 555-0142"]["messages"][0]["text"] == "On my way" and s["Ona Fay"]["messages"][0]["text"] == "You there?")
+    T(358, [log_time(x) for x in ("Dec 21, 2026 at 8:05\u202fAM", "12/21/26, 8:10 AM", "2026-12-21 08:20", "December 21, 2026 at 8:05:09 PM", "12/21/2026 20:10", "nonsense")] ==
+      ["2026-12-21T08:05", "2026-12-21T08:10", "2026-12-21T08:20", "2026-12-21T20:05", "2026-12-21T20:10", None], [log_time("Dec 21, 2026 at 8:05\u202fAM")])
+    T(358, log_time("2026-12-21T14:00:00Z") == local_time("2026-12-21T14:00:00Z"))
+    T(359, [m["text"] for m in s["Greta Brooks"]["messages"]] == ["Morning! Want coffee?"], s["Greta Brooks"]["messages"])
+    T(360, len(s["Kim Lee"]["messages"]) == 1)
+    T(361, "Ann Poe" not in s and s["Ruth"]["app"] == "Facebook Dating" and s["Ruth"]["messages"][0]["kind"] == "alert" and s["Someone"]["messages"][0]["kind"] == "match", s["Ruth"])
+    r, e, n = run([], dict(opts, sources=[log]))
+    w = {i["name"]: " ".join(i["marks"]) for i in r["waiting"]}
+    T(357, sorted(w) == ["Greta Brooks", "Kim Lee", "Ona Fay", "Ruth"] and "only the alert was seen" in w["Ruth"] and "new match: say hi" in [x["what"] for x in r["news"]], (w, r["news"]))
+    crowd = os.path.join(td, "crowd.txt")
+    save_text(crowd, "2026-12-21 08:00 | Messenger | Crew | Kim: who is in?\n2026-12-21 08:01 | Messenger | Ona Fay | Note: bring cash\n2026-12-21 08:02 | Messages | Greta Brooks | Hey\n")
+    s = {x["name"]: x for x in read_source(crowd, dict(opts, contact_numbers={"2255550142": "Greta Brooks"}))}
+    T(352, s["Crew"]["group"] and s["Crew"]["messages"][0]["text"] == "who is in?" and s["Crew"]["messages"][0]["from"] == "Kim" and not s["Ona Fay"].get("group") and s["Ona Fay"]["messages"][0]["text"] == "Note: bring cash", s)
+    T(367, s["Greta Brooks"]["number"] == "+12255550142", s["Greta Brooks"])
+    # ---- one chat, three places
+    more = os.path.join(td, "more.txt")
+    save_text(more, "2026-12-20 09:05 | Messenger | Greta Brooks | Caf\u00e9 first? \U0001F602\n2026-12-21 07:00 | Messenger | Greta Brooks | So, coffee?\n")
+    shot = {"type": "chat", "file": "s.png", "name": greta, "messages": [dict(said("Lights on Friday?", ME), ts="2026-12-20T09:00"), dict(said("Caf\u00e9 first? \U0001F602"), ts="2026-12-20T09:05"), dict(said("Up yet?"), ts="2026-12-21T08:00")], "notes": [], "app": "Messenger", "photo": None, "shot": "2026-12-21T08:01"}
+    r = wrap_up(join_sources(read_source(zp, opts) + read_source(more, opts)) + [shot], [], [], [], default_opts(now=now), now)[0]
+    c = [c for c in r["chats"] if c["name"] == greta]
+    T(362, len(c) == 1 and [m["text"] for m in c[0]["messages"]] == ["My cell is 225 555 0142 \U0001F60A", "Lights on Friday?", "Caf\u00e9 first? \U0001F602", "Greta Brooks sent a photo", "So, coffee?", "Up yet?"], [m["text"] for m in c[0]["messages"]])
+    T(362, not any("do not overlap" in n for n in c[0]["notes"]))
+    # ---- the connect folder and the commands
+    import contextlib
+    old_base, old_phone, old_system = G["BASE"], G["_on_iphone"], os.system
+    home, calls = os.path.join(td, "conn"), []
+    os.makedirs(os.path.join(home, "shots"))
+    os.makedirs(os.path.join(home, "connect"))
+
+    def cmd(*a):
+        buf, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            rc = main(list(a))
+        return rc, buf.getvalue(), err.getvalue()
+    try:
+        G["BASE"] = home
+        os.system = lambda c: calls.append(c) or 0
+        G["_on_iphone"] = lambda: False     # the same answers on the phone and off it, and no app is opened by a test
+        rc, out, _ = cmd("connect")
+        T(365, rc == 0 and out.count("nothing handed over yet") == 3 and "Append to Text File" in out and "Notification" in out, out)
+        shutil.copy(log, os.path.join(home, "connect", "live.txt"))
+        shutil.copy(zp, os.path.join(home, "connect", "facebook.zip"))
+        shutil.copy(odd, os.path.join(home, "connect", "odd.db"))
+        save_text(os.path.join(home, "connect", "note.txt"), "milk, eggs")
+        save_text(os.path.join(home, "ocr_plus_config.json"), json.dumps({"days": 0, "usernames": {"Greta Brooks": "greta.b"}}))
+        rc, out, _ = cmd("connect")
+        T(365, "Messenger        connected:" in out and "Facebook Dating  connected:" in out and "live.txt" in out and "note.txt" not in out, out)
+        rc, out, err = cmd()
+        T(364, rc == 0 and "Greta Brooks" in out and "NEW IN YOUR APPS" in out, (rc, out[:900], err))
+        T(371, "ERROR odd.db" in out and "Kim Lee" in out, out[-600:])
+        page = read_text(os.path.join(home, "ocr_out", "report.html"))
+        T(368, "https://m.me/greta.b" in page and "https://www.facebook.com/dating" in page, page[-1500:])
+        T(369, tap_links("Messenger", "", "greta.b") == [("Messenger", "https://m.me/greta.b")] and tap_links("Messenger") == [("Messenger", "fb-messenger://")])
+        rc, out, _ = cmd("open", "greta")
+        T(366, rc == 0 and "https://" in out or "sms:" in out, out)
+        G["_on_iphone"] = lambda: True
+        rc, out, _ = cmd("open", "Ruth")
+        T(366, rc == 0 and calls[-1] == 'openurl "https://www.facebook.com/dating"' and "Opening Dating for Ruth" in out, (calls, out))
+        rc, out, _ = cmd("open", "Greta", "Brooks", "messenger")
+        T(369, calls[-1] == 'openurl "https://m.me/greta.b"', (calls, out))
+        T(366, cmd("open", "Nobody")[0] == 1 and cmd("open")[0] == 2 and len(calls) == 2)
+        cmd("open", "messenger")
+        T(366, calls[-1] == 'openurl "fb-messenger://"')
+        T(367, tap_links("Messages", "+12255550142") == [("Text", "sms:+12255550142"), ("Call", "tel:+12255550142"), ("FaceTime", "facetime:+12255550142")])
+        cmd("open", "greta", "call")
+        T(367, calls[-1] == 'openurl "tel:+12255550142"', calls)
+        rc, out, err = cmd("open", "Ona", "call")
+        T(367, rc == 1 and "no number" in err, err)
+        open_link('sms:+1225"; rm -rf ~; "')
+        T(366, calls[-1].count('"') == 2 and " rm " not in calls[-1], calls[-1])
+        T(368, "sms:" in to_html({"chats": [], "inbox": [], "waiting": [{"name": "D", "app": "Messages", "days": 1, "last": "x", "marks": [], "number": "+12255550142"}]}) and
+          "sms:" not in to_html({"chats": [], "inbox": [], "waiting": [{"name": "D", "app": "Messages", "days": 1, "last": "x", "marks": [], "number": "+12255550142"}]}, redact=True))
+        rc, out, _ = cmd(zp, "--days", "0", "--waiting")
+        T(345, rc == 0 and "Ona Fay" in out and "Lights on Friday" not in out, out)
+    finally:
+        G["BASE"], G["_on_iphone"], os.system = old_base, old_phone, old_system
 
 
 if __name__ == "__main__":

@@ -324,3 +324,49 @@ Saves a video's words as text and as a subtitle file
 Takes MOV, MP4, M4V, WebM, MKV, AVI, 3GP and MPEG videos
 Reads a recording over two minutes as plain words instead of refusing it
 Leaves the phone's own clock out of a video's words
+Knows 1,397 lines that Messages, Messenger and Facebook Dating write themselves
+Never takes an everyday message for one of those lines (476 checked)
+Says who reacted, with which emoji and to which words
+Keeps reactions, receipts and notices from counting as an answer you owe
+Leaves out a phone number, plan or question that is only quoted in a reaction
+Knows reactions that were taken back and messages that were unsent, edited or kept
+Takes iMessage effects like Slam or Balloons off the words and notes them
+Puts her on the waiting list when you missed her call, marked call back
+Knows a call she did not pick up from a call that you missed
+Counts a finished call as talked, so nobody owes a reply
+Marks what she sent without words: photo, voice message, GIF, sticker, file, link, location, song, poll, game or money
+Moves a chat back to you when your last message did not send
+Lists new matches, likes, secret crushes, requests and missed calls under New in your apps
+Takes someone who unmatched, left or closed the chat off the waiting list
+Marks message requests, and says when it was a filtered one
+Reads the app's own "is waiting for your reply" as your turn
+Leaves theme, nickname, pin, group, poll and encryption notices out of the talk
+Corrects who said it when the line itself says so
+Reads Facebook's download of your messages as a zip or a folder, JSON form
+Reads Facebook's download of your messages in web page form
+Mends the broken letters and emoji in Facebook's JSON files
+Works out which name in a download is yours
+Keeps each reaction with the message it was put on
+Reads Messenger's download of end-to-end encrypted chats
+Reads the Facebook Dating part of a download, and keeps it off the lists because it holds only your side
+Keeps group chats from a download off the waiting list
+Reads the Messages database from a computer backup or a Mac, without changing it
+Reads messages that the database keeps only in packed form
+Joins tapbacks in the database to their messages, and takes off the removed ones
+Knows failed, unsent, picture-only and group messages in the database
+Reads a live log that a Shortcut fills with new texts and alerts
+Reads the date forms Shortcuts writes
+Keeps a text of several lines together in the live log
+Counts the same alert only once
+Leaves Facebook alerts about posts and groups out, and keeps the Dating ones
+Joins one chat from a download, the live log and screenshots, each message once
+Reads the last 60 days of a download unless you set other days, and always keeps an old message with her number
+Reads everything in the connect folder on every run
+Shows what each of the three apps has handed over (ocrplus connect), with the steps for the rest
+Opens her chat from the last report (ocrplus open NAME), and never sends anything
+Opens a text, a call or FaceTime to her number (ocrplus open NAME call)
+Puts Text, Call, FaceTime, Messenger and Dating buttons on the report page
+Opens the exact Messenger chat when you save her username in the settings
+Never opens the pictures and videos inside a download
+Goes on with the rest when one connected file is broken
+Makes contact cards from numbers in downloads, named with the app they came from

@@ -87,6 +87,21 @@ def text(t, modified):
         job["errors"].append((name, str(e) or e.__class__.__name__))
 
 
+def source(path, name, number, modified):
+    """A Facebook download, Messenger's encrypted chats or a message log. It is opened where it lies, and pictures inside are never touched."""
+    try:
+        got = o.read_source(path, o.default_opts(my_number=number, now=datetime.datetime.fromisoformat(modified), lost=job["errors"]))
+        for s in got:
+            s["file"] = name
+        job["screens"] += got
+        if not got:
+            job["odd"].append({"file": name, "why": "no messages from the last %d days in it" % o.KEEP_DAYS})
+        return str(len(got))
+    except Exception as e:
+        job["errors"].append((name, str(e) or e.__class__.__name__))
+    return "0"
+
+
 def _done_as(name, s):
     job.update(name=name, note="read from plain text, so who said what is a guess")
     _done(s)
@@ -169,8 +184,10 @@ def finish(settings):
     c = json.loads(settings)
     now = datetime.datetime.fromisoformat(c["now"])
     opts = o.default_opts(my_number=c.get("my_number", ""), ignore=c.get("ignore", []))
-    res, hist = o.wrap_up(job["screens"], job["errors"], job["skipped"], job["odd"], opts, now, c.get("history") or {})
+    res, hist = o.wrap_up(o.join_sources(job["screens"]), job["errors"], job["skipped"], job["odd"], opts, now, c.get("history") or {})
     res["videos"] = job["videos"]
+    for i in res["waiting"]:
+        i["links"] = [list(x) for x in o.tap_links(i["app"], i.get("number", ""))]
     late = o.due([dict(i, nudged=0) for i in res["waiting"]], int(c.get("remind") or 3))
     return json.dumps({"result": o.slim(res), "history": hist, "report": o.report(res, job["errors"]),
                        "waiting": "\n".join(o.waiting_lines(res["waiting"])), "vcf": o.vcard(res), "ics": o.calendar(res), "csv": o.to_csv(res),
