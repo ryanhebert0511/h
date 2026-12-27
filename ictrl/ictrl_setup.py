@@ -68,7 +68,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-VERSION = "2.16"
+VERSION = "2.17"
 RELEASE = "v1.98.16"
 BASE = "https://github.com/OpenMinis/iCTRL/releases/download/" + RELEASE + "/"
 RUNNER_IPA = "iCTRLUITests-Runner.ipa"
@@ -350,8 +350,8 @@ def log_lines(count):
 
 def ios_version():
     """This iPhone's iOS as (major, minor) from the Darwin kernel, as siboot
-    tells it (siboot/ashell.py): Darwin 23 is iOS 17, 24 is 18, 25 is 26 and
-    26 is 27, with iOS's own minor. None where it can't be told."""
+    tells it (siboot/ashell.py): Darwin 23 is iOS 17, 24 is 18, 25 is 26, and
+    from 27 on it is iOS's own number, minor too. None where it can't be told."""
     text = os.environ.get("ICTRL_IOS")          # tests: "27.4"
     try:
         if text:
@@ -363,7 +363,7 @@ def ios_version():
         major, minor = (int(x) for x in (kernel.release + ".0").split(".")[:2])
     except (ValueError, OSError, AttributeError):
         return None
-    return (major - 6 if major <= 24 else major + 1), minor
+    return (major - 6 if major <= 24 else major + 1 if major <= 26 else major), minor
 
 
 def too_old():
@@ -516,7 +516,7 @@ def install_commands():
 
 RAW = os.environ.get("ICTRL_RAW") or "https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/"
 OCR = os.path.join(BIN, "ictrl-ocr")
-OCR_SHA256 = "f7ec5a8d5904a274efdf3b6d960988256d988b886aaed1a1eade5a02e5995e5b"
+OCR_SHA256 = "e96ab8e396ff0e144367173cfd8af85f48ad895a6f8622f960a372f212e0d6e2"
 
 
 def ocr_installed():
@@ -569,7 +569,7 @@ def ocr():
     say("More to try:")
     say("  ictrl-ocr last --phones --dates")
     say("  ictrl-ocr last 3 --chat         who wrote what in chat screenshots")
-    say("  ictrl-ocr features              all 200 things it does")
+    say("  ictrl-ocr features              all 212 things it does")
     return 0 if works else 1
 
 
@@ -637,7 +637,7 @@ def siboot_api(path, body=None, timeout=4):
         port, key = int(parts[0]), parts[1]
     except (OSError, ValueError, IndexError):
         return None
-    if len(parts) != 2 or len(key) != 32 or not key.isalnum():
+    if len(parts) not in (2, 3) or len(key) != 32 or not key.isalnum():     # 2.6.0 adds its process number
         return None
     data = None if body is None else json.dumps(body).encode()
     request = urllib.request.Request("http://127.0.0.1:%d/%s/%s" % (port, key, path), data=data,
@@ -648,6 +648,9 @@ def siboot_api(path, body=None, timeout=4):
     except Exception:  # not up yet, gone, or not siboot: all the same here
         return None
     return answer if isinstance(answer, dict) else None
+
+
+LINGER = float(os.environ.get("ICTRL_LINGER") or 45)
 
 
 def start_sidestore(stop, patience=900):
@@ -669,14 +672,20 @@ def start_sidestore(stop, patience=900):
     if not started or started.get("ok") is not True:
         return False
     # Once that install is done and its message closed, quit siboot as its
-    # Settings > Quit siboot does, so the setup carries on by itself.
-    finished = False
+    # Settings > Quit siboot does, so the setup carries on by itself. From
+    # 2.5.0 on the message stays on the page: LINGER seconds to read it, then.
+    finished = 0
     while not stop.wait(1):
-        run = (siboot_api("api/state", timeout=3) or {}).get("run")
+        state = siboot_api("api/state", timeout=3) or {}
+        run = state.get("run")
         if not isinstance(run, dict) or run.get("running"):
             continue
         if run.get("done") and run.get("build") == "sidestore":
-            finished = True
+            finished = finished or time.time()
+            if time.time() - finished >= LINGER and sidestore_recorded() and not state.get("question") \
+                    and not (state.get("task") or {}).get("running"):
+                siboot_api("api/action", {"action": "quit"})
+                return True
         elif run.get("error"):
             return True                      # it stopped: the page says why, and stays
         elif finished and sidestore_recorded():
@@ -1198,7 +1207,7 @@ def stop_facts(attempt):
 
 # siboot's messages for an iPhone whose pairing service it could not reach.
 LINK_STOPS = ("No connection to the device", "The device does not answer through the loopback",
-              "The device's pairing service moved")
+              "The device's pairing service moved", "This iPhone's pairing service moved")
 RESTART = ["1. Restart the iPhone.",
            "2. Settings: Wi-Fi on and joined (on mobile data alone",
            "   the iPhone refuses every port).",
@@ -1242,6 +1251,13 @@ def explain(attempt, message):
                 "WireGuard. Tap Install / Continue: every port is now",
                 "searched for it (siboot 2.4.0 does it itself). If none",
                 "answers:"] + restart
+    elif message.startswith("This iPhone's pairing service isn't answering"):      # siboot 2.5.0 and later
+        out += ["siboot looked on every port: the iPhone's pairing",
+                "service isn't answering. Fix, in this order:",
+                "1. Swipe away SideStore, SideInstaller and any other",
+                "   pairing app in the App Switcher.",
+                "2. siboot: Tools > Pairing, and pair this iPhone again.",
+                "3. Tap Install again. If it says the same:"] + restart
     elif message.startswith("The device's pairing service doesn't answer"):
         out += ["siboot looked on every port: the iPhone's pairing",
                 "service isn't running. Fix, in this order:"] + restart
@@ -1249,7 +1265,7 @@ def explain(attempt, message):
         out += ["The link to the iPhone went quiet. WireGuard: turn",
                 "Loopback off and on. Then Install again and stay in",
                 "%s while it runs." % app_name()]
-    elif message.startswith("The device's pairing service moved"):
+    elif message.startswith(("The device's pairing service moved", "This iPhone's pairing service moved")):
         out += ["Its port changed while siboot connected. Install again."]
     elif message.startswith("The device does not answer through the loopback"):
         out += ["The iPhone's pairing service is on none of its ports.", "Fix, in this order:"] + restart
@@ -1400,8 +1416,9 @@ def go():
         say("Settings > General > VPN & Device Management.")
         say("If the install has not started after a few seconds, tap:")
         say("  Install tab > SideStore > Install.")
-        say("When it says SideStore is installed, close that message: siboot")
-        say("quits by itself and this carries on.")
+        say("When it says SideStore is installed, trust it in Settings as it")
+        say("says and come back here: siboot closes by itself within a minute")
+        say("and this carries on.")
         say("(SideStore already installed another way? Type: ictrl-setup have-sidestore)")
         say()
         run_siboot(install_sidestore=True)
@@ -1531,7 +1548,7 @@ GUIDE = [
     "  ictrl-ocr last 3 --chat     who wrote what in chat screenshots",
     "  ictrl-ocr receipts FOLDER   a table of receipts (--xlsx NAME)",
     "  ictrl-ocr shortcut          how to make a one-tap Shortcut",
-    "  ictrl-ocr features          all 200 things it does",
+    "  ictrl-ocr features          all 212 things it does",
     "  ictrl-setup ocr             installs or updates it",
     "",
     "IF SOMETHING STOPS",

@@ -1,12 +1,10 @@
-# Runs every check on the iCTRL installer once a day, and whenever its files
-# change. A failed run means either a file here broke, or siboot, iCTRL,
+# Runs every check on the iCTRL installer when its files change, or when it is
+# started by hand. Nothing here runs on a schedule. A failed run means either a file here broke, or siboot, iCTRL,
 # SideStore or Minis published something newer than the checks ran against:
 # the failing check's name says which.
 name: ictrl checks
 
 on:
-  schedule:
-    - cron: "17 9 * * *"
   workflow_dispatch:
   push:
     paths:
@@ -34,7 +32,7 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pyflakes ruff bandit vermin html5lib pyyaml shellcheck-py cryptography pillow pillow-heif openpyxl python-docx
       - name: Upstream sources, at the commits the checks were written against
         run: sh ictrl/checks/upstream.sh "$RUNNER_TEMP/up"
-      - name: ictrl-ocr, its 200 features on real pictures
+      - name: ictrl-ocr, its 212 features on real pictures
         run: |
           export PATH="$RUNNER_TEMP/venv/bin:$PATH" ICTRL_UPSTREAM="$RUNNER_TEMP/up"
           mkdir -p "$RUNNER_TEMP/a" "$RUNNER_TEMP/b"

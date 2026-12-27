@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks on ictrl-ocr: one for each of its 200 numbered features, and more on
+"""Checks on ictrl-ocr: one for each of its 212 numbered features, and more on
 what must never happen. Exit status is the number of failures.
 
     python3 ocr_checks.py            all of them
@@ -2807,11 +2807,202 @@ def removes_itself():
 
 # --------------------------------------------------------------- and what must hold for all of them
 
-@also("the list the tool prints is numbered 1 to 200, each number is checked here, and every option in it exists")
+# --------------------------------------------------------------- 201 to 212: before it is shared; letters, forms and dates
+
+PRIVATE = ["Dear Ann, thank you for writing", "Call me at 225-555-0142 today", "SSN 123-45-6789", "The library closes at noon"]
+
+
+def words_in(phone, name):
+    """What a plain, whole reading of a picture says now."""
+    return " ".join(phone.lines(name, "--again", "--private"))
+
+
+@feature(201)
+def _blackout():
+    with Phone() as phone:
+        phone.draw("letter.png", PRIVATE)
+        before = open(phone.path("letter.png"), "rb").read()
+        out = phone.lines("blackout", "letter.png")
+        eq(out[:2], ["letter.png: 2 lines covered. Read again: nothing private left.", "Saved: Documents/letter-blackout.png"])
+        after = words_in(phone, "letter-blackout.png")
+        assert "library closes" in after and "thank you" in after and "0142" not in after and "6789" not in after, after
+        eq(open(phone.path("letter.png"), "rb").read(), before)
+        phone.draw("dark.jpg", PRIVATE, ink=(235, 235, 235), paper=(20, 20, 24))           # a dark screen, and a JPEG
+        phone.lines("blackout", "dark.jpg")
+        after = words_in(phone, "dark-blackout.jpg")
+        assert "0142" not in after and "6789" not in after and "library" in after, after
+        phone.draw("fine.png", GREETING)
+        eq(phone.lines("blackout", "fine.png"), ["fine.png: nothing private was found in it, so no copy was made."])
+        assert not os.path.exists(phone.path("fine-blackout.png"))
+
+
+@feature(202)
+def _hide_a_word():
+    with Phone() as phone:
+        phone.draw("letter.png", PRIVATE)
+        phone.lines("blackout", "letter.png", "--hide", "Ann")
+        after = words_in(phone, "letter-blackout.png")
+        assert "Ann" not in after and "0142" not in after and "library" in after, after
+        phone.lines("blackout", "letter.png", "--hide", "library", "--hide", "thank", "--only-hide")
+        after = words_in(phone, "letter-blackout-2.png")
+        assert "library" not in after and "thank" not in after and "0142" in after, after
+        r = phone.run("blackout", "letter.png", "--only-hide")
+        assert r.returncode == 2 and "needs a word" in r.stderr, r
+
+
+@feature(203)
+def _proves_itself():
+    with Phone() as phone:
+        # an engine that finds the number only when it reads the whole page: covering a line at a time misses it, the proof doesn't
+        ocr = phone.tools + "/ocr"
+        body = open(ocr).read()
+        with open(ocr, "w") as f:
+            f.write(body.replace("sys.exit(status)\n", "print('Call me at 225-555-0142') if Image.open(args[-1]).height > 300 else None\nsys.exit(status)\n"))
+        phone.draw("letter.png", ["The library closes at noon", "SSN 123-45-6789", "Bring your card on Monday"], height=500)
+        r = phone.run("blackout", "letter.png")
+        assert r.returncode == 2 and "could still be read after covering, so no copy was kept" in r.stderr, (r.stdout, r.stderr)
+        assert not [n for n in os.listdir(phone.docs) if "blackout" in n], os.listdir(phone.docs)
+
+
+@feature(204)
+def _bare_copy():
+    with Phone() as phone:
+        logged_picture = phone.draw("a.jpg", PRIVATE)
+        exif = Image.Exif()
+        exif[0x010F], exif[0x0110], exif[0x0112] = "Apple", "iPhone 17", 6          # taken with the phone turned
+        logged_picture.rotate(90, expand=True).save(phone.path("a.jpg"), exif=exif)
+        phone.lines("blackout", "a.jpg")
+        im = Image.open(phone.path("a-blackout.jpg"))
+        eq(dict(im.getexif()), {})
+        assert im.width == logged_picture.width and b"iPhone 17" not in open(phone.path("a-blackout.jpg"), "rb").read()
+        assert "library" in words_in(phone, "a-blackout.jpg")
+
+
+def pdf_text(path):
+    return subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, text=True, check=True).stdout
+
+
+@feature(205)
+def _evidence_pdf():
+    with Phone() as phone:
+        logged(phone, "a.jpg", "b.jpg", options=("--note", "Sink (north) \\ caf\u00e9 \u2713"))
+        out = phone.lines("evidence", "export", "--pdf")
+        name = out[0].replace("Saved: Documents/", "")
+        assert re.fullmatch(r"general-log-\d{4}-\d\d-\d\d\.pdf", name), out
+        text = pdf_text(phone.path(name))
+        for want in ("Sink (north) \\ caf\u00e9", "Leak under the sink", "2026-12-20 14:05:06", "the same as when it was logged", "does not show who took the picture"):
+            assert want in re.sub(r"\s+", " ", text), (want, text)
+        checked = subprocess.run(["pdfinfo", phone.path(name)], capture_output=True, text=True)
+        assert checked.returncode == 0 and not checked.stderr and re.search(r"Pages:\s+3\n", checked.stdout), (checked.stdout, checked.stderr)
+        shown = subprocess.run(["pdfimages", "-list", phone.path(name)], capture_output=True, text=True).stdout
+        eq(shown.count("jpeg"), 2)
+        assert b"iPhone 17" not in open(phone.path(name), "rb").read()
+
+
+@feature(206)
+def _index_and_pages():
+    with Phone() as phone:
+        for n in range(1, 62):
+            phone.write("n%02d.txt" % n, ["x"])
+        logged(phone, "a.jpg")
+        folder = phone.path("Evidence/general")
+        first = json.loads(open(folder + "/log.jsonl", encoding="utf-8").readline())
+        with open(folder + "/log.jsonl", "w", encoding="utf-8") as f:
+            for n in range(1, 62):
+                f.write(json.dumps(dict(first, number=n, note="Entry note %d" % n)) + "\n")
+        name = phone.lines("evidence", "export", "--pdf")[0].replace("Saved: Documents/", "")
+        pages = pdf_text(phone.path(name)).split("\f")[:-1]
+        assert all("page %d of %d" % (n, len(pages)) in page for n, page in enumerate(pages, 1)), len(pages)
+        listed = dict(re.findall(r"(\d+)\.\s+\d{4}-\d\d-\d\d\s+Entry note \d+\s+\(page (\d+)\)", " ".join(pages[:4])))
+        eq(len(listed), 61)
+        for number, page in listed.items():
+            assert re.search(r"%s\. Entry note %s\n" % (number, number), pages[int(page) - 1]), (number, page)
+
+
+@feature(207)
+def _search_by_date():
+    with Phone() as phone:
+        phone.draw("a.png", ["Hearing on November 14, 2026", "Bring your card"])
+        phone.draw("b.png", ["Rent due 12/01/2026"])
+        phone.draw("c.png", ["No date in this"])
+        phone.lines("a.png")
+        phone.lines("b.png")
+        phone.lines("c.png")
+        out = phone.lines("search", "--from", "2026-11-01", "--to", "2026-11-30")
+        assert len(out) == 2 and "a.png" in out[0] and out[1] == "  1: Hearing on November 14, 2026", out
+        out = phone.lines("search", "card", "--from", "Nov 1, 2026")
+        assert len(out) == 2 and out[1] == "  2: Bring your card", out
+        assert len(phone.lines("search", "--from", "2026-11-01")) == 4
+        eq(phone.run("search", "--to", "2026-01-01").returncode, 1)
+        r = phone.run("search", "--from", "soonish")
+        assert r.returncode == 2 and "takes a day" in r.stderr, r.stderr
+
+
+@feature(208)
+def _who():
+    with Phone() as phone:
+        phone.draw("a.png", ["Dear Ann Example,", "From Judge Robert Stone"])
+        phone.draw("b.png", ["Dear Ann Example,"])
+        phone.lines("a.png")
+        phone.lines("b.png")
+        day = time.strftime("%Y-%m-%d")
+        out = phone.lines("people")
+        assert out[0] == "Ann Example  in 2, last " + day and any("Robert Stone  in 1" in x for x in out), out
+        eq(phone.lines("people", "ann", "--csv")[1:], ["Ann Example,2," + day])
+
+
+@feature(209)
+def _form():
+    with Phone() as phone:
+        phone.write("form.txt", ["Application for Assistance", "Name: Ann Example", "Date of birth:", "Phone ______________", "Household size ....... 4", "Married? [ ] Yes [x] No",
+                                 "Reason:", "I lost my job in May", "See https://example.com now", "Hours: 9:30 to 5"])
+        out = phone.lines("form", "form.txt")
+        eq(out, ["Name: Ann Example", "Date of birth: (blank)", "Phone: (blank)", "Household size: 4", "Married: No", "Reason: I lost my job in May", "Hours: 9:30 to 5", "2 left blank."])
+        eq(phone.lines("form", "form.txt", "--csv")[:3], ["file,question,answer", "form.txt,Name,Ann Example", "form.txt,Date of birth,"])
+        phone.write("none.txt", ["just a line"])
+        eq(phone.run("form", "none.txt").returncode, 1)
+
+
+@feature(210)
+def _facts_that_changed():
+    with Phone() as phone:
+        phone.write("old.txt", ["Rent is $950.00 a month", "Due by 12/01/2026", "Call 225-555-0142"])
+        phone.write("new.txt", ["The rent will be $975.00 each month", "Due by 12/05/2026", "Call 225-555-0142"])
+        r = phone.run("compare", "old.txt", "new.txt", "--facts")
+        eq((r.returncode, r.stdout.splitlines()), (1, ["- amount: 950.00", "+ amount: 975.00", "- date: 2026-12-01", "+ date: 2026-12-05"]))
+        r = phone.run("compare", "old.txt", "old.txt", "--facts")
+        eq((r.returncode, r.stdout), (0, "The same amounts, dates and numbers are in both.\n"))
+
+
+@feature(211)
+def _coming_up():
+    with Phone() as phone:
+        eq(phone.run("coming").returncode, 1)
+        phone.draw("a.png", ["Respond by March 3, 2091", "Printed 12/01/2026"])
+        phone.draw("b.png", ["Payment due 02/01/2091", "Was due 01/01/2020"])
+        phone.lines("a.png")
+        phone.lines("b.png")
+        eq(phone.lines("coming"), ["2091-02-01  Payment due 02/01/2091  [b.png]", "2091-03-03  Respond by March 3, 2091  [a.png]"])
+        phone.lines("coming", "--calendar")
+        text = open(phone.path("dates.ics"), encoding="utf-8").read()
+        assert text.count("BEGIN:VEVENT") == 2 and text.count("TRIGGER:-P2D") == 2 and "DTSTART;VALUE=DATE:20910201" in text, text
+
+
+@feature(212)
+def _handwriting():
+    with Phone() as phone:
+        phone.draw("a.png", GREETING, ink=(90, 90, 90), paper=(180, 180, 180))
+        eq(phone.lines("a.png", "--handwriting"), GREETING)
+        eq(phone.asked(), 2)                                   # read twice, and both times cleaned up
+        assert "-contrast-stretch" in phone.seen("magick") and "150%" in phone.seen("magick")
+        eq(phone.lines("a.png", "--doubt", ENGINE_SLIPS="card=cart"), ["The library closes at noon", "Bring your card[?] on Monday"])
+
+
+@also("the list the tool prints is numbered 1 to 212, each number is checked here, and every option in it exists")
 def _():
     module = runpy.run_path(TOOL, run_name="x")
     listed = [int(m) for m in re.findall(r"^(\d+) ", module["FEATURES"], re.M)]
-    eq(listed, list(range(1, 201)))
+    eq(listed, list(range(1, 213)))
     eq(sorted(numbered), listed)
     have = {o for a in module["options"]()._actions for o in a.option_strings}
     said = set(re.findall(r"(?<![\w-])--[a-z][a-z-]+", module["FEATURES"] + module["__doc__"]))
@@ -2820,7 +3011,7 @@ def _():
     assert have - said - {"-h"} <= internal, have - said - internal
     with Phone() as phone:
         eq(phone.lines("features"), module["FEATURES"].strip().splitlines())
-        assert phone.lines("--help")[-1].startswith("200 ")
+        assert phone.lines("--help")[-1].startswith("212 ")
         eq(phone.lines("--version"), ["ictrl-ocr " + module["VERSION"]])
         assert max(len(x) for x in phone.lines("features")) <= 80
 
@@ -3020,5 +3211,5 @@ def _():
 failed = [r for r in results if not r[0]]
 for ok, name, why, _ in results:
     print("%s  %s%s" % ("PASS" if ok else "FAIL", name, "" if ok else "\n      " + why))
-print("\n%d checks on ictrl-ocr (%d of its 200 features), %d failed" % (len(results), sum(1 for r in results if re.match(r" {0,2}\d{1,3} ", r[1])), len(failed)))
+print("\n%d checks on ictrl-ocr (%d of its 212 features), %d failed" % (len(results), sum(1 for r in results if re.match(r" {0,2}\d{1,3} ", r[1])), len(failed)))
 sys.exit(min(len(failed), 100))

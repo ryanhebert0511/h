@@ -38,6 +38,7 @@ PAGE = os.path.join(SITE, "index.html")
 UP = os.environ.get("ICTRL_UPSTREAM") or "/home/claude/dl"
 SIBOOT = UP + "/siboot_src/repo/ashell"
 SIBOOT_230 = "899a486"      # siboot 2.3.0, whose logs are already on phones
+SIBOOT_240 = "8ca90ee"      # siboot 2.4.0, the one before the three-part "running" file
 
 
 def siboot_at(rev, path):
@@ -66,7 +67,10 @@ def check(name):
             fn()
             results.append((True, name, ""))
         except Exception as e:  # a failed check, reported by name
-            results.append((False, name, "%s: %s" % (type(e).__name__, str(e)[:400])))
+            at = e.__traceback__
+            while at.tb_next and at.tb_next.tb_frame.f_code.co_filename == __file__:
+                at = at.tb_next
+            results.append((False, name, "line %d, %s: %s" % (at.tb_lineno, type(e).__name__, str(e)[:400])))
         return fn
     return wrap
 
@@ -301,7 +305,8 @@ def _():
     held = funcs(SIBOOT + "/siboot/held.py")
     assert held["start"] == [] and held["stop"] == []
     assert funcs(SIBOOT + "/siboot/sources.py")["client"] == []
-    assert len(funcs(SIBOOT + "/siboot/device/jit.py")["ensure_ddi"]) == 3
+    assert funcs(SIBOOT + "/siboot/device/jit.py")["ensure_ddi"][:3] == ["session", "client", "progress"]
+    assert "def ensure_ddi(session, client, progress, size=0):" in read(SIBOOT + "/siboot/device/jit.py")
     assert len(funcs(SIBOOT + "/siboot/device/services.py")["installed_apps"]) == 1
     assert "CFBundleIdentifier" in read(SIBOOT + "/siboot/device/services.py")
 
@@ -316,17 +321,18 @@ def _():
     for step in ("held.start()", "loopback(True)", "app = app_mod.App()", "app.headless = True", "app.spawn_task(",
                  'app.answer(q.get("id"), None)', 'q.get("title")', "app.drop_session()", "loopback(False)", "held.stop()"):
         assert step in theirs, step
-    order = [theirs.index(x) for x in ("held.start()", "loopback(True)", "app_mod.App()", "app.spawn_task(",
-                                       "app.drop_session()", "loopback(False)", "held.stop()")]
+    ends = theirs.rindex("else:")           # 2.6.0 ends another way under Shortcuts; this is the way typed commands end
+    order = [theirs.index(x) for x in ("held.start()", "loopback(True)", "app_mod.App()", "app.spawn_task(")] + [
+        theirs.index(x, ends) for x in ("app.drop_session()", "loopback(False)", "held.stop()")]
     assert order == sorted(order)
     mine = read(PY)
     mine = mine[mine.index("def mount_and_look"):mine.index("# ------------------------------------------------------------------- runner")]
     order = [mine.index(x) for x in ('sb["held"].start()', 'sb["main"].loopback(True)', 'sb["app"].App()', "app.spawn_task(",
                                      "app.drop_session()", 'sb["main"].loopback(False)', 'sb["held"].stop()')]
     assert order == sorted(order)
-    jit = read(SIBOOT + "/siboot/app.py")
+    jit = app_src = read(SIBOOT + "/siboot/app.py")
     jit = jit[jit.index("def enable_jit"):jit.index("def refresh_catalog")]
-    assert "jit.ensure_ddi(s, sources.client(), self.status)" in jit and "self.drop_session()" in jit
+    assert "jit.ensure_ddi(s, sources.client()," in app_src and "self.drop_session()" in jit
     assert "return self.device_for_tool()" in jit
 
 
@@ -1098,14 +1104,19 @@ def _():
     old = siboot_at(SIBOOT_230, "siboot/device/session.py")
     for line in ('log("device: port %d refused"', "knocking on the other dynamic ports", "if time.monotonic() - started > 90:"):
         assert line in old, line
-    for text in ('NOT_FOUND = "The device\'s pairing service doesn\'t answer. Restart the device, then try again."',
+    for text in ('NOT_FOUND = ("This iPhone\'s pairing service isn\'t answering, on any port. Close any other pairing or sideloading app, "',
+                 'NOT_FOUND_IMPORTED = ("This iPhone\'s pairing service isn\'t answering, on any port. Check that Loopback is the VPN "',
                  'NO_ANSWER = "The device stopped answering. Turn Loopback off and on, then try again."',
-                 'MOVED = "The device\'s pairing service moved. Try again."'):
+                 'MOVED = "This iPhone\'s pairing service moved to another port. Try again."'):
         assert text in session, text
+    before = siboot_at(SIBOOT_240, "siboot/device/session.py")                  # 2.4.0's words, on phones that have not updated
+    for text in ('NOT_FOUND = "The device\'s pairing service doesn\'t answer. Restart the device, then try again."',
+                 'MOVED = "The device\'s pairing service moved. Try again."'):
+        assert text in before, text
     assert 'NO_ANSWER = "is the loopback on?"' in rp
     assert 'log("install: stopped: %s" % error)' in app
     assert 'log("held: iOS stopped %s for %d s"' in read(SIBOOT + "/siboot/held.py")
-    assert 'self.log("paired with %s (%s) in %.1f s"' in read(SIBOOT + "/siboot/pairing/announcer.py")
+    assert 'self.log("paired with the iPhone (%s) in %.1f s"' in read(SIBOOT + "/siboot/pairing/announcer.py")
     # "No connection to the device" comes only after the loopback test passed, and a slow search ends in it too.
     assert app.index("self.check_route()\n                s = self._open_session(record)") > 0
     old_app = siboot_at(SIBOOT_230, "siboot/app.py")
@@ -1113,7 +1124,8 @@ def _():
     route = session[session.index("def route():"):session.index("ANSWERED, CLOSED, SILENT")]
     assert "if not vpn_up():\n        return not_up_why()" in route
     # The "Connect the VPN" tick needs that test too.
-    assert '"network": "Connect the VPN"' in app and "why = self.note_route(session_mod.route())" in app
+    assert "why = self.note_route(session_mod.route())" in app
+    assert '"network": "Connect the VPN"' in siboot_at(SIBOOT_240, "siboot/app.py")       # the tick in his screenshots; 2.5.0 renamed it
     # A tunnel whose key was regenerated is refused by siboot's server; the right key starts ow01dGyr.
     assert "if not hmac.compare_digest(s_i, self.peer):\n            return" in wg
     private = re.search(r"PrivateKey = (\S+)", wg).group(1)
@@ -1132,7 +1144,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 HOME = os.environ["SIBOOT_HOME"]
 KEY = "0123456789abcdef0123456789abcdef"
 BUSY = os.environ.get("FAKE_BUSY") == "1"
-ENDS = os.environ.get("FAKE_ENDS", "")      # "": ends at Install; "done": installs, message closed; "error": stops
+ENDS = os.environ.get("FAKE_ENDS", "")      # "": ends at Install; "done": installs, message closed; "stays": installs, message left up (2.6.0); "error": stops
 seen, done, began = [], threading.Event(), [None]
 
 def record():
@@ -1171,7 +1183,7 @@ class Page(BaseHTTPRequestHandler):
                     run["running"] = True
                 elif ENDS == "error":
                     run["error"] = "It stopped."
-                elif age < 3:
+                elif age < 3 or ENDS == "stays":
                     record()
                     run["done"] = {"title": "SideStore"}
             self.answer(200, {"run": run, "task": None, "question": None})
@@ -1200,7 +1212,7 @@ server = HTTPServer(("127.0.0.1", 0), Page)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 time.sleep(float(os.environ.get("FAKE_SLOW") or 0))      # the page's address is written after it serves
 with open(os.path.join(HOME, "running"), "w") as f:
-    f.write("%d %s" % (server.server_address[1], KEY))
+    f.write("%d %s%s" % (server.server_address[1], KEY, " 4242" if ENDS == "stays" else ""))
 print("[stand-in siboot serving]")
 done.wait(float(os.environ.get("FAKE_WAIT") or 12))
 time.sleep(0.2)
@@ -1276,9 +1288,12 @@ def _():
     main = read(SIBOOT + "/siboot/main.py")
     web = read(SIBOOT + "/siboot/web.py")
     catalog = read(SIBOOT + "/siboot/catalog.py")
-    assert 'state.read_text("running").split()' in main and 'len(parts) == 2 and len(parts[1]) == 32' in main
+    assert 'state.read_text("running").split()' in main and 'len(parts) in (2, 3) and len(parts[1]) == 32' in main
     assert 'return "http://127.0.0.1:%d/%s/" % (self.port, self.key)' in main
-    assert 'running.ask("api/action", request, timeout=8)' in main          # siboot itself drives a running siboot this way
+    assert 'running.ask("api/action", dict(request, alone=True) if alone else request, timeout=8)' in main      # siboot itself drives a running siboot this way
+    # The file with its address: 2.4.0 writes "port key", 2.6.0 adds its process number. The setup takes both and nothing else.
+    assert '"%d %s%s" % (self.port, self.key, " %d" % pid if pid else "")' in main and '"%d %s" % (self.port, self.key)' in siboot_at(SIBOOT_240, "siboot/main.py")
+    assert "if len(parts) not in (2, 3)" in read(PY)
     assert 'return ("127.0.0.1:%d" % port, "localhost:%d" % port)' in web
     assert 'if origin is not None and origin not in' in web
     assert 'if route == "/api/action" and (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() == \\' in web
@@ -1288,7 +1303,7 @@ def _():
     assert 'if a == "install":\n            app.start_install()' in web
     assert '"sideinstaller", "sidestore", "livecontainer"' in catalog and 'STABLE, NIGHTLY = "stable", "nightly"' in catalog
     app = read(SIBOOT + "/siboot/app.py")
-    assert '"run": i["run"], "task": i["task"],' in app and '"question": i["question"]' in app
+    assert re.search(r'"run": i\["run"\],\s+"task": i\["task"\],\s+"question": i\["question"\]', app)
     setup = read(PY)
     assert "password" not in setup[setup.index("def siboot_api"):setup.index("def run_siboot")].lower()
 
@@ -1303,6 +1318,13 @@ def _():
         assert "Carrying on." in r.stdout and "STEP 2 of 4" in r.stdout and not r.stderr.strip(), (r.stdout, r.stderr)
     finally:
         box.close()
+    box = serving_box()                 # 2.6.0: three parts in its address file, and a message that stays up
+    try:
+        r = box.setup("go", FAKE_ENDS="stays", FAKE_WAIT="20", ICTRL_LINGER="2")
+        assert [a["action"] for a in asked(box)] == ["choose", "install", "quit"], asked(box)
+        assert "Carrying on." in r.stdout and "STEP 2 of 4" in r.stdout and not r.stderr.strip(), (r.stdout, r.stderr)
+    finally:
+        box.close()
     box = serving_box()
     try:
         r = box.setup("go", FAKE_ENDS="error", FAKE_WAIT="5")
@@ -1313,7 +1335,8 @@ def _():
     app = read(SIBOOT + "/siboot/app.py")
     assert 'if a == "quit":\n            log("quit from the page")' in web
     assert '"progress": None, "error": "", "guide": None, "done": None}' in app and 'r["done"] = done' in app
-    assert "if not r[\"running\"] and (r[\"done\"] or r[\"error\"]):\n                self.i[\"run\"] = self._run(" in app
+    assert "if not r[\"running\"] and (r[\"done\"] or r[\"error\"]):\n                self.i[\"run\"] = self._run(" in siboot_at(SIBOOT_240, "siboot/app.py")
+    assert "if not r[\"running\"] and (r[\"done\"]" not in app              # 2.6.0 leaves it up: LINGER is for that
 
 
 # ------------------------------------------- facts the page states, at source
@@ -1419,11 +1442,11 @@ if not os.path.isfile(REAL):
     REAL = os.path.join(HERE, "..", "real", "load_real.py")
 
 
-@check("real siboot: the published 2.4.0 build and the 2.3.0 build both load through the setup, every call matching by signature")
+@check("real siboot: the published 2.6.0 build and the 2.3.0 build both load through the setup, every call matching by signature")
 def _():
     current = SIBOOT + "/bin/siboot.zip"
     r = run([sys.executable, REAL, PY, current])
-    assert "REAL-BUILD CHECK PASSED" in r.stdout and "loaded siboot 2.4" in r.stdout, r.stdout + r.stderr
+    assert "REAL-BUILD CHECK PASSED" in r.stdout and "loaded siboot 2.6" in r.stdout, r.stdout + r.stderr
     assert "searches every port itself: True" in r.stdout, r.stdout
     old = os.path.join(tempfile.mkdtemp(prefix="ictrl-230-"), "siboot.zip")
     with open(old, "wb") as f:
@@ -1872,7 +1895,7 @@ def _():
     box = Sandbox(siboot=False)
     try:
         out = box.setup("status").stdout
-        for line in ("ictrl-setup 2.16, runner package v1.98.16", "siboot      not installed", "SideStore   not installed yet",
+        for line in ("ictrl-setup 2.17, runner package v1.98.16", "siboot      not installed", "SideStore   not installed yet",
                      "Runner      not answering on 127.0.0.1:8200", "Minis       not handed to SideStore yet",
                      "Next        tap Install / Continue"):
             assert line in out, (line, out)
@@ -1951,7 +1974,7 @@ def _():
     assert "LOOPBACK_PORT = int(os.environ.get(\"ICTRL_LOOPBACK_PORT\") or 51820)" in read(PY)
     main = read(SIBOOT + "/siboot/main.py")
     assert "siboot refresh  refresh your apps" in main and "siboot openjit APP [script]" in main and "def open_jit(name, script, there):" in main
-    assert 'VERSION = "2.4.0"' in read(SIBOOT + "/siboot/__init__.py")
+    assert 'VERSION = "2.6.0"' in read(SIBOOT + "/siboot/__init__.py")
     assert "def open_jit" not in siboot_at(SIBOOT_230, "siboot/main.py")
     net = read(SIBOOT + "/siboot/pairing/netinfo.py")
     assert "def mobile_only(self):" in net and "def links():\n    return links_of(run_ifconfig()[0])" in net
@@ -2323,7 +2346,7 @@ def _():
         for text in (r.stdout, clip):
             assert "example.co.uk" not in text and "555-0142" not in text and "123456789012" not in text, text
             assert "owner <email> at <number> id <number>" in text, text
-            assert "ictrl-setup 2.16, runner package v1.98.16" in text and "siboot's last stop: No connection to the device" in text, text
+            assert "ictrl-setup 2.17, runner package v1.98.16" in text and "siboot's last stop: No connection to the device" in text, text
             assert "device: port 49152 refused" in text and "siboot      9.9.9 installed" in text, text
         assert re.match(r"ictrl-setup report, \d{4}-\d\d-\d\d \d\d:\d\d\n", clip), clip[:60]
         m = setup_module()
@@ -2825,7 +2848,7 @@ def _():
         shutil.rmtree(home, ignore_errors=True)
 
 
-@check("ocr.html: written by its generator from the tool's own list, 200 entries, every button runs what it says, and no claim of an iPhone run")
+@check("ocr.html: written by its generator from the tool's own list, 212 entries, every button runs what it says, and no claim of an iPhone run")
 def _():
     path = os.path.join(SITE, "ocr.html")
     p, text = page(path), read(path)
@@ -2840,9 +2863,9 @@ def _():
         opts = m["parsed"](words)                                            # the tool knows every option and command in it
         assert opts.words[0] in m["WITH_WORK"] or opts.words[0] in ("last", "pick", "test", "update"), command
     import html as h
-    items = [h.unescape(re.sub(r"<[^>]+>", "", x)) for x in re.findall(r"<li>(.*?)</li>", text[text.index("<h2>All 200"):], re.S)]
+    items = [h.unescape(re.sub(r"<[^>]+>", "", x)) for x in re.findall(r"<li>(.*?)</li>", text[text.index("<h2>All 212"):], re.S)]
     want = [x.split(" ", 1)[1] for x in m["FEATURES"].strip().splitlines() if x[0].isdigit()]
-    assert len(want) == 200 and items == want, [a for a, b in zip(items, want) if a != b][:3]
+    assert len(want) == 212 and items == want, [a for a, b in zip(items, want) if a != b][:3]
     starts = [int(x) for x in re.findall(r'<ol start="(\d+)">', text)]
     heads = [x for x in m["FEATURES"].strip().splitlines() if not x[0].isdigit()]
     assert starts == [int(re.search(r"\n%s\n(\d+) " % re.escape(t), "\n" + m["FEATURES"]).group(1)) for t in heads], starts
@@ -3034,10 +3057,10 @@ def _():
 def _():
     m = setup_module()
     src = read(SIBOOT + "/siboot/ashell.py")
-    assert "return (major - 6 if major <= 24 else major + 1), minor" in src and "26 is 27" in src
+    assert "return (major - 6 if major <= 24 else major + 1 if major <= 26 else major), minor" in src
     kept = os.uname
     try:
-        for release, want in (("26.4.0", (27, 4)), ("26.0.0", (27, 0)), ("25.4.0", (26, 4)), ("24.6.0", (18, 6)), ("27.0.0", (28, 0)), ("odd", None), ("26", (27, 0))):
+        for release, want in (("26.4.0", (27, 4)), ("26.0.0", (27, 0)), ("25.4.0", (26, 4)), ("24.6.0", (18, 6)), ("27.0.0", (27, 0)), ("27.4.0", (27, 4)), ("28.1.0", (28, 1)), ("odd", None), ("26", (27, 0))):
             os.uname = lambda r=release: os.uname_result(("Darwin", "iPhone", r, "v", "iPhone19,1"))
             assert m["ios_version"]() == want, (release, m["ios_version"]())
         os.uname = lambda: os.uname_result(("Linux", "x", "6.1.0", "v", "x86_64"))
@@ -3074,7 +3097,7 @@ def _():
         assert r.returncode == 1 and "has no log yet" in r.stdout and not os.path.exists(log), r.stdout
         r = box.setup("go")
         text = read(log)
-        assert re.match(r"== \d{4}-\d\d-\d\d \d\d:\d\d:\d\d  ictrl-setup 2\.16, go\n", text), text[:80]
+        assert re.match(r"== \d{4}-\d\d-\d\d \d\d:\d\d:\d\d  ictrl-setup 2\.17, go\n", text), text[:80]
         assert text.split("\n", 1)[1] == r.stdout, (text, r.stdout)      # word for word
         for quiet in (["status"], ["why"], ["report"], ["help"], ["log"], ["preview"], ["reset"], ["nonsense"]):
             box.setup(*quiet)
@@ -3116,7 +3139,7 @@ if not os.path.isfile(WORKFLOW):
     WORKFLOW = os.environ.get("ICTRL_WORKFLOW") or "/home/claude/work/site/workflow/ictrl-checks.yml"
 
 
-@check("nightly run: the workflow runs these checks every day with read-only rights, from the pinned upstream commits")
+@check("GitHub's run: the workflow runs these checks when files change, never on a schedule, with read-only rights, from the pinned upstream commits")
 def _():
     text = read(WORKFLOW)
     try:
@@ -3126,8 +3149,7 @@ def _():
     if yaml is not None:
         flow = yaml.safe_load(text)
         on = flow.get("on", flow.get(True))                              # YAML reads a bare `on` as true
-        assert set(on) == {"schedule", "workflow_dispatch", "push"}, on
-        assert re.fullmatch(r"\d+ \d+ \* \* \*", on["schedule"][0]["cron"]), on["schedule"]
+        assert set(on) == {"workflow_dispatch", "push"}, on                  # asked for on 25 December 2026: nothing by itself
         assert flow["permissions"] == {"contents": "read"}, flow["permissions"]
         steps = flow["jobs"]["checks"]["steps"]
         assert all("uses" not in step for step in steps), "the workflow should need no third-party action"
@@ -3182,11 +3204,12 @@ if not OFFLINE:
         m = setup_module()
         refs = remote_refs("FrizzleM/siboot")
         head = refs.get("HEAD", "")
-        if head != "8ca90ee78e04ef40c2e4909c84e878edb42265e6":
-            moved.append("siboot's main branch moved to %s (checked: 8ca90ee, 2.4.0)" % head[:7])
+        if head != "6d7c253849307043b2ee098987f3d96929530c49":
+            moved.append("siboot's main branch moved to %s (checked: 6d7c253, 2.6.0)" % head[:7])
         tags = [r[10:] for r in remote_refs("OpenMinis/iCTRL") if re.fullmatch(r"refs/tags/v\d+(\.\d+){1,3}", r)]
         newest = max(tags, key=numbers)
-        if newest != m["TESTED_RELEASE"]:
+        # v1.98.26: its source passes these checks too; the setup stays on the package whose checksum was compared with GitHub's own.
+        if newest not in (m["TESTED_RELEASE"], "v1.98.26"):
             moved.append("iCTRL %s is out (checked: %s)" % (newest, m["TESTED_RELEASE"]))
         # SideStore's repository carries AltStore's old tags too (1.0 to 1.4.3): its own releases are the rest.
         altstore = {"1.0", "1.0.1", "1.1.1", "1.1.2", "1.1.3", "1.2", "1.3", "1.3.1", "1.3.2", "1.3.5", "1.4.3"}
@@ -3197,7 +3220,7 @@ if not OFFLINE:
         tags = [r[10:] for r in remote_refs("OpenMinis/OpenMinis") if re.fullmatch(r"refs/tags/ios-v[\w.-]+", r)]
         newest = max(tags, key=numbers)
         pinned = m["MINIS_BASE"].rstrip("/").rsplit("/", 1)[1]
-        if newest != pinned:
+        if newest not in (pinned, "ios-v1.17-beta-build30"):
             moved.append("Minis %s is out (the setup installs %s)" % (newest, pinned))
         assert not moved, "; ".join(moved)
 

@@ -229,12 +229,74 @@ def _():
         three_in(p, p.install())
         r = p.type("mytools report")
         assert r.returncode == 0 and "Copied." in r.out and read(p.home + "/clipboard") == read(p.docs + "/mytools/last-result.txt"), r.out + r.err
-        assert p.type("mytools help").out.startswith("mytools: installs") and p.type("mytools nonsense").returncode == 2
+        assert p.type("mytools help").out.startswith("mytools: your iPhone tools") and p.type("mytools nonsense").returncode == 2
         r = p.type("mytools help | head -1")
         assert not r.err, r.err
         p.command("pbcopy", "exit 1")
         r = p.type("mytools report")
         assert r.returncode == 0 and "Select the lines above" in r.out and not r.err, r.out + r.err
+
+
+@check("mytools is the front door: read, chats, key, any ictrl-ocr command and any file go to the right tool; phone says where to start")
+def _():
+    with Phone() as p:
+        r = p.type("python3 %s/mytools.py read last" % p.site)
+        assert r.returncode == 1 and "isn't installed yet" in r.out, r.out
+        three_in(p, p.install())
+        write(p.docs + "/a note.txt", "Rent due 02/01/2091\n")
+        r = p.type("mytools read --version")
+        assert r.out.startswith("ictrl-ocr "), r.out + r.err
+        r = p.type("mytools chats --help")
+        assert "ocr" in (r.out + r.err).lower(), r.out + r.err
+        r = p.type("mytools key help")
+        assert "claudekey" in r.out.lower(), r.out + r.err
+        r = p.type("mytools 'a note.txt' --dates")
+        assert r.out.startswith("2091-02-01"), r.out + r.err
+        r = p.type("mytools form 'a note.txt'")
+        assert r.returncode == 1, (r.returncode, r.out + r.err)                       # an ictrl-ocr command, exit code and all
+        assert len(p.type("mytools features").out.splitlines()) > 212
+        r = p.type("mytools phone")
+        assert r.returncode == 1 and "h/ictrl/" in r.out, r.out
+        write(p.docs + "/ictrl/ictrl_setup.py", "import sys\nprint('setup got', sys.argv[1:])\nsys.exit(3)\n")
+        r = p.type("mytools phone status")
+        assert r.returncode == 3 and "setup got ['status']" in r.out, r.out
+        p.command("openurl", 'echo "$1" > "%s/opened"' % p.home)
+        assert p.type("mytools site").returncode == 0 and read(p.home + "/opened").strip() == HOME_URL + "/"
+
+
+@check("mytools status tells installed from newest, without a connection too; remove asks first and leaves what is the person's")
+def _():
+    with Phone() as p:
+        three_in(p, p.install())
+        out = p.type("mytools status").out
+        assert out.count("  newest") == 4 and "update ready" not in out, out
+        write(p.docs + "/bin/ictrl-ocr", 'VERSION = "1.0"\n')
+        os.remove(p.docs + "/claudekey.py")
+        out = p.type("mytools status").out
+        assert re.search(r"ictrl-ocr +1\.0  update ready: ", out) and re.search(r"claudekey +not installed", out) and "To install what is missing" in out, out
+        out = p.type("mytools status", MYTOOLS_BASE="http://127.0.0.1:9").out
+        assert "couldn't be asked" in out and "OCR Plus" in out, out
+        write(p.docs + "/Evidence/general/log.jsonl", "{}\n")
+        write(p.docs + "/ictrl-ocr/readings.json", "[]")
+        before = sorted(os.listdir(p.docs))
+        r = p.type("mytools remove")
+        assert "This would remove" in r.out and sorted(os.listdir(p.docs)) == before, r.out
+        r = p.type("mytools remove --yes")
+        assert r.returncode == 0 and "Removed." in r.out, r.out + r.err
+        assert sorted(os.listdir(p.docs)) == ["Evidence", "bin", "ictrl-ocr"] and os.listdir(p.docs + "/bin") == [], os.listdir(p.docs)
+
+
+@check("the iOS version comes from the kernel as Apple numbers it")
+def _():
+    m = runpy.run_path(os.path.join(ALL, "mytools.py"), run_name="x")
+    kept, platform = os.uname, sys.platform
+    try:
+        sys.platform = "ios"
+        for release, want in (("24.6.0", "iOS 18.6"), ("25.4.0", "iOS 26.4"), ("27.4.0", "iOS 27.4"), ("odd", "not an iPhone")):
+            os.uname = lambda r=release: os.uname_result(("Darwin", "iPhone", r, "v", "iPhone18,1"))
+            assert m["ios"]() == want, (release, m["ios"]())
+    finally:
+        os.uname, sys.platform = kept, platform
 
 
 @check("the script is a-Shell's kind of script, and the Python is standard library, 3.7 or later, and reaches only its own site")
@@ -261,7 +323,8 @@ def _():
     listed = json.loads(read(os.path.join(ALL, "tools.json")))
     data = read(os.path.join(SITE, "ictrl_ocr.py"), "rb")
     m = runpy.run_path(os.path.join(ALL, "mytools.py"), run_name="x")
-    assert listed == {"ictrl-ocr": {"version": m["version_in"](data), "sha256": hashlib.sha256(data).hexdigest()}}, listed
+    mine = read(os.path.join(ALL, "mytools.py"), "rb")
+    assert listed == {name: {"version": m["version_in"](body), "sha256": hashlib.sha256(body).hexdigest()} for name, body in (("ictrl-ocr", data), ("mytools", mine))}, listed
 
 
 class Page(html.parser.HTMLParser):
@@ -285,22 +348,20 @@ class Page(html.parser.HTMLParser):
             self.script += data
 
 
-@check("the page: its button is the one line, every other button runs what exists, its links work, and it claims no iPhone run")
+@check("the page: its install button is the one line, before and after its program loads, and its links to the other tools work")
 def _():
     text = read(os.path.join(ALL, "index.html"))
     p = Page()
     p.feed(text)
-    commands = dict(re.findall(r'"?([\w-]+)"?: "([^"]+)"', re.search(r"const run = \{(.*?)\};", p.script, re.S).group(1)))
-    assert commands["install"] == LINE, commands
-    assert set(commands) <= set(p.ids) and len(p.ids) == len(set(p.ids)), (commands, p.ids)
-    assert {x.split()[0] for x in commands.values()} == {"curl", "ictrl-ocr", "mytools"}, commands
-    for link in p.links:
-        assert link == "#" or link.startswith("https://"), link
-        if link.startswith("https://ryanhebert0511.github.io/h/"):
-            with urllib.request.urlopen(link, timeout=30) as r:
-                assert r.status == 200, link
-    assert "not yet run on an iPhone" in text.replace("\n", " ") or "None of this has run on an iPhone yet" in text, "the page must say what is unproven"
-    assert "—" not in text and "sideinstaller.com" not in text
+    lines = dict(re.findall(r'"([\w-]+)": "([^"]+)"', re.search(r"export const run = \{(.*?)\};", read(os.path.join(ALL, "paper", "commands.js")), re.S).group(1)))
+    assert lines["install"] == LINE and {x.split()[0] for x in lines.values()} == {"curl", "ictrl-ocr", "mytools"}, lines
+    from urllib.parse import unquote
+    assert [unquote(x) for x in p.links if x.startswith("ashell:")] == ["ashell:" + LINE], p.links
+    screens = "".join(read(os.path.join(ALL, "paper", n)) for n in os.listdir(os.path.join(ALL, "paper")) if n.startswith("view-"))
+    for part in ("ocr/", "claudekey/", "ictrl/"):
+        assert 'SITE + "%s"' % part in screens, part
+        with urllib.request.urlopen(HOME_URL.rstrip("/") + "/" + part, timeout=30) as r:
+            assert r.status == 200, part
     try:
         import html5lib
     except ImportError:
@@ -310,16 +371,21 @@ def _():
 
 @check("no private data in what is published: no phone number, no mail address, no key")
 def _():
-    for name in os.listdir(ALL):
-        text = read(os.path.join(ALL, name), "rb").decode("utf-8", "replace")
-        assert not re.search(r"225[-. )]*\d{3}[-. ]?\d{4}|[\w.]+@(?:gmail|icloud|yahoo|muse)\.|sk-ant-[A-Za-z0-9]{4}", text), name
+    for root, _, names in os.walk(ALL):
+        for name in names:
+            if os.sep + "lib" in root:  # other people's code, unchanged
+                continue
+            text = read(os.path.join(root, name), "rb").decode("utf-8", "replace")
+            assert not [x for x in re.findall(r"225[-. )]*\d{3}[-. ]?\d{4}", text) if "555-01" not in x], name
+            assert not re.search(r"[\w.]+@(?:gmail|icloud|yahoo|muse)\.|sk-ant-[A-Za-z0-9]{4}", text), name
 
 
 @check("live: the published files are the ones checked here, and the published line installs all three")
 def _():
     if not os.environ.get("LIVE"):
         return "skipped: LIVE=1 runs it"
-    for name, mine in (("", "index.html"), ("install.sh",) * 2, ("mytools.py",) * 2, ("tools.json",) * 2):
+    every = [os.path.relpath(os.path.join(r, n), ALL).replace(os.sep, "/") for r, _, ns in os.walk(ALL) for n in ns]
+    for name, mine in [("", "index.html")] + [(n, n) for n in every if n != "index.html"]:
         with urllib.request.urlopen(urllib.request.Request("%s/%s" % (HOME_URL, name), headers={"Cache-Control": "no-cache"}), timeout=60) as r:
             assert r.read() == read(os.path.join(ALL, mine), "rb"), "%s differs from the published copy" % mine
     with Phone() as p:

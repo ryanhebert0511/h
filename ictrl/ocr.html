@@ -90,7 +90,7 @@
     <button id="copy" type="button">Copy the line</button>
   </details>
 
-  <h2>All 200 features</h2>
+  <h2>All 212 features</h2>
   <details class="card">
     <summary>WHERE THE TEXT COMES FROM</summary>
     <ol start="1">
@@ -381,8 +381,30 @@
       <li>uninstall: --yes removes it and what it kept, not the evidence log</li>
     </ol>
   </details>
+  <details class="card">
+    <summary>BEFORE IT IS SHARED</summary>
+    <ol start="201">
+      <li>blackout FILES: a copy with every private line covered in black</li>
+      <li>blackout --hide WORD: lines with that word too (--only-hide: just those)</li>
+      <li>blackout reads its own copy again, and keeps none that still shows them</li>
+      <li>a blacked-out copy carries no place, date or camera</li>
+    </ol>
+  </details>
+  <details class="card">
+    <summary>MORE ON LETTERS, FORMS AND DATES</summary>
+    <ol start="205">
+      <li>evidence export --pdf: the log as one PDF, pictures and all</li>
+      <li>that PDF opens with an index and numbers its pages</li>
+      <li>search --from 2026-11-01 --to 2026-11-30: what names a date in between</li>
+      <li>people: everyone named in what was read, and how often</li>
+      <li>form FILES: each question and its answer, and what was left blank</li>
+      <li>compare A B --facts: only the amounts, dates and numbers that changed</li>
+      <li>coming: every date still due in all that was read (--calendar reminds)</li>
+      <li>--handwriting: for handwriting; the words it isn't sure of get a [?]</li>
+    </ol>
+  </details>
 
-  <p class="soft" style="margin-top:1.5rem">Version 2.0. Each feature is checked by itself on real pictures, on a Mac with Apple's own text recognition and on Linux with another one. None has run on an iPhone yet. The main setup page is <a href="./">here</a>.</p>
+  <p class="soft" style="margin-top:1.5rem">Version 2.1. Each feature is checked by itself on real pictures, on a Mac with Apple's own text recognition and on Linux with another one. None has run on an iPhone yet. The main setup page is <a href="./">here</a>.</p>
 </main>
 <script>
   const line = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ictrl/ocr.sh | sh";

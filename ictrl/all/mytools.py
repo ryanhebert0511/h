@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""mytools: installs, updates and tests your three iPhone tools in one go.
+"""mytools: your iPhone tools behind one command.
 
-  mytools            install or update everything, and test it
-  mytools report     show the last result again and copy it
-  mytools help       this text
-
-The tools, each from its own page:
-  ictrl-ocr   reads the text in pictures
-  ocrplus     who is waiting on a reply, from chat screenshots
-  claudekey   puts your Claude API key into a-Shell
+  mytools                 install or update everything, and test it
+  mytools read last       the newest picture as text (ictrl-ocr)
+  mytools blackout a.png  any ictrl-ocr command works like this
+  mytools chats           who is waiting on a reply (ocrplus)
+  mytools key check       your Claude API key (claudekey)
+  mytools phone           phone control: start or continue
+  mytools site            open the website, Paper Desk
+  mytools status          what is installed, and what is newer
+  mytools report          show the last result again and copy it
+  mytools remove --yes    take the tools off this iPhone
+  mytools help            this text
 """
 # For a-Shell on the iPhone. Standard library only. Each tool is run inside this
 # Python, one after the other, because a-Shell has only a few Pythons to give.
@@ -20,6 +23,7 @@ import json
 import os
 import re
 import runpy
+import shutil
 import ssl
 import subprocess
 import sys
@@ -27,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.0"
+VERSION = "2.0"
 BASE = (os.environ.get("MYTOOLS_BASE") or "https://ryanhebert0511.github.io/h").rstrip("/")
 DOCS = os.path.join(os.path.expanduser("~"), "Documents")
 HERE = os.path.join(DOCS, "mytools")
@@ -175,11 +179,12 @@ def scrub(text):
 
 
 def ios():
-    """The iOS version, from the kernel's: Darwin 25 came with iOS 26, 26 with 27."""
+    """The iOS version, from the kernel's: Darwin 24 is iOS 18, 25 is 26, and from 27 on the numbers are the same."""
     m = re.match(r"(\d+)\.(\d+)", os.uname().release)
     if sys.platform not in ("ios", "darwin") or not m:
         return "not an iPhone"
-    return "iOS %d.%s" % (int(m.group(1)) + 1, m.group(2))
+    major = int(m.group(1))
+    return "iOS %d.%s" % (major - 6 if major <= 24 else major + 1 if major <= 26 else major, m.group(2))
 
 
 def install():
@@ -234,13 +239,13 @@ def install():
     say()
     say("Try it. In Photos: Share, Save to Files,")
     say("On My iPhone, a-Shell. Then type here:")
-    say("  ictrl-ocr last    the picture as text")
+    say("  mytools read last   the picture as text")
     say("Chat screenshots go in a-Shell, ocrplus, shots:")
-    say("  ocrplus           who is waiting on a reply")
+    say("  mytools chats       who is waiting on a reply")
     say("claudekey still needs your API key. How:")
     say("  %sclaudekey/" % PAGE)
-    say("Copy this result for Claude:")
-    say("  mytools report")
+    say("Everything else: mytools help")
+    say("Copy this result for Claude: mytools report")
     return 0
 
 
@@ -261,6 +266,104 @@ def report():
     return 0
 
 
+PLACES = {"read": os.path.join(BIN, "ictrl-ocr"), "chats": os.path.join(DOCS, "ocrplus", "ocr_plus.py"),
+          "key": os.path.join(DOCS, "claudekey.py"), "phone": os.path.join(DOCS, "ictrl", "ictrl_setup.py")}
+READER = ("last", "receipts", "evidence", "timeline", "check", "about", "clean-copy", "show", "same", "sort", "blackout", "form", "search", "compare",
+          "rename", "recent", "people", "coming", "pick", "clip", "screen", "tap", "wait", "learn", "learned", "unlearn", "features", "shortcut", "test")
+
+
+def hand_on(which, words):
+    """Runs one of the tools with the words given, in this Python, and gives its exit code."""
+    path = PLACES[which]
+    if not os.path.isfile(path):
+        if which == "phone":
+            say("Phone control isn't set up yet. Its page has the button:")
+            say("  %sictrl/" % PAGE)
+        else:
+            say("That tool isn't installed yet. Type: mytools")
+        return 1
+    kept = sys.argv
+    sys.argv = [path] + words
+    try:
+        runpy.run_path(path, run_name="__main__")
+    except SystemExit as e:
+        if isinstance(e.code, str):
+            say(e.code)
+        return e.code if isinstance(e.code, int) else 0 if e.code is None else 1
+    finally:
+        sys.argv = kept
+    return 0
+
+
+def published():
+    """{tool: (version, sha256)} as the site has them now."""
+    out = {}
+    listed = json.loads(fetch("tools.json", 1 << 16).decode("utf-8"))
+    for name in ("ictrl-ocr", "mytools"):
+        out[name] = (listed.get(name, {}).get("version"), listed.get(name, {}).get("sha256"))
+    info = json.loads(fetch("ocr/version.json", 1 << 16).decode("utf-8"))
+    out["OCR Plus"] = (info.get("version"), info.get("sha256"))
+    text = fetch("claudekey/install.sh", 1 << 16).decode("utf-8", "replace")
+    sha, version = re.search(r'(?m)^CK_SHA="([0-9a-f]{64})"', text), re.search(r"claudekey (\d[\d.]*\d)", text)
+    out["claudekey"] = (version.group(1) if version else None, sha.group(1) if sha else None)
+    return out
+
+
+def status():
+    here = (("ictrl-ocr", PLACES["read"]), ("OCR Plus", PLACES["chats"]), ("claudekey", PLACES["key"]), ("mytools", os.path.join(HERE, "mytools.py")))
+    try:
+        newest = published()
+    except (Problem, ValueError, AttributeError) as e:
+        newest = {}
+        say("(The site couldn't be asked: %s)" % e)
+    behind = 0
+    for name, path in here:
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError:
+            say("  %-10s not installed" % name)
+            behind += 1
+            continue
+        version, sha = newest.get(name, (None, None))
+        old = bool(sha) and hashlib.sha256(data).hexdigest() != sha
+        behind += old
+        say("  %-10s %s%s" % (name, version_in(data), "  update ready: %s" % version if old else "  newest" if sha else ""))
+    say("  %-10s %s" % ("iPhone", ios()))
+    say("  %-10s %s" % ("Phone control", "set up" if os.path.isfile(PLACES["phone"]) else "not set up"))
+    if behind:
+        say("To install what is missing or newer: mytools")
+    return 0
+
+
+def remove(words):
+    """Takes the tools off again. What they made or were given is named and left."""
+    files = [PLACES["read"], os.path.join(BIN, "ocrplus"), os.path.join(BIN, "mytools"), PLACES["key"]]
+    folders = [os.path.join(DOCS, "ocrplus"), HERE]
+    there = [p for p in files + folders if os.path.exists(p)]
+    if not there:
+        say("There is nothing to remove.")
+        return 0
+    if "--yes" not in words:
+        say("This would remove:")
+        for p in there:
+            say("  " + os.path.relpath(p, DOCS) + ("/" if os.path.isdir(p) else ""))
+        say("ocrplus/ holds its settings and any screenshots put in it.")
+        say("It would leave: what ictrl-ocr read (ictrl-ocr/), the")
+        say("evidence log (Evidence/), a saved API key, phone control.")
+        say("Saved a key? First: mytools key forget")
+        say("To do it: mytools remove --yes")
+        return 0
+    for p in there:
+        try:
+            shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        except OSError as e:
+            say("Couldn't remove %s: %s" % (os.path.relpath(p, DOCS), e.strerror or e))
+            return 1
+    say("Removed. To have them back: %s" % PAGE)
+    return 0
+
+
 def main(argv):
     word = argv[0].lower() if argv else "install"
     try:
@@ -268,6 +371,24 @@ def main(argv):
             return install()
         if word == "report":
             return report()
+        if word == "status":
+            return status()
+        if word == "remove":
+            return remove(argv[1:])
+        if word == "site":
+            try:
+                subprocess.run(["openurl", PAGE], timeout=20, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            say(PAGE)
+            return 0
+        if word in PLACES:
+            return hand_on(word, argv[1:])
+        if word in READER or os.path.exists(argv[0] if argv else ""):
+            return hand_on("read", argv)
+        if word not in ("help", "-h", "--help"):
+            say("mytools has no \"%s\". What it has:" % argv[0][:40])
+            say()
         say(__doc__.strip())
         return 0 if word in ("help", "-h", "--help") else 2
     except KeyboardInterrupt:
