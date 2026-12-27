@@ -4,8 +4,8 @@
     curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/desk/all.py -o a.py
     python3 a.py
 
-Two lines, one at a time: a-Shell has no && sign. For a-Shell, free on the App Store. Each set comes from its own public page. One that fails never stops the others,
-and whatever you had before stays as it was. It only downloads; nothing on the phone is sent anywhere.
+Two lines, one at a time: a-Shell has no && sign. For a-Shell, free on the App Store.
+Each set comes from its own public page. One that fails never stops the others, and whatever you had before stays as it was. It only downloads; nothing on the phone is sent anywhere.
 """
 import contextlib
 import hashlib
@@ -20,7 +20,7 @@ import sys
 import time
 import urllib.request
 
-VERSION = "1.1.3"
+VERSION = "1.1.4"
 DESK = (os.environ.get("DESK_BASE") or "https://raw.githubusercontent.com/ryanhebert0511/h/main/desk").rstrip("/")
 TOOLS = (os.environ.get("MYTOOLS_BASE") or "https://ryanhebert0511.github.io/h").rstrip("/")
 SIRI = (os.environ.get("SIRI_BASE") or "https://rcheber76-siri-find.static.hf.space").rstrip("/")
@@ -54,7 +54,7 @@ def fetch(url, most=12 << 20):
             why = " ".join(str(getattr(e, "reason", None) or e).split())[:90] or type(e).__name__
     tmp = os.path.join(HOME, "fetch.tmp")
     try:
-        if subprocess.call(["curl", "-fsSL", "--connect-timeout", "20", "-o", tmp, url], stderr=subprocess.DEVNULL) == 0 and os.path.getsize(tmp):
+        if subprocess.call(["curl", "-fsSL", "--connect-timeout", "20", "--max-time", "300", "-o", tmp, url], stderr=subprocess.DEVNULL) == 0 and os.path.getsize(tmp):
             with open(tmp, "rb") as f:
                 return f.read()
     except (OSError, ValueError):
@@ -65,13 +65,20 @@ def fetch(url, most=12 << 20):
     raise IOError("could not download it (%s)" % why)
 
 
+def cwd():
+    try:
+        return os.getcwd()
+    except OSError:                                        # the folder it was started in is gone
+        return DOCS
+
+
 def inside(data, words=()):
     """Run a downloaded Python file in this same Python, because a-Shell has only a few to give. (exit code, what it said)"""
     path = os.path.join(HOME, "part.py")
     with open(path, "wb") as f:
         f.write(data)
     page = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", errors="replace", write_through=True)
-    argv, stdin, where, mods, env, code = sys.argv, sys.stdin, os.getcwd(), list(sys.path), dict(os.environ), 0
+    argv, stdin, where, mods, env, code = sys.argv, sys.stdin, cwd(), list(sys.path), dict(os.environ), 0
     try:
         os.chdir(DOCS)
         sys.argv, sys.stdin = [path] + list(words), io.StringIO("")
@@ -170,7 +177,7 @@ def main():
         return 1
     HOME = os.path.join(DOCS, "replydesk", "out")
     os.makedirs(HOME, exist_ok=True)
-    for where in {DOCS, os.getcwd()}:                      # left behind by an older line that a-Shell read wrongly
+    for where in {DOCS, cwd()}:                      # left behind by an older line that a-Shell read wrongly
         for stray in ("a.py&&python3", "i.py&&python3"):
             if os.path.isfile(os.path.join(where, stray)):
                 os.remove(os.path.join(where, stray))
@@ -203,7 +210,7 @@ def main():
         pass
     say("\n" + head)
     if good < len(SETS):
-        say("The rest are fine. Tap the install again for the missing one. The whole log: Files > a-Shell > %s" % os.path.relpath(path, DOCS))
+        say(("What says OK is ready to use. " if good else "") + "Run the install again for the rest.\nThe whole log: Files > a-Shell > %s" % os.path.relpath(path, DOCS))
     return 0 if good == len(SETS) else 1
 
 

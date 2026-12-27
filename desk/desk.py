@@ -35,7 +35,7 @@ import re
 import shutil
 import sys
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 BASE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.dirname(BASE)
 OUT = os.path.join(BASE, "out")
@@ -275,7 +275,7 @@ def remind(rest):
         return 2
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, (re.sub(r"[^\w.-]+", "_", title)[:50] or "reminder") + ".ics")
-    with io.open(path, "w", encoding="utf-8", newline="") as f:
+    with io.open(path, "w", encoding="utf-8", errors="replace", newline="") as f:
         f.write(text)
     print("Saved: Files > a-Shell > %s\nIn Files, tap it, then Add to Calendar." % os.path.relpath(path, DOCS))
     return 0
@@ -302,7 +302,7 @@ def fetch(url, most=8 << 20):
             why = " ".join(str(getattr(e, "reason", None) or e).split())[:90] or type(e).__name__
     tmp = os.path.join(BASE, "fetch.tmp")
     try:
-        if subprocess.call(["curl", "-fsSL", "--connect-timeout", "20", "-o", tmp, url]) == 0 and os.path.isfile(tmp):
+        if subprocess.call(["curl", "-fsSL", "--connect-timeout", "20", "--max-time", "300", "-o", tmp, url]) == 0 and os.path.isfile(tmp):
             with open(tmp, "rb") as f:
                 data = f.read()
             if data:
@@ -385,13 +385,12 @@ def card(args):
     if mine and digits[-10:] == mine:
         print("That is your own number. No card was made.")
         return 2
-    low = " ".join(words).lower()
-    app = ""
+    name, app = " ".join(" ".join(words).split()), ""
     for key, label in APPS:
-        if low == key or low.endswith(" " + key):
-            app, words = label, " ".join(words)[:len(low) - len(key)].split()
+        m = re.search(r"(?:^|\s)%s$" % key, name, re.I | re.A)
+        if m:
+            name, app = name[:m.start()].strip(), label
             break
-    name = " ".join(words).strip()
     if not name:
         print("Give her name too:\n  " + how)
         return 2
@@ -402,7 +401,7 @@ def card(args):
         _vtext(full), _vtext(full), tel, _vtext("Made by desk card. App: %s.%s" % (app or "unknown", " Scam signs: do not reply, text or call." if scam else "")))
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, re.sub(r"[^\w.-]+", "_", full)[:80] + ".vcf")
-    with io.open(path + ".new", "w", encoding="utf-8", newline="") as f:
+    with io.open(path + ".new", "w", encoding="utf-8", errors="replace", newline="") as f:
         f.write(text)
     os.replace(path + ".new", path)
     print("Card: %s | %s%s" % (full, shown, "" if app else " | app unknown, so the name stands alone"))
@@ -411,7 +410,7 @@ def card(args):
 
 
 def versions():
-    """ocrfix 2.2.2, fbphones 2.2.4 ... read from the files, without running them."""
+    """ocrfix 2.2.4, fbphones 2.2.5 ... read from the files, without running them."""
     out = []
     for name, path in [(p[:-3], os.path.join(BASE, p)) for p in PARTS if p != "desk.py"] + [("OCR Plus", PLUS)]:
         try:
@@ -444,13 +443,16 @@ def undo():
     if not have:
         print("There is no earlier copy to go back to.")
         return 1
-    for p in have:
-        a, b = os.path.join(BASE, p), os.path.join(old, p)
-        if os.path.isfile(a):
-            os.replace(a, a + ".swap")
-        os.replace(b, a)
-        if os.path.isfile(a + ".swap"):
-            os.replace(a + ".swap", b)
+    pairs = [(os.path.join(BASE, p), os.path.join(old, p)) for p in have]
+    pairs = [(a, b) for a, b in pairs if os.path.isfile(a)] + [(b, a) for a, b in pairs if not os.path.isfile(a)]
+    for a, b in pairs:                      # both written out first, then swapped, so no file is ever missing
+        shutil.copyfile(a, b + ".new")
+        if os.path.isfile(b):
+            shutil.copyfile(b, a + ".new")
+    for a, b in pairs:
+        for p in (a, b):
+            if os.path.isfile(p + ".new"):
+                os.replace(p + ".new", p)
     print("Back to the earlier copy. Type  desk undo  again to switch back.")
     return 0
 
@@ -550,6 +552,11 @@ def main(argv=None):
 
 def _quiet_main():
     """main(), but a reader that stops early (| head) is not an error."""
+    for f in (sys.stdout, sys.stderr):
+        try:
+            f.reconfigure(errors="replace")     # a broken emoji prints as "?" instead of stopping everything
+        except (AttributeError, ValueError):
+            pass
     try:
         rc = main()
         sys.stdout.flush()

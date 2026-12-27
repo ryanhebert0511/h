@@ -20,7 +20,7 @@ import unicodedata
 import zipfile
 from html.parser import HTMLParser
 
-VERSION = "2.2.4"
+VERSION = "2.2.5"
 
 _DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d"), "-")
 _SPACES = dict.fromkeys(map(ord, "\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000"), " ")
@@ -155,6 +155,8 @@ def _ocr_whole(group):
 def _ocr_span(group):
     parts = [(t, [_ocr_fix_digits(p) for p in re.split(r"[+().\- ]+", t) if p]) for t in group]
     for a in range(len(parts)):
+        if not parts[a][1]:
+            continue                                 # a lone "." or "-" between two things starts no number
         run = []
         for b in range(a, len(parts)):
             run += parts[b][1]

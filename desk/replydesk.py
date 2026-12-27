@@ -31,7 +31,7 @@ try:
 except Exception:                                   # pragma: no cover
     _fp = None
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 LATE_HOURS = 48                                     # she has waited this long: top of the list
 FEW = 10                                            # under this many sends an opener's rate says nothing
 MAX_BYTES = 20 * 1024 * 1024
@@ -48,6 +48,10 @@ def _s(x):
 
 def _rows(x):
     return [r for r in x if isinstance(r, dict)] if isinstance(x, list) else []
+
+
+def _list(x):
+    return x if isinstance(x, (list, tuple)) else []
 
 
 def norm(text):
@@ -69,7 +73,7 @@ def alike(a, b):
 def when(ts):
     """A naive local time from '2026-12-06T14:41' and near relatives, or None."""
     m = re.match(r"\s*(\d{4})-(\d\d?)-(\d\d?)(?:[T ](\d\d?):(\d\d))?", _s(ts))
-    if not m:
+    if not m or not 1970 <= int(m.group(1)) <= 2199:                        # a misread year is no time at all
         return None
     try:
         return datetime.datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4) or 12), int(m.group(5) or 0))
@@ -111,12 +115,12 @@ def load(obj):
     if isinstance(obj.get("threads"), list):                                   # ocrfix --json, many screenshots
         for t in _rows(obj["threads"]):
             r = t.get("result") if isinstance(t.get("result"), dict) else {}
-            sides = [x for x in t.get("sides") or [] if isinstance(x, (list, tuple)) and len(x) >= 3]
+            sides = [x for x in _list(t.get("sides")) if isinstance(x, (list, tuple)) and len(x) >= 3]
             msgs = [_msg(x[0], x[2], x[1], x[3] if len(x) > 3 else True) for x in sides]
             if not msgs:
-                msgs = [_msg("?", x[1]) for x in r.get("items") or [] if isinstance(x, (list, tuple)) and len(x) == 2 and x[0] == "msg"]
-            out["chats"].append({"name": _s(r.get("name")), "files": [f for f in t.get("files") or [] if isinstance(f, str)], "messages": msgs,
-                                 "numbers": [_s(n.get("number")) for n in _rows(r.get("numbers"))], "flags": [f for f in r.get("flags") or [] if isinstance(f, str)],
+                msgs = [_msg("?", x[1]) for x in _list(r.get("items")) if isinstance(x, (list, tuple)) and len(x) == 2 and x[0] == "msg"]
+            out["chats"].append({"name": _s(r.get("name")), "files": [f for f in _list(t.get("files")) if isinstance(f, str)], "messages": msgs,
+                                 "numbers": [_s(n.get("number")) for n in _rows(r.get("numbers"))], "flags": [f for f in _list(r.get("flags")) if isinstance(f, str)],
                                  "same_name": bool(t.get("same_name")), "trusted": False})
         box = obj.get("inbox") if isinstance(obj.get("inbox"), dict) else {}
         for r in _rows(box.get("rows")):
@@ -132,9 +136,9 @@ def load(obj):
                 if side in ("SYSTEM", "TIME") or not _s(m.get("text")).strip():
                     continue
                 msgs.append(_msg(side, m.get("text"), m.get("ts"), not m.get("needs_review") and m.get("sure") is not False))
-            nums = [n if isinstance(n, str) else _s(n.get("number") or n.get("pretty")) if isinstance(n, dict) else "" for n in c.get("numbers") or [] if n]
-            out["chats"].append({"name": _s(c.get("name") or c.get("label")), "files": [f for f in c.get("files") or [] if isinstance(f, str)], "messages": msgs,
-                                 "numbers": [n for n in nums if n], "flags": [f for f in c.get("flags") or [] if isinstance(f, str)], "same_name": False,
+            nums = [n if isinstance(n, str) else _s(n.get("number") or n.get("pretty")) if isinstance(n, dict) else "" for n in _list(c.get("numbers")) if n]
+            out["chats"].append({"name": _s(c.get("name") or c.get("label")), "files": [f for f in _list(c.get("files")) if isinstance(f, str)], "messages": msgs,
+                                 "numbers": [n for n in nums if n], "flags": [f for f in _list(c.get("flags")) if isinstance(f, str)], "same_name": False,
                                  "whole": bool(c.get("whole")), "trusted": bool(c.get("trusted"))})
         for r in _rows(obj.get("inbox")):
             out["inbox"].append({"name": _s(r.get("name")), "preview": re.sub(r"^You:\s*", "", _s(r.get("preview")), flags=re.I), "when": _s(r.get("when")),
@@ -212,8 +216,8 @@ def turns(run):
 def state(chat, now=None):
     """Where a chat stands, and whether a reply may be drafted at all."""
     who, run = tail(chat)
-    flags = list(dict.fromkeys(list(chat.get("flags") or []) + flags_of(chat["messages"])))
-    nums = [n for n in chat.get("numbers") or [] if n] or numbers_of(chat["messages"])
+    flags = list(dict.fromkeys(list(_list(chat.get("flags"))) + flags_of(chat["messages"])))
+    nums = [n for n in _list(chat.get("numbers")) if n] or numbers_of(chat["messages"])
     stop = next((m["text"] for m in reversed(chat["messages"]) if m["who"] == "HER" and said_stop(m["text"])), "")
     since = next((when(m["ts"]) for m in run if when(m["ts"])), None)
     hours = (now - since).total_seconds() / 3600.0 if now and since and now >= since else None
@@ -231,7 +235,7 @@ def state(chat, now=None):
         block = "You have written %d times with no answer. No new ping." % turns(run)
     return {"name": chat["name"], "last": who, "last_text": run[-1]["text"] if run else "", "since": since.isoformat() if since else "", "hours": hours,
             "late": who == "HER" and hours is not None and hours >= LATE_HOURS, "asked": [m["text"] for m in run if who == "HER" and "?" in m["text"]],
-            "count": len(run), "flags": flags, "numbers": nums, "block": block, "files": chat.get("files") or [], "same_name": bool(chat.get("same_name"))}
+            "count": len(run), "flags": flags, "numbers": nums, "block": block, "files": _list(chat.get("files")), "same_name": bool(chat.get("same_name"))}
 
 
 def waiting(chats, now, hours=LATE_HOURS):

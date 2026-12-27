@@ -34,7 +34,7 @@ try:
 except Exception:                                   # pragma: no cover - reported by main()
     _fp = None
 
-VERSION = "2.2.3"
+VERSION = "2.2.4"
 MAX_BYTES = 2 * 1024 * 1024
 MAX_JSON = 20 * 1024 * 1024                                 # a saved Google Drive result can hold many screenshots
 
@@ -2174,17 +2174,24 @@ def _say_not_text(name, what):
 SKIP_ALWAYS = ("pipeline_test_screenshot.png",)
 
 
+def _listed(x):
+    return x if isinstance(x, list) else []
+
+
 def dating_files(text, folder="", off=()):
     """(screens to read, how many were left out). Keeps a picture from a saved Drive result only if its own text shows a Facebook
     Dating screen, it sits in the given folder, or it came in with one: same folder, same ten minutes, same typing box or list title."""
     data = json.loads(text)
-    files = [f for f in (data.get("files") or [] if isinstance(data, dict) else data) if isinstance(f, dict)]
+    files = [f for f in _listed(data.get("files") if isinstance(data, dict) else data) if isinstance(f, dict)]
     body = [f.get("contentSnippet") if isinstance(f.get("contentSnippet"), str) else "" for f in files]
     sure = [bool(folder) and f.get("parentId") == folder or is_dating(b, off) for f, b in zip(files, body)]
 
     def minute(f):
         m = re.match(r"^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)", str(f.get("createdTime") or ""))
-        return None if not m else (datetime.date(*map(int, m.groups()[:3])).toordinal() * 1440 + int(m.group(4)) * 60 + int(m.group(5)))
+        try:
+            return None if not m else (datetime.date(*map(int, m.groups()[:3])).toordinal() * 1440 + int(m.group(4)) * 60 + int(m.group(5)))
+        except ValueError:
+            return None
     keep = []
     for i, f in enumerate(files):
         k = _key(body[i])

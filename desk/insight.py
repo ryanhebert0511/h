@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import replydesk as rd  # noqa: E402
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
 _DAY = re.compile(r"\b(mon|tues?|wed(?:nes)?|thur?s?|fri|sat(?:ur)?|sun)(day)?s?\b", re.I)
@@ -310,7 +310,7 @@ def _ics_text(t):
 
 
 def _fold(line):
-    raw, out = line.encode("utf-8"), []
+    raw, out = line.encode("utf-8", "replace"), []
     while len(raw) > 73:
         cut = 73
         while raw[cut] & 0xC0 == 0x80:
@@ -325,7 +325,7 @@ def ics(title, start, minutes=60, notes="", where="", alarm=60, stamp=None):
     s = rd.when(start) if not isinstance(start, datetime.datetime) else start
     if s is None:
         return ""
-    e = s + datetime.timedelta(minutes=max(5, int(minutes)))
+    e = s + datetime.timedelta(minutes=min(max(5, int(minutes)), 527040))
     f = "%Y%m%dT%H%M%S"
     uid = "%s-%s@replydesk" % (s.strftime(f), re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "event")
     rows = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Reply Desk//EN", "BEGIN:VEVENT", "UID:" + uid, "DTSTAMP:" + (stamp or datetime.datetime.now(datetime.timezone.utc)).strftime(f) + "Z", "DTSTART:" + s.strftime(f), "DTEND:" + e.strftime(f), "SUMMARY:" + _ics_text(title)]
