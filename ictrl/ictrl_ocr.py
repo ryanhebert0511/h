@@ -12,7 +12,9 @@
     ictrl-ocr evidence photo.png --note "leak under the sink"    dated, fingerprinted
     ictrl-ocr search rent               every picture read before that has "rent"
     ictrl-ocr test                      proves that it works on this iPhone
-    ictrl-ocr features                  all 200 features, numbered
+    ictrl-ocr blackout letter.png       a copy with the private lines covered
+    ictrl-ocr coming                    every due date in what was read
+    ictrl-ocr features                  all 212 features, numbered
     ictrl-ocr --help                    every option
 
 The reading is done on the iPhone by Apple's text recognition, through
@@ -53,7 +55,7 @@ import urllib.request
 import zipfile
 from decimal import Decimal
 
-VERSION = "2.0"
+VERSION = "2.1"
 DOCS = os.environ.get("ICTRL_SETUP_DOCS") or os.path.join(os.path.expanduser("~"), "Documents")
 HOME = os.path.join(DOCS, "ictrl-ocr")
 SAVED = os.path.join(HOME, "readings.json")
@@ -284,6 +286,20 @@ THE TOOL ITSELF
 198 test: reads a picture kept inside it, to prove it works on this iPhone
 199 update: puts the newest version in place, once it proves whole
 200 uninstall: --yes removes it and what it kept, not the evidence log
+BEFORE IT IS SHARED
+201 blackout FILES: a copy with every private line covered in black
+202 blackout --hide WORD: lines with that word too (--only-hide: just those)
+203 blackout reads its own copy again, and keeps none that still shows them
+204 a blacked-out copy carries no place, date or camera
+MORE ON LETTERS, FORMS AND DATES
+205 evidence export --pdf: the log as one PDF, pictures and all
+206 that PDF opens with an index and numbers its pages
+207 search --from 2026-11-01 --to 2026-11-30: what names a date in between
+208 people: everyone named in what was read, and how often
+209 form FILES: each question and its answer, and what was left blank
+210 compare A B --facts: only the amounts, dates and numbers that changed
+211 coming: every date still due in all that was read (--calendar reminds)
+212 --handwriting: for handwriting; the words it isn't sure of get a [?]
 """.replace("\\ufb01", "\ufb01")
 
 
@@ -2698,7 +2714,7 @@ def card(name, found):
 
 def written(path, how, text):
     try:
-        with open(path, how, encoding="utf-8", newline="") as f:
+        with open(path, how, **({} if "b" in how else {"encoding": "utf-8", "newline": ""})) as f:
             f.write(text)
     except OSError as e:
         raise Stop("%s can't be written: %s." % (shown_path(path), e.strerror or e)) from None
@@ -3277,6 +3293,11 @@ def evidence_export(opts, work):
         return 0
     if opts.xlsx or opts.csv or opts.json:
         return evidence_list([], opts)
+    if opts.pdf:
+        path = free_name(os.path.join(DOCS, "%s-log-%s.pdf" % (name.replace(" ", "-"), day)))
+        written(path, "wb", evidence_pdf(name, folder, entries, work))
+        say("Saved: " + shown_path(path))
+        return 0
     out = [("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
             "<title>%s</title>\n<style>body{font:15px/1.45 -apple-system,system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1.25rem;color:#111;background:#fff}"
             "section{border-top:1px solid #999;padding:1rem 0;break-inside:avoid}h2{font-size:1.1rem;margin:0 0 .5rem}dl{margin:0}dt{font-weight:600}dd{margin:0 0 .4rem;overflow-wrap:anywhere}"
@@ -3399,6 +3420,11 @@ def calendar(readings, opts):
     if not events:
         say("No date that is still to come was found, so no calendar file was made.")
         return 1
+    return calendar_file(events)
+
+
+def calendar_file(events, remind=0):
+    """dates.ics from [(day, "HH:MM" or None, title)], with a reminder `remind` days ahead."""
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ictrl-ocr//EN"]
     for day, at, title in sorted(events, key=lambda e: (e[0], e[1] or "")):
@@ -3409,6 +3435,8 @@ def calendar(readings, opts):
             out += ["DTSTART:" + start.strftime("%Y%m%dT%H%M%S"), "DTEND:" + (start + datetime.timedelta(hours=1)).strftime("%Y%m%dT%H%M%S")]
         else:
             out += ["DTSTART;VALUE=DATE:" + day.strftime("%Y%m%d"), "DTEND;VALUE=DATE:" + (day + datetime.timedelta(days=1)).strftime("%Y%m%d")]
+        if remind:
+            out += ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + text, "TRIGGER:-P%dD" % remind, "END:VALARM"]
         out += ["SUMMARY:" + text, "END:VEVENT"]
         say("%s%s  %s" % (day, " " + at if at else "", title))
     folded_ = []
@@ -3806,16 +3834,18 @@ def options():
           "no-page-numbers", "fix-numbers", "fix-links", "bullets", "stitch", "one-line", "day-first", "rows", "everything", "near",
           "regex", "count", "json", "csv", "md", "html", "copy", "names", "numbers", "stats", "say", "redact", "yes",
           "chat", "unanswered", "blocks", "columns", "table", "trim", "auto", "items", "checksums", "open", "map", "call", "sms", "mail",
-          "calendar", "once", "doubt", "sure", "no-caps", "all-words", "any-word", "new", "split", "large")
+          "calendar", "once", "doubt", "sure", "no-caps", "all-words", "any-word", "new", "split", "large",
+          "pdf", "facts", "only-hide", "handwriting")
     for name in on + tuple(n for n, _ in FINDERS):
         p.add_argument("--" + name, action="store_true")
     p.add_argument("-h", dest="help", action="store_true")
     p.add_argument("--lang", default="en")
     for name in ("since", "app", "find", "out", "append", "contact", "me", "them", "xlsx", "docx", "note", "case", "translate", "shortcut",
-                 "names-from", "tag", "voice"):
+                 "names-from", "tag", "voice", "from", "to"):
         p.add_argument("--" + name)
     p.add_argument("--not", dest="without")
     p.add_argument("--between", nargs=2)
+    p.add_argument("--hide", action="append")
     p.add_argument("--part", choices=sorted(PARTS))
     p.add_argument("--only", choices=("me", "them"))
     p.add_argument("--by", choices=("month", "store", "kind"))
@@ -3900,17 +3930,21 @@ def show_help():
 
 
 def search(words, opts):
-    if not words and not opts.tag:
+    if not words and not opts.tag and not getattr(opts, "from") and not opts.to:
         raise Stop("Say what to look for: ictrl-ocr search rent")
     apart_ = opts.any_word or opts.all_words
     wanted = [matcher(w, opts) for w in (words if apart_ else [" ".join(words)] if words else [])]
     after = since(opts.since) if opts.since else 0
+    first, last = [day_given(getattr(opts, name), "--" + name, opts) for name in ("from", "to")]
     rows, plain = [], []
     for r in saved():
         if int(r.get("when") or 0) < after or (opts.tag and opts.tag not in (r.get("tags") or [])):
             continue
         lines = [tidy(str(x)) for x in r["lines"]]
         hits = [(n, x) for n, x in enumerate(lines, 1) if not wanted or any(has(x) for has in wanted)]
+        if first or last:
+            named = {n for n, day, _ in dates(lines, opts) if len(day) == 10 and (first or day) <= day <= (last or day)}
+            hits = [hit for hit in hits if wanted or hit[0] in named] if named else []
         if not hits or (opts.all_words and not all(any(has(x) for x in lines) for has in wanted)):
             continue
         day = time.strftime("%Y-%m-%d", time.localtime(int(r.get("when") or 0)))
@@ -3922,6 +3956,333 @@ def search(words, opts):
         return 1
     hand_out(["date", "file", "line", "text"], rows, plain, opts)
     return 0
+
+
+def day_given(text, name, opts):
+    if not text:
+        return ""
+    found = [v for _, v, _ in dates([text], opts) if len(v) == 10]
+    if not found:
+        raise Stop("%s takes a day, such as 2026-11-01." % name)
+    return found[0]
+
+
+def named_people(words, opts):
+    """Everyone named in what was read before, how often and when last."""
+    seen = {}
+    for r in saved():
+        lines = [tidy(str(x)) for x in r["lines"]]
+        for name in {value for _, value, _ in people(lines, opts)}:
+            count, last = seen.get(name, (0, 0))
+            seen[name] = (count + 1, max(last, int(r.get("when") or 0)))
+    if words:
+        has = matcher(" ".join(words), opts)
+        seen = {name: v for name, v in seen.items() if has(name)}
+    if not seen:
+        say("Nobody by name in what was read so far.")
+        return 1
+    rows = [[name, count, time.strftime("%Y-%m-%d", time.localtime(last))] for name, (count, last) in sorted(seen.items(), key=lambda x: (-x[1][0], x[0]))]
+    hand_out(["name", "readings", "last"], rows, ["%s  in %d, last %s" % tuple(row) for row in rows], opts)
+    return 0
+
+
+def coming(opts):
+    """Every date something is due, in all that was read, soonest first."""
+    today, found = datetime.date.today().isoformat(), []
+    for r in saved():
+        lines = [tidy(str(x)) for x in r["lines"]]
+        for finder in (deadlines, returns):
+            for _, value, line in finder(lines, opts):
+                if finder is returns:
+                    line = "Last day to return it (%s)" % line
+                if len(value) == 10 and value >= today and (value, line) not in [f[:2] for f in found]:
+                    found.append((value, line, str(r.get("file"))))
+    if not found:
+        say("Nothing that was read so far has a date still due.")
+        return 1
+    found.sort()
+    if opts.calendar:
+        return calendar_file([(datetime.date.fromisoformat(day), None, "%s (%s)" % (line, name)) for day, line, name in found], remind=2)
+    hand_out(["due", "what", "file"], [list(f) for f in found], ["%s  %s  [%s]" % f for f in found], opts)
+    return 0
+
+
+BOX = r"(?:\[(?P<on>[xXvV*\u2713\u2714])\]|\((?P<on2>[xXvV*])\)|(?P<on3>[\u2611\u2612\u2713\u2714\u25a0])|\[\s?\]|\(\s?\)|[\u2610\u25a1])"
+QUESTION = r"[A-Z0-9][\w /&'\u2019()#.,-]{1,58}?"
+
+
+def form_answers(lines):
+    """(question, answer) for each line of a form; an answer left blank is ""."""
+    skip = False
+    for i, line in enumerate(lines):
+        if skip:
+            skip = False
+            continue
+        boxes = list(re.finditer(BOX + r"\s*([^\[\](){}\u2610-\u2612\u2713\u2714\u25a0\u25a1]+)", line))
+        if boxes:
+            asked = line[:boxes[0].start()].strip(" :?") or "Ticked"
+            yield asked, ", ".join(m.group(m.lastindex).strip() for m in boxes if any(m.group(n) for n in ("on", "on2", "on3")))
+            continue
+        m = (re.fullmatch(r"(%s)\s*(?:[:?](?!//)\s?|(?=_{3,}|\.{4,}))[ _.\u2026]*(.*?)[ _\u2026]*" % QUESTION, line)
+             if not re.search(r"\d:\d\d\b", line.split(":")[0] + ":" + line.partition(":")[2][:2]) else None)
+        if not m or re.match(r"https?$", m.group(1), re.I):
+            continue
+        answer = m.group(2).strip()
+        if not answer and i + 1 < len(lines) and "_" not in line and not re.match(QUESTION + r"\s*(?::|_{3,}|\.{4,})|" + BOX, lines[i + 1]):
+            answer, skip = lines[i + 1].strip(" _"), True
+        yield m.group(1).strip(), answer
+
+
+def form(words, opts, work):
+    if not words:
+        raise Stop("Say which: ictrl-ocr form application.jpg")
+    failed, rows, plain = [], [], []
+    opts.no_clock = True
+    for r in read_all(words, opts, work, failed):
+        for asked, answer in form_answers(cleaned(r["lines"], opts)):
+            rows.append([r["file"], asked, answer])
+            plain.append("%s: %s" % (asked, answer or "(blank)"))
+    status = after_failures(failed, 0)
+    if not rows:
+        say("No questions with answers were found: they look like \"Name: ...\" or \"Name ____\".")
+        return status or 1
+    hand_out(["file", "question", "answer"], rows, plain, opts)
+    blank = sum(1 for row in rows if not row[2])
+    if blank and not (opts.csv or opts.json or opts.xlsx):
+        say("%d left blank." % blank)
+    return status
+
+
+FACTS = ("amounts", "dates", "times", "percents", "phones", "emails", "addresses", "refs", "people")
+
+
+# ------------------------------------------------------------- before it is shared
+
+def private_lines(lines, opts):
+    """The numbers of the lines that show something private, or a word that was asked to be hidden."""
+    has = [matcher(w, opts) for w in opts.hide or []]
+    out = {i for i, line in enumerate(lines) if any(f(line) for f in has)}
+    if opts.only_hide:
+        return out
+    out |= {i for i, (a, b) in enumerate(zip(lines, redacted(lines))) if a != b}
+    for i, line in enumerate(lines):
+        if any(True for _ in sensitive([line], opts)):
+            out.add(i)
+    for n, value, _ in addresses(lines, opts):
+        out |= {i for i in (n - 1, n) if i < len(lines) and (i == n - 1 or len(lines[i]) > 5 and lines[i].strip(" .,") in value)}
+    return out
+
+
+def covered(path, opts, work):
+    """(a copy of the picture with the private lines covered, how many)"""
+    size = picture_size(path)
+    if not size:
+        raise OSError("this kind of picture can't be covered; save it as a JPEG first")
+    sheet = Sheet(path, size, work)
+    found, lines, owner = [], [], []
+    for band in sheet.bands():
+        for text in sheet.read((0, band[0], sheet.w, band[1]), opts):
+            lines.append(text)
+            owner.append(band)
+    for i in sorted(private_lines(lines, opts)):
+        if owner[i] not in found:
+            found.append(owner[i])
+    if not found:
+        return None, 0
+    args = ["-fill", "black", "-stroke", "none"]
+    for top, end in found:
+        across = sheet.across(top, end, sheet.w)
+        left, right = (across[0][0], across[-1][1]) if across else (0, sheet.w)
+        args += ["-draw", "rectangle %d,%d %d,%d" % tuple(int(v / sheet.part) for v in (max(0, left - 6), max(0, top - 3), min(sheet.w, right + 6), min(sheet.h, end + 3)))]
+    end = ".png" if picture_kind(path) == "PNG" else ".jpg"
+    return magick(path, ["-auto-orient"] + args + ["-strip"] + (["-quality", "92"] if end == ".jpg" else []), work, end), len(found)
+
+
+def blackout(words, opts, work):
+    if not words:
+        raise Stop("Say which: ictrl-ocr blackout letter.png")
+    if opts.only_hide and not opts.hide:
+        raise Stop("--only-hide needs a word: ictrl-ocr blackout letter.png --hide \"Ann\" --only-hide")
+    failed, made = [], 0
+    for name, kind, path in sources(words, opts, work, failed):
+        if kind != "picture" or path.lower().endswith(".pdf"):
+            failed.append((name, "blackout takes pictures; for a PDF, take a screenshot of the page"))
+            continue
+        try:
+            plain, total = plain_path(path, work), 0
+            upright = magick(plain, ["-auto-orient"], work, ".png" if picture_kind(plain) == "PNG" else ".jpg")
+            now = upright
+            for _ in range(3):              # what one look misses, a look at the covered copy finds
+                copy, count = covered(now, opts, work)
+                if not count:
+                    break
+                now, total = copy, total + count
+            # The proof: the finished copy is read as any picture is, whole.
+            seen = [t for t in (tidy(x) for x in engine(now, opts)) if t]
+            still = private_lines(seen, opts)
+        except OSError as e:
+            failed.append((name, e))
+            continue
+        if still:
+            failed.append((name, "%d private line%s could still be read after covering, so no copy was kept. Cover it by hand in Photos: Edit, Markup" % (len(still), "" if len(still) == 1 else "s")))
+            continue
+        if not total:
+            say("%s: nothing private was found in it, so no copy was made." % name)
+            continue
+        stem = os.path.splitext(os.path.basename(path))[0]
+        target = free_name(os.path.join(DOCS, stem + "-blackout" + os.path.splitext(now)[1]))
+        with open(now, "rb") as f:
+            written(target, "wb", f.read())
+        made += 1
+        say("%s: %d line%s covered. Read again: nothing private left." % (name, total, "" if total == 1 else "s"))
+        say("Saved: " + shown_path(target))
+    if made:
+        say("Look at it before you share it: faces, signatures and handwriting aren't looked for.")
+    return after_failures(failed, 0)
+
+
+# ------------------------------------------------------------- a PDF of the log
+
+# How wide Helvetica's letters are, in thousandths of the type size, from the space on.
+HELVETICA = ([278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278] + [556] * 10 + [278, 278, 584, 584, 584, 556, 1015]
+             + [667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611]
+             + [278, 278, 278, 469, 556, 333] + [556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500]
+             + [334, 260, 334, 584])
+
+
+class Pdf:
+    """A small PDF writer: Letter pages, Helvetica, JPEG pictures."""
+
+    WIDE, HIGH, EDGE = 612, 792, 54
+
+    def __init__(self, title):
+        self.title, self.pages, self.pictures = title, [], []
+        self.page()
+
+    def page(self):
+        self.pages.append([])
+        self.y = self.HIGH - self.EDGE
+
+    @staticmethod
+    def width(text, size, bold=False):
+        return sum(HELVETICA[ord(c) - 32] if 32 <= ord(c) < 127 else 600 for c in text) * size / 1000 * (1.07 if bold else 1)
+
+    def fold(self, text, size, room, bold=False):
+        out, line = [], ""
+        for word in str(text).split():
+            while self.width(word, size, bold) > room:          # a word longer than the line, such as a fingerprint
+                cut = max(1, next((i for i in range(1, len(word)) if self.width(word[:i + 1], size, bold) > room), len(word)))
+                out, line, word = out + ([line] if line else []) + [word[:cut]], "", word[cut:]
+            if line and self.width(line + " " + word, size, bold) > room:
+                out.append(line)
+                line = word
+            else:
+                line = (line + " " + word).strip()
+        return out + ([line] if line else [])
+
+    def put(self, text, x, y, size, bold=False):
+        shown = printable(str(text)).encode("cp1252", "replace").decode("latin-1")
+        shown = re.sub(r"([\\()])", r"\\\1", shown)
+        self.pages[-1].append("BT /F%d %g Tf %.1f %.1f Td (%s) Tj ET" % (2 if bold else 1, size, x, y, shown))
+
+    def text(self, text, size=10.5, bold=False, indent=0, gap=0):
+        for line in self.fold(text, size, self.WIDE - 2 * self.EDGE - indent, bold) or [""]:
+            if self.y - size * 1.35 < self.EDGE:
+                self.page()
+            self.y -= size * 1.35
+            self.put(line, self.EDGE + indent, self.y, size, bold)
+        self.y -= gap
+
+    def picture(self, path, most=330):
+        w, h = picture_size(path)
+        scale = min((self.WIDE - 2 * self.EDGE) / w, most / h, 1.5)
+        wide, high = w * scale, h * scale
+        if self.y - high < self.EDGE:
+            self.page()
+        self.y -= high
+        with open(path, "rb") as f:
+            self.pictures.append((w, h, f.read()))
+        self.pages[-1].append("q %.1f 0 0 %.1f %.1f %.1f cm /P%d Do Q" % (wide, high, self.EDGE, self.y, len(self.pictures)))
+        self.y -= 8
+
+    def data(self):
+        count = len(self.pages)
+        for n, page in enumerate(self.pages, 1):
+            foot = "%s   page %d of %d" % (self.title, n, count)
+            shown = re.sub(r"([\\()])", r"\\\1", printable(foot).encode("cp1252", "replace").decode("latin-1"))
+            page.append("BT /F1 8 Tf %d 30 Td (%s) Tj ET" % (self.EDGE, shown))
+        objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b""]
+        for name in ("Helvetica", "Helvetica-Bold"):
+            objects.append(("<< /Type /Font /Subtype /Type1 /BaseFont /%s /Encoding /WinAnsiEncoding >>" % name).encode())
+        for w, h, body in self.pictures:
+            at = body.find(b"\xff\xc0") if body.find(b"\xff\xc0") > 0 else body.find(b"\xff\xc2")
+            color = "DeviceGray" if at > 0 and body[at + 9] == 1 else "DeviceRGB"
+            objects.append(("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /%s /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n"
+                            % (w, h, color, len(body))).encode() + body + b"\nendstream")
+        shared = "/Font << /F1 3 0 R /F2 4 0 R >> /XObject << %s >>" % " ".join("/P%d %d 0 R" % (i, i + 4) for i in range(1, len(self.pictures) + 1))
+        kids = []
+        for page in self.pages:
+            body = "\n".join(page).encode("latin-1", "replace")
+            objects.append(("<< /Length %d >>\nstream\n" % len(body)).encode() + body + b"\nendstream")
+            objects.append(("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources << %s >> /Contents %d 0 R >>" % (self.WIDE, self.HIGH, shared, len(objects))).encode())
+            kids.append("%d 0 R" % len(objects))
+        objects[1] = ("<< /Type /Pages /Kids [%s] /Count %d >>" % (" ".join(kids), len(kids))).encode()
+        out, places = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"), []
+        for n, body in enumerate(objects, 1):
+            places.append(len(out))
+            out += b"%d 0 obj\n" % n + body + b"\nendobj\n"
+        start = len(out)
+        out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + b"".join(b"%010d 00000 n \n" % at for at in places)
+        out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, start)
+        return bytes(out)
+
+
+def evidence_pdf(name, folder, entries, work):
+    """The log as one PDF: an index first, then an entry at a time with its picture."""
+    day = datetime.date.today().isoformat()
+    first, starts = [], []
+    for attempt in (1, 2):              # the index names pages, which are known once they are laid out
+        pdf = Pdf("Log: " + name)
+        pdf.text("Log: " + name, 20, True, gap=4)
+        pdf.text("%d entries. Made %s." % (len(entries), day), gap=10)
+        pdf.text("Index", 13, True, gap=2)
+        for i, e in enumerate(entries):
+            page = "page %d" % starts[i] if starts else "page 0"
+            pdf.text("%s.  %s  %s  (%s)" % (e.get("number"), str(e.get("logged"))[:10], shortened_to(str(e.get("note") or e.get("file")), 70), page))
+        pdf.y -= 8
+        pdf.text("A matching SHA-256 shows that a file has not changed since it was logged. It does not show who took the picture or when. "
+                 "The dates logged are this iPhone's own clock.", 9)
+        starts = []
+        for e in entries:
+            pdf.page()
+            starts.append(len(pdf.pages))
+            pdf.text("%s. %s" % (e.get("number"), e.get("note") or e.get("file")), 14, True, gap=6)
+            copy = os.path.join(folder, "files", os.path.basename(str(e.get("kept"))))
+            same = os.path.isfile(copy) and file_hash(copy) == e.get("sha256")
+            if same and not copy.lower().endswith(".pdf"):
+                if attempt == 1:
+                    try:
+                        first.append(magick(plain_path(copy, work), ["-auto-orient", "-strip", "-colorspace", "sRGB", "-background", "white", "-alpha", "remove", "-resize", "1400x1400>", "-quality", "82"], work, ".jpg"))
+                    except OSError:
+                        first.append(None)
+                small = first[len(starts) - 1]
+                if small:
+                    pdf.picture(small)
+                else:
+                    pdf.text("(This picture can't be shown here; its file is kept in the log.)", 9)
+            elif attempt == 1:
+                first.append(None)
+            for label, value in (("File", e.get("file")), ("Logged", e.get("logged")), ("Taken, by the file itself", e.get("taken") or "it doesn't say"), ("SHA-256", e.get("sha256")),
+                                 ("Kept copy", "the same as when it was logged" if same else "CHANGED OR MISSING since it was logged"),
+                                 ("Text read from it", " / ".join(map(str, e.get("text") or [])) or "none")):
+                if value:
+                    pdf.text(label, 9, True)
+                    pdf.text(value, 10, indent=10, gap=3)
+    return pdf.data()
+
+
+def shortened_to(text, most):
+    return text if len(text) <= most else text[:most - 3].rstrip() + "..."
 
 
 def compare(words, opts, work):
@@ -3936,6 +4297,15 @@ def compare(words, opts, work):
         return 2
     a, b = [cleaned(r["lines"], opts) for r in readings]
     changes = 0
+    if opts.facts:
+        old, new = [{(f["kind"], f["value"]): None for f in finds(lines, FACTS, opts)} for lines in (a, b)]
+        rows = [["-", kind, value] for kind, value in old if (kind, value) not in new] + [["+", kind, value] for kind, value in new if (kind, value) not in old]
+        rows.sort(key=lambda row: (FACTS.index(row[1]), row[0] == "+"))
+        if not rows:
+            say("The same amounts, dates and numbers are in both.")
+            return 0
+        hand_out(["change", "kind", "value"], rows, ["%s %s: %s" % (row[0], row[1].rstrip("s") if row[1] != "addresses" else "address", row[2]) for row in rows], opts)
+        return 1
     match = difflib.SequenceMatcher(None, [key(x) for x in a], [key(x) for x in b], autojunk=False)
     for kind, i, j, k, m in match.get_opcodes():
         if kind == "equal":
@@ -4081,7 +4451,7 @@ def publish(readings, names, opts):
 
 
 WITH_WORK = {"receipts": receipts, "evidence": evidence, "timeline": timeline, "check": check, "about": about, "clean-copy": clean_copy,
-             "show": show, "same": same, "sort": sort_files}
+             "show": show, "same": same, "sort": sort_files, "blackout": blackout, "form": form}
 
 
 def main(argv):
@@ -4089,6 +4459,8 @@ def main(argv):
     try:
         opts = parsed(argv)
         opts.work = work
+        if opts.handwriting:
+            opts.doubt = opts.contrast = True
         words = opts.words
         if opts.version:
             say("ictrl-ocr " + VERSION)
@@ -4109,6 +4481,10 @@ def main(argv):
             return forget()
         if first in WITH_WORK:
             return WITH_WORK[first](words[1:], opts, work)
+        if first == "people":
+            return named_people(words[1:], opts)
+        if first == "coming":
+            return coming(opts)
         if first == "recent":
             return recent(words[1:], opts)
         if first == "learn":

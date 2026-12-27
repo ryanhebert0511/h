@@ -26,7 +26,7 @@ if [ "$ocr_ok" = 1 ]; then
   if [ -s "$OCR_BIN/ictrl-ocr.new" ]; then
     chmod 755 "$OCR_BIN/ictrl-ocr.new"
     mv -f "$OCR_BIN/ictrl-ocr.new" "$OCR_BIN/ictrl-ocr"
-    echo "Installed. All 200 features: ictrl-ocr features"
+    echo "Installed. All 212 features: ictrl-ocr features"
     echo "Trying it on the picture it carries:"
   else
     echo "Couldn't download it. Check the connection and try again."
