@@ -1,9 +1,10 @@
 // Reads pictures and PDFs on this device: Tesseract for pictures, pdf.js for PDFs. Both are files of this page.
 import { tidy } from "./text.js";
 const here = new URL("./lib/", import.meta.url).href;
-let worker = null, starting = null, tell = null, engineOnce = null, halt = null;
+let worker = null, starting = null, tell = null, engineOnce = null, halt = null, life = 0;
 export const SIDE = 2600;               // a page is read with its longer side at most this many dots
 export function canvas(w, h) { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+export const free = (...cs) => { for (const c of cs) if (c) c.width = c.height = 0; }; // an iPhone gives a page only so much room for canvases, and takes it back late
 export const pen = (c) => c.getContext("2d", { willReadFrequently: true });
 export const toBlob = (c, type = "image/jpeg", q = 0.86) => new Promise((yes, no) => c.toBlob((b) => b ? yes(b) : no(new Error("The picture couldn't be saved.")), type, q));
 export async function sha256(data) { const d = await crypto.subtle.digest("SHA-256", data); return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join(""); }
@@ -16,18 +17,19 @@ async function bring(name, note) { // a file of this page, with how far it is
 const script = (src) => engineOnce ||= new Promise((yes, no) => { const s = document.createElement("script"); s.src = src; s.onload = yes; s.onerror = () => { engineOnce = null; no(new Error("The reader couldn't be loaded. Check the connection and try again.")); }; document.head.append(s); });
 export function ready(note) {
   if (worker) return Promise.resolve(worker);
-  return starting ||= (async () => {
+  if (starting) return starting; const mine = life, on = () => { if (mine !== life) throw new Error("Stopped."); };
+  return starting = (async () => {
     note?.("Getting the reader ready (first time only)", 0);
     await script(here + "tesseract.min.js");
     // The library adds "/eng.traineddata.gz" to langPath; as a question it still names our one file. Fetching it here first shows how far it is.
-    await bring("eng.bin?of=/eng.traineddata.gz", (p) => note?.("Getting the reader ready (first time only)", p * 0.8));
-    worker = await self.Tesseract.createWorker("eng", 1, { workerPath: here + "worker.min.js", corePath: here + "tesseract-core-simd-lstm.wasm.js", langPath: here + "eng.bin?of=", workerBlobURL: false, cacheMethod: "none", logger: (m) => { if (m.status === "recognizing text") tell?.(m.progress); }, errorHandler: () => {} });
-    await worker.setParameters({ preserve_interword_spaces: "0", user_defined_dpi: "200" });
-    return worker;
-  })().catch((e) => { starting = null; worker = null; throw e instanceof Error ? e : new Error("The reader didn't start: " + e); });
+    await bring("eng.bin?of=/eng.traineddata.gz", (p) => note?.("Getting the reader ready (first time only)", p * 0.8)); on();
+    const w = await self.Tesseract.createWorker("eng", 1, { workerPath: here + "worker.min.js", corePath: here + "tesseract-core-simd-lstm.wasm.js", langPath: here + "eng.bin?of=", workerBlobURL: false, cacheMethod: "none", logger: (m) => { if (m.status === "recognizing text") tell?.(m.progress); }, errorHandler: () => {} });
+    if (mine === life) await w.setParameters({ preserve_interword_spaces: "0", user_defined_dpi: "200" }); if (mine !== life) { w.terminate().catch(() => {}); on(); }
+    return worker = w;
+  })().catch((e) => { if (mine === life) { starting = null; worker = null; } throw e instanceof Error ? e : new Error("The reader didn't start: " + e); });
 }
 // Ends the reader at once. Whoever was waiting for it hears so, or they would wait forever.
-export async function stop() { const w = worker; worker = null; starting = null; tell = null; halt?.(new Error("Stopped.")); halt = null; try { await w?.terminate(); } catch { /* gone already */ } }
+export async function stop() { life++; const w = worker; worker = null; starting = null; tell = null; halt?.(new Error("Stopped.")); halt = null; try { await w?.terminate(); } catch { /* gone already */ } }
 
 export async function picture(blob) { // any picture this browser can show, the right way up, as a canvas
   let im; try { im = await createImageBitmap(blob, { imageOrientation: "from-image" }); } catch { im = await new Promise((yes, no) => { const i = new Image(), u = URL.createObjectURL(blob); i.onload = () => { yes(i); setTimeout(() => URL.revokeObjectURL(u), 2000); }; i.onerror = () => { URL.revokeObjectURL(u); no(new Error("This file isn't a picture this browser can open.")); }; i.src = u; }); }
@@ -70,19 +72,23 @@ export async function recognize(src, how, note) { // [{t, conf, box, words}] in 
   const over = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 4 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > (Math.min(a[3] - a[1], b[3] - b[1])) * 0.4;
   if (light) for (const l of await sweep(w, light, (p) => note?.(null, (1 + p) / passes))) { const sure = l.words.reduce((s, x) => s + x.conf, 0) / l.words.length; if (sure < 55 || !l.words.some((x) => /[A-Za-z0-9]{2}|^[AIai]$/.test(x.t))) continue; for (const o of out) o.words = o.words.filter((x) => !(l.words.some((y) => over(x.box, y.box)) && x.conf <= sure + 5)); if (!out.some((o) => o.words.some((x) => l.words.some((y) => over(x.box, y.box))))) out.push({ ...l, on: light }); }
   if (missed(made.canvas, [...out.flatMap((l) => l.words.map((x) => x.box)), ...(light?.rects || [])])) { if (worker !== w) throw new Error("Stopped."); await w.setParameters({ tessedit_pageseg_mode: "4" }); try { for (const l of await sweep(w, made.canvas, () => {})) { const sure = l.words.reduce((s, x) => s + x.conf, 0) / l.words.length; if (sure >= 30 && l.words.some((x) => /[A-Za-z0-9]{3}/.test(x.t)) && !out.some((o) => o.words.some((x) => l.words.some((y) => over(x.box, y.box))))) out.push(l); } } finally { if (worker === w) await w.setParameters({ tessedit_pageseg_mode: "6" }); } }
-  await twice(w, made.canvas, out);
+  await twice(w, made.canvas, out); free(made.canvas, light);
   const back = ([x0, y0, x1, y1]) => { const s = made.scale; if (made.turn === 0) return [x0 / s, y0 / s, x1 / s, y1 / s]; if (made.turn === 180) return [(made.w - x1) / s, (made.h - y1) / s, (made.w - x0) / s, (made.h - y0) / s]; return made.turn === 90 ? [y0 / s, (made.h - x1) / s, y1 / s, (made.h - x0) / s] : [(made.w - y1) / s, x0 / s, (made.w - y0) / s, x1 / s]; };
   return out.filter((l) => l.words.some((x) => /[\p{L}\p{N}]/u.test(x.t)) || l.words.map((x) => x.t).join("").length > 2).sort((a, b) => a.words[0].box[1] - b.words[0].box[1]).map(({ words }) => { const ws = words.map((x, i) => ({ t: mend(x.t, words[i - 1]?.t, words[i + 1]?.t), conf: x.conf, box: back(x.box).map(Math.round), ...(x.alt ? { alt: x.alt } : {}) })); return lineOf(ws); });
 }
 const mend = (t, before = "", after = "") => /^[|l]$/.test(t) && (/^[a-z]/.test(after) || /^[a-z]+$/i.test(before)) ? "I" : t.replace(/^\|(?=['\u2019][a-z])/, "I").replace(/^([Ii])tis$/, "$1t is"); // what this reader often gets wrong
 // Numbers are read a second time, at another size: a digit that comes out differently is marked as doubtful and keeps both readings (alt).
 const plain = (t) => t.replace(/^[^\w$(]+|[^\w%)]+$/g, "").replace(/\s/g, ""), shaped = (t) => /^\(?-?\$?\d{1,3}(,?\d{3})*\.\d\d\)?$|^\d{1,2}([/-])\d{1,2}\2(\d{2}|\d{4})$|^(\(?[2-9]\d\d\)?[-.]?)?[2-9]\d\d[-.]\d{4}$/.test(t);
-async function twice(w, page, out) {
-  const rows = out.filter((l) => l.words.some((x) => /\d/.test(x.t))).slice(0, 90); if (!rows.length || worker !== w) return;
+async function twice(w, page, out) { // in parts that every iPhone has the room for
+  const rows = out.filter((l) => l.words.some((x) => /\d/.test(x.t))).slice(0, 240), most = 9e6 / (page.width * 1.5), tall = (l) => (Math.max(...l.words.map((x) => x.box[3])) - Math.min(...l.words.map((x) => x.box[1]))) * 3; let part = [], h = 0;
+  for (const l of rows) { if (part.length && h + tall(l) > most) { await twiceOf(w, page, part); part = []; h = 0; } part.push(l); h += tall(l); } if (part.length) await twiceOf(w, page, part);
+}
+async function twiceOf(w, page, rows) {
+  if (worker !== w) return;
   const tall = rows.map((l) => Math.max(...l.words.map((x) => x.box[3])) - Math.min(...l.words.map((x) => x.box[1]))).sort((a, b) => a - b)[rows.length >> 1], r = tall > 42 ? 0.7 : 1.5, at = []; let y = 10;
   for (const l of rows) { const y0 = Math.min(...l.words.map((x) => x.box[1])), y1 = Math.max(...l.words.map((x) => x.box[3])), pad = (y1 - y0) * 0.22, top = Math.max(0, y0 - pad), h = Math.min(page.height, y1 + pad) - top; at.push([y, h * r, top, h]); y += h * r + tall * r * 0.5; }
   const c = canvas(page.width * r, y + 10), p = pen(c); p.fillStyle = "#fff"; p.fillRect(0, 0, c.width, c.height); p.imageSmoothingQuality = "high"; rows.forEach((l, i) => { const [ty, th, top, h] = at[i]; p.drawImage(l.on || page, 0, top, page.width, h, 0, ty, page.width * r, th); });
-  const again = (await sweep(w, c, () => {})).flatMap((l) => l.words.map((x) => { const mid = (x.box[1] + x.box[3]) / 2, i = at.findIndex(([ty, th]) => mid > ty + th * 0.2 && mid < ty + th * 0.8); return { i, t: x.t, conf: x.conf, x0: x.box[0] / r, x1: x.box[2] / r }; }));
+  const again = (await sweep(w, c, () => {})).flatMap((l) => l.words.map((x) => { const mid = (x.box[1] + x.box[3]) / 2, i = at.findIndex(([ty, th]) => mid > ty + th * 0.2 && mid < ty + th * 0.8); return { i, t: x.t, conf: x.conf, x0: x.box[0] / r, x1: x.box[2] / r }; })); free(c);
   rows.forEach((l, i) => { for (const x of l.words) { if (!/\d/.test(x.t)) continue; const [x0, , x1] = x.box, same = again.filter((q) => q.i === i && Math.min(q.x1, x1) - Math.max(q.x0, x0) > Math.min(q.x1 - q.x0, x1 - x0) * 0.5); if (!same.length) { x.conf = Math.min(x.conf, 60); continue; }
     const t = same.map((q) => q.t).join(""), conf = Math.min(...same.map((q) => q.conf)); if (plain(t) === plain(x.t)) { x.conf = Math.max(x.conf, conf); continue; } if (same.some((q) => q.x0 < x0 - (x1 - x0) * 0.4 || q.x1 > x1 + (x1 - x0) * 0.4) || !/\d/.test(t)) { x.conf = Math.min(x.conf, 60); continue; } // the two readings cut the words differently
     const better = shaped(plain(t)) !== shaped(plain(x.t)) ? shaped(plain(t)) : conf > x.conf + 2; [x.t, x.alt] = better ? [t, x.t] : [x.t, t]; x.conf = Math.min(x.conf, conf, 60); } });
@@ -91,7 +97,7 @@ async function sweep(w, whole, note) { // a tall screenshot is read in pieces th
   const H = whole.height, step = 3000, out = [], pieces = []; if (H <= 4200) pieces.push([0, H]); else for (let y = 0; y < H; y += step - 200) { pieces.push([y, Math.min(H, y + step)]); if (y + step >= H) break; }
   for (let i = 0; i < pieces.length; i++) {
     if (worker !== w) throw new Error("Stopped."); const [top, end] = pieces[i]; let c = whole; if (pieces.length > 1) { c = canvas(whole.width, end - top); pen(c).drawImage(whole, 0, -top); }
-    tell = (p) => note?.((i + p) / pieces.length); const { data } = await Promise.race([w.recognize(c, {}, { blocks: true, text: false }), new Promise((_, no) => { halt = no; })]);
+    tell = (p) => note?.((i + p) / pieces.length); const { data } = await Promise.race([w.recognize(c, {}, { blocks: true, text: false }), new Promise((_, no) => { halt = no; })]); if (c !== whole) free(c);
     for (const b of data.blocks || []) for (const para of b.paragraphs || []) for (const l of para.lines || []) {
       const words = (l.words || []).map((x) => ({ t: tidy(x.text), conf: Math.round(x.confidence), box: box(x.bbox) })).filter((x) => x.t && (x.conf > 12 || /\w{2}/.test(x.t))); if (!words.length || words.every((x) => !/[\p{L}\p{N}]/u.test(x.t)) && words.map((x) => x.t).join("").length < 3) continue;
       words.forEach((x) => { x.box = [x.box[0], x.box[1] + top, x.box[2], x.box[3] + top]; }); const mid = (Math.min(...words.map((x) => x.box[1])) + Math.max(...words.map((x) => x.box[3]))) / 2;
@@ -109,24 +115,41 @@ export function inRows(lines) {
 let pdfLib = null;
 // Safari's own image decoder leaves the first scanned picture out, so PDF.js uses its own.
 async function pdf(data) { if (!pdfLib) { pdfLib = await import(here + "pdf.min.mjs"); pdfLib.GlobalWorkerOptions.workerSrc = here + "pdf.worker.min.mjs"; } return pdfLib.getDocument({ data, isEvalSupported: false, isImageDecoderSupported: false, disableAutoFetch: true, wasmUrl: here + "pdf/" }).promise; }
-// One file as pages: [{name, w, h, lines, image: Blob}]
+const PART = 40; // pages of a PDF at a time: a longer one goes on where the last part ended
+// One file as pages: [{name, w, h, lines, image: Blob}]. how.from: the first page of a PDF to read; .next on the answer: where to go on, 0 when that was all.
 export async function readFile(file, how, note, stopped = () => false) {
   const name = file.name || "picture"; note?.(name, 0);
   if (/pdf$/i.test(file.type) || /\.pdf$/i.test(name)) {
     let doc; try { doc = await pdf(new Uint8Array(await file.arrayBuffer())); } catch (e) { throw new Error(/password/i.test(e?.name + e?.message) ? "This PDF has a password. Open it in Files, take a screenshot of the page, and use that." : "This PDF couldn't be opened."); }
-    const out = [], many = Math.min(doc.numPages, 40);
-    for (let n = 1; n <= many && !stopped(); n++) {
-      note?.(`${name}, page ${n} of ${doc.numPages}`, (n - 1) / many); const page = await doc.getPage(n), one = page.getViewport({ scale: 1 }), v = page.getViewport({ scale: Math.min(2.4, SIDE / Math.max(one.width, one.height)) }), c = canvas(v.width, v.height); await page.render({ canvasContext: pen(c), viewport: v, background: "#fff" }).promise;
-      const items = (await page.getTextContent()).items.filter((x) => x.str?.trim()); let lines;
-      if (items.map((x) => x.str).join("").length > 40) { const ws = items.map((x) => { const [, , , , ex, ey] = x.transform, [px, py] = v.convertToViewportPoint(ex, ey), hh = Math.max(6, (x.height || Math.hypot(x.transform[2], x.transform[3])) * v.scale); return { t: tidy(x.str), conf: 100, box: [px, py - hh, px + x.width * v.scale, py + hh * 0.2].map(Math.round) }; }); lines = inRows(ws.map((x) => lineOf(split(x)))); }
-      else lines = inRows(await recognize(c, how, note));
-      out.push({ name: many > 1 ? `${name} p${n}` : name, w: c.width, h: c.height, lines, image: await toBlob(c) }); page.cleanup();
-    }
-    await doc.destroy?.(); return out;
+    try {
+      const out = [], from = how?.from || 1, last = Math.min(doc.numPages, from + PART - 1);
+      for (let n = from; n <= last && !stopped(); n++) {
+        note?.(`${name}, page ${n} of ${doc.numPages}`, (n - from) / (last - from + 1)); const page = await doc.getPage(n), one = page.getViewport({ scale: 1 }), v = page.getViewport({ scale: Math.min(2.4, SIDE / Math.max(one.width, one.height)) }), c = canvas(v.width, v.height); await page.render({ canvasContext: pen(c), viewport: v, background: "#fff" }).promise;
+        const typed = await typedOn(page, v), letters = typed.reduce((s, l) => s + l.t.length, 0); let lines = typed;
+        // A scan with a court's stamp typed over it: the stamp is text, the letter itself is a picture. Both are wanted.
+        if (letters <= 40 || (letters < 1500 && await pictured(page))) { const seen = await recognize(c, how, note), over = (b) => typed.some((l) => Math.min(b[2], l.box[2]) - Math.max(b[0], l.box[0]) > (b[2] - b[0]) * 0.5 && Math.min(b[3], l.box[3]) - Math.max(b[1], l.box[1]) > (b[3] - b[1]) * 0.4); lines = [...typed, ...seen.map((l) => l.words.filter((w) => !over(w.box))).filter((ws) => ws.length).map(lineOf)]; }
+        out.push({ name: doc.numPages > 1 ? `${name} p${n}` : name, w: c.width, h: c.height, lines: inRows(lines), image: how?.text ? null : await toBlob(c) }); free(c); page.cleanup();
+      }
+      out.next = last < doc.numPages && !stopped() ? last + 1 : 0; out.of = doc.numPages; out.from = from; return out;
+    } finally { doc.loadingTask?.destroy?.().catch?.(() => {}); }
   }
-  if (/^text\//.test(file.type) || /\.(txt|md|csv)$/i.test(name)) return [{ name, w: 0, h: 0, lines: (await file.text()).split(/\r?\n/).map(tidy).filter(Boolean).map((t) => ({ t, conf: 100 })), image: null }];
-  const c = await picture(file), raw = await recognize(c, how, note); return [{ name, w: c.width, h: c.height, lines: how?.rows === false ? raw : inRows(raw), image: await toBlob(c) }];
+  if (/^text\//.test(file.type) || /\.(txt|md|csv)$/i.test(name)) return [{ name, w: 0, h: 0, lines: (await file.text()).split(/\r\n?|\n/).map(tidy).filter(Boolean).map((t) => ({ t, conf: 100 })), image: null }];
+  const c = await picture(file), raw = await recognize(c, how, note), out = [{ name, w: c.width, h: c.height, lines: how?.rows === false ? raw : inRows(raw), image: how?.text ? null : await toBlob(c) }]; free(c); return out;
 }
+// Only the words of a file, however long it is.
+export async function wordsOf(file, note, stopped = () => false) { const out = []; let from = 1; do { const p = await readFile(file, { from, text: true }, note, stopped); out.push(...p.flatMap((x) => x.lines.map((l) => l.t))); from = p.next || 0; } while (from && !stopped()); return out; }
+async function typedOn(page, v) { // the text a PDF brings itself, with what was typed or ticked in its form
+  const at = (x0, y0, x1, y1) => { const [a, b] = v.convertToViewportPoint(x0, y0), [c, d] = v.convertToViewportPoint(x1, y1); return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)].map(Math.round); }, ws = [];
+  for (const x of (await page.getTextContent()).items) if (x.str?.trim()) { const [, , , , ex, ey] = x.transform, [px, py] = v.convertToViewportPoint(ex, ey), hh = Math.max(6, (x.height || Math.hypot(x.transform[2], x.transform[3])) * v.scale); ws.push({ t: tidy(x.str), conf: 100, box: [px, py - hh, px + x.width * v.scale, py + hh * 0.2].map(Math.round) }); }
+  for (const a of await page.getAnnotations().catch(() => [])) {
+    if (a.hidden || !a.rect) continue; const b = at(...a.rect); if (a.subtype === "FreeText" && a.contentsObj?.str) { ws.push({ t: tidy(a.contentsObj.str.replace(/\s+/g, " ")), conf: 100, box: b }); continue; } if (a.subtype !== "Widget") continue;
+    if (a.fieldType === "Btn") { if (a.checkBox || a.radioButton) { const on = a.checkBox ? a.fieldValue && a.fieldValue !== "Off" && a.fieldValue === a.exportValue : a.fieldValue && a.fieldValue === a.buttonValue; ws.push({ t: on ? "[x]" : "[ ]", conf: 100, box: b }); } continue; }
+    const said = [a.fieldValue].flat().filter((x) => typeof x === "string").join(", "); if (!said.trim() || a.password) continue;
+    const rows = a.multiLine ? said.split(/\r\n?|\n/) : [said], h = (b[3] - b[1]) / rows.length; rows.forEach((t, i) => { if (t.trim()) ws.push({ t: tidy(t), conf: 100, box: [b[0], Math.round(b[1] + h * i), b[2], Math.round(b[1] + h * (i + 1))] }); });
+  }
+  return inRows(ws.filter((x) => x.t).map((x) => lineOf(split(x))));
+}
+async function pictured(page) { const { fnArray } = await page.getOperatorList(), O = pdfLib.OPS; return fnArray.some((f) => f === O.paintImageXObject || f === O.paintInlineImageXObject || f === O.paintImageMaskXObject || f === O.paintImageXObjectRepeat); }
 function split(x) { const parts = x.t.split(" "); if (parts.length < 2) return [x]; const total = x.t.length, w = x.box[2] - x.box[0]; let at = 0; return parts.map((t) => { const a = x.box[0] + w * at / total; at += t.length + 1; return { t, conf: x.conf, box: [Math.round(a), x.box[1], Math.round(a + w * t.length / total), x.box[3]] }; }); }
 export function camera(data) { // the date the photo itself gives, from its EXIF: "2026-12-20 14:05:06" or ""
   const b = new Uint8Array(data), v = new DataView(b.buffer, b.byteOffset, b.length); try { if (b[0] !== 255 || b[1] !== 216) return ""; let i = 2; while (i < b.length - 4 && b[i] === 255) { const size = v.getUint16(i + 2); if (b[i + 1] === 0xe1 && String.fromCharCode(...b.subarray(i + 4, i + 8)) === "Exif") { const t = i + 10, le = b[t] === 73, u2 = (o) => v.getUint16(t + o, le), u4 = (o) => v.getUint32(t + o, le), find = (at, tag) => { for (let k = 0, n = u2(at); k < n; k++) if (u2(at + 2 + k * 12) === tag) return at + 2 + k * 12; return 0; }, text = (e) => { const n = u4(e + 4), o = n > 4 ? u4(e + 8) : e + 8; return String.fromCharCode(...b.subarray(t + o, t + o + n - 1)); }, ifd = u4(4), sub = find(ifd, 0x8769), e = (sub && find(u4(sub + 8), 0x9003)) || find(ifd, 0x0132); const m = e && text(e).match(/^(\d{4}):(\d\d):(\d\d) (\d\d:\d\d:\d\d)/); return m ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}` : ""; } if (b[i + 1] === 0xda) break; i += 2 + size; } } catch { /* no date in it */ } return "";

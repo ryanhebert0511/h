@@ -55,7 +55,7 @@ import urllib.request
 import zipfile
 from decimal import Decimal
 
-VERSION = "2.1"
+VERSION = "2.2"
 DOCS = os.environ.get("ICTRL_SETUP_DOCS") or os.path.join(os.path.expanduser("~"), "Documents")
 HOME = os.path.join(DOCS, "ictrl-ocr")
 SAVED = os.path.join(HOME, "readings.json")
@@ -170,7 +170,7 @@ WHAT COMES OUT
 93 --stats: words, lines and how clean the reading looks
 94 --say: read aloud
 95 --contact NAME: a contact card with the phones and e-mails found
-96 --redact: blanks phones, e-mails, cards, SSNs and codes
+96 --redact: blanks phones, e-mails, cards, SSNs, accounts, birthdays and codes
 DOING THINGS
 97 tap TEXT --app BUNDLE-ID: opens the app and taps that text (iCTRL runner)
 98 wait TEXT 20 --app BUNDLE-ID: waits up to 20 seconds for it to appear
@@ -1592,7 +1592,7 @@ STREET = "(?:%s|%s)" % (STREET, STREET.upper())
 
 def phones(lines, _opts):
     for n, line in enumerate(lines, 1):
-        for m in re.finditer(r"(?<![\w.+-])(?:\+?1[\s.-]?)?(?:\(([2-9]\d{2})\)|([2-9]\d{2}))[\s.\u2013-]{0,3}([2-9]\d{2})[\s.\u2013-]{0,2}(\d{4})(?![\w-])", line):
+        for m in re.finditer(r"(?<![\w.+-])(?:\+?1[\s.-]?)?(?:\(([2-9]\d{2})\)|([2-9]\d{2}))[\s.\u2010-\u2015\u2212-]{0,3}([2-9]\d{2})[\s.\u2010-\u2015\u2212-]{0,3}(\d{4})(?![\w-])", line):
             yield n, "(%s) %s-%s" % (m.group(1) or m.group(2), m.group(3), m.group(4)), m.group(0)
         for m in re.finditer(r"(?<![\w.])\+(?!1[\s.(-]?[2-9])\d[\d\s().-]{6,16}\d(?![\w-])", line):
             yield n, "+" + re.sub(r"\D", "", m.group(0)), m.group(0)
@@ -1662,7 +1662,7 @@ def times(lines, _opts):
 
 def amounts(lines, _opts):
     pattern = (r"(?<![\w.,])(\(?-?\s?)(?:US\$|USD\s?|\$)\s?(-?)(%s)(?:\.(\d{2}))?(?![\d%%]|[.,]\d)(\)?)"
-               r"|(?<![\w.,$/:-])(-?)(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![\d%%\w]|[.,/]\d)") % MONEY
+               r"|(?<![\w.,$/:-])(-?)(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![\d%%\w]|[.,/]\d)") % MONEY   # "(5.00)" and the "5.00-" of a refund are less than nothing
     for n, line in enumerate(lines, 1):
         for m in re.finditer(pattern, line):
             if m.group(3):
@@ -1670,6 +1670,8 @@ def amounts(lines, _opts):
                 number, cents = m.group(3), m.group(4) or "00"
             else:
                 minus, number, cents = m.group(6), m.group(7), m.group(8)
+            rest = line[m.end():]
+            minus = minus or re.match(r"-(?![\w-])", rest) or (line[:m.start()].endswith("(") and rest.startswith(")"))
             yield n, "%s%s.%s" % ("-" if minus else "", number.replace(",", ""), cents), m.group(0).strip()
 
 
@@ -1753,15 +1755,15 @@ def fedex_ok(code):
 def tracking(lines, _opts):
     for n, line in enumerate(lines, 1):
         for m in re.finditer(r"(?<!\w)1Z(?:\s?[0-9A-Z]){16}(?!\w)", line):
-            code = m.group(0).replace(" ", "")
+            code = re.sub(r"\s", "", m.group(0))
             if ups_ok(code):
                 yield n, "UPS " + code, m.group(0)
         for m in re.finditer(r"(?<![\w-])9(?:\s?\d){19,21}(?![\w-])", line):
-            code = m.group(0).replace(" ", "")
+            code = re.sub(r"\s", "", m.group(0))
             if len(code) in (20, 22) and usps_ok(code):
                 yield n, "USPS " + code, m.group(0)
         for m in re.finditer(r"(?<![\w-])\d{4}\s?\d{4}\s?\d{4}(?!\s?\d|[\w-])", line):
-            code = m.group(0).replace(" ", "")
+            code = re.sub(r"\s", "", m.group(0))
             if fedex_ok(code) and re.search(r"fedex|track", " ".join(lines[max(0, n - 3):n + 1]), re.I):
                 yield n, "FedEx " + code, m.group(0)
 
@@ -2044,17 +2046,15 @@ def language(lines, _opts):
 def sensitive(lines, opts):
     """What private kinds of thing are in it: how many, never which."""
     text = "\n".join(lines)
-    counts = [(len(re.findall(r"(?<![\w-])\d{3}([- ])\d{2}\1\d{4}(?![\w-])", text)), "Social Security number"),
-              (sum(1 for line in lines for _ in cards(line)), "card number"),
+    known = collections.Counter(what for _, _, _, what in identifying(lines))
+    counts = [(known["SSN"], "Social Security number"), (known["card"], "card number"),
               (len(re.findall(r"\b(?:password|passcode|pin)\b\s*(?:[:=]|is\b)\s*\S", text, re.I)), "password"),
-              (len({v for _, v, _ in codes(lines, opts)}), "sign-in code"),
-              (len(re.findall(r"\b(?:account|acct|routing)\b[^\n\d]{0,15}\d[\d -]{5,}", text, re.I)), "account number"),
-              (len(re.findall(r"\b(?:date of birth|birth ?date|dob|born)\b[^\n\d]{0,6}\d", text, re.I)), "date of birth"),
+              (len({v for _, v, _ in codes(lines, opts)}), "sign-in code"), (known["account"], "account number"), (known["birth date"], "date of birth"),
               (len({v for _, v, _ in phones(lines, opts)}), "phone number"), (len({v for _, v, _ in emails(lines, opts)}), "e-mail address"),
               (len({v for _, v, _ in addresses(lines, opts)}), "street address")]
     for count, what in counts:
         if count:
-            yield 0, "%d %s%s" % (count, what, "" if count == 1 else "es" if what.endswith("ss") else "s"), what
+            yield 0, ("%d %s%s" % (count, what, "" if count == 1 else "es" if what.endswith("ss") else "s")).replace("date of births", "dates of birth"), what
 
 
 PLAIN_WORDS = {w for common in ("English", "Spanish") for w in COMMON[common].split()} | set(
@@ -2093,27 +2093,96 @@ EVERYTHING = tuple(n for n, _ in FINDERS if n not in ("headings", "questions", "
 
 
 def cards(line):
-    for m in re.finditer(r"(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])", line):
-        digits = re.sub(r"\D", "", m.group(0))
-        if luhn(digits) and digits[0] in "23456":
-            yield m
+    """(start, end) of each card number. One set out like a card is one even
+    when a digit was misread; other long numbers have to add up like one. A
+    number that stands beside another is still found."""
+    for run in re.finditer(r"(?<![\w-])\d(?:[ \u2010-\u2015-]?\d){12,}(?![\w-])", line):
+        parts, i = list(re.finditer(r"\d+", run.group(0))), 0
+        while i < len(parts):
+            digits, end = "", None
+            for j in range(i, len(parts)):
+                digits += parts[j].group(0)
+                if len(digits) > 19:
+                    break
+                text = run.group(0)[parts[i].start():parts[j].end()]
+                if (len(digits) >= 13 and digits[0] in "23456" and luhn(digits)
+                        or re.fullmatch(r"[2-6]\d{3}([ \u2010-\u2015-])\d{4}\1\d{4}\1\d{4}|3[47]\d\d([ \u2010-\u2015-])\d{6}\2\d{5}", text)):
+                    end = j
+            if end is not None:
+                yield run.start() + parts[i].start(), run.start() + parts[end].end()
+                i = end
+            i += 1
+
+
+DASH = r"[-\u2010-\u2015\u2212.]"
+SSN = r"(?<![\w-])(?:\d{3}|[xX*]{3})(?:\s?%s\s?(?:\d{2}|[xX*]{2})\s?%s\s?|\s(?:\d{2}|[xX*]{2})\s)\d{4}(?![\w-])" % (DASH, DASH)
+SSN_LABEL = r"\b(?:ssn|ss\s?#|s\.s\.n?\.?|social security(?:\s(?:number|no\.?|num|\#))?)"
+ACCOUNT = r"\b(?:account|acct|routing|iban|member id|policy)\b"
+BORN = r"\b(?:date of birth|birth\s?date|birthday|d\.?o\.?b\.?|born)(?![a-z])"
+A_DAY = r"(?:%s\s?\d{1,2}(?:st|nd|rd|th)?(?:,?\s?\d{4})?|\d{1,2}\s%s,?\s\d{4}|\d[\d/.\s-]*\d|\d)" % (MONTH, MONTH)
+ALONE = re.compile(r"\W*([A-Z]{0,4}[ -]?\d[\d -]{3,})\W*", re.I)      # what a form has under its label
+
+
+def identifying(lines):
+    """(line index, start, end, what) of Social Security, card and account
+    numbers and dates of birth: beside their label, or on the line under it."""
+    for i, line in enumerate(lines):
+        under = lines[i + 1] if i + 1 < len(lines) else ""
+        alone = ALONE.fullmatch(under)
+        for m in re.finditer(SSN, line):
+            yield i, m.start(), m.end(), "SSN"
+        for m in re.finditer(SSN_LABEL + r"[^\n\d]{0,14}(\d{9})(?!\d)", line, re.I):
+            yield i, m.start(1), m.end(1), "SSN"
+        if alone and re.search(SSN_LABEL + r"\W*$", line, re.I) and len(re.sub(r"\D", "", under)) == 9:
+            yield i + 1, alone.start(1), alone.end(1), "SSN"
+        for start, end in cards(line):
+            yield i, start, end, "card"
+        for m in re.finditer(ACCOUNT + r"[^\n\d]{0,15}?((?:[A-Z]{1,4}[ -]?)?\d[\d -]{4,})", line, re.I):
+            value = re.sub(r"^[a-z]{1,4} (?=\d)", "", m.group(1)).strip(" -")
+            if len(re.sub(r"\D", "", value)) >= 5 and not re.match(r"(?:19|20)\d\d-\d\d-\d\d$", value):
+                at = m.start(1) + m.group(1).index(value)
+                yield i, at, at + len(value), "account"
+        if alone and re.search(ACCOUNT + r"(?:\s(?:number|no\.?|num|id|\#))?\W*$", line, re.I) and len(re.sub(r"\D", "", under)) >= 5:
+            yield i + 1, alone.start(1), alone.end(1), "account"
+        for m in re.finditer(BORN, line, re.I):
+            day = re.compile(r"[^\n\d]{0,14}?(%s)" % A_DAY, re.I).match(line, m.end())
+            if day:
+                yield i, day.start(1), day.end(1), "birth date"
+            elif not line[m.end():].strip(" :"):
+                day = re.match(r"\W*(%s)\W*$" % A_DAY, under, re.I)
+                if day:
+                    yield i + 1, day.start(1), day.end(1), "birth date"
+
+
+MAILS = re.compile(r"(?<![\w.+-])[\w.+-]*\w\s?@\s?\w[\w-]*(?:\s?\.\s?\w[\w-]*)*\s?\.\s?(?:%s|[a-z]{2,4})\b" % ENDINGS, re.I)
 
 
 def redacted(lines):
-    """The lines with what identifies a person blanked. Sign-in codes are
-    found with their neighbours, so all of it is looked up before any is cut."""
-    cut = [[] for _ in lines]
-    for name, finder in (("code", codes), ("phone", phones)):
-        for n, _, shown in finder(lines, None):
-            cut[n - 1].append((shown, name))
+    """The lines with what identifies a person blanked. Looked at again with
+    what was found covered: words that recognition ran together hide one thing
+    behind another. Parts that overlap are cut as one."""
+    cut, now = [[] for _ in lines], [str(x) for x in lines]
+    for _ in range(6):
+        new = [(i, a, b, what) for i, a, b, what in identifying(now)] + [(i, m.start(), m.end(), "email") for i, x in enumerate(now) for m in MAILS.finditer(x)]
+        for name, finder in (("code", codes), ("phone", phones)):
+            for n, _, shown in finder(now, None):
+                new += [(n - 1, m.start(), m.end(), name) for m in re.finditer(re.escape(shown), now[n - 1])]
+        new = [x for x in new if re.search(r"[^\u2588\s]", now[x[0]][x[1]:x[2]])]
+        if not new:
+            break
+        for i, a, b, what in new:
+            cut[i].append((a, b, what))
+            now[i] = now[i][:a] + "\u2588" * (b - a) + now[i][b:]
     out = []
     for i, line in enumerate(lines):
-        line = re.sub(r"(?<![\w.+-])[\w.+-]*\w\s?@\s?\w[\w-]*(?:\s?\.\s?\w[\w-]*)*\s?\.\s?(?:%s|[a-z]{2,4})\b" % ENDINGS, "[email]", line, flags=re.I)
-        for m in reversed(list(cards(line))):
-            line = line[:m.start()] + "[card]" + line[m.end():]
-        line = re.sub(r"(?<![\w-])\d{3}([- ])\d{2}\1\d{4}(?![\w-])", "[SSN]", line)
-        for shown, name in cut[i]:
-            line = line.replace(shown, "[%s]" % name)
+        whole = []
+        for a, b, what in sorted(cut[i], key=lambda x: (x[0], -x[1])):
+            if whole and a < whole[-1][1]:
+                whole[-1][1] = max(whole[-1][1], b)
+            else:
+                whole.append([a, b, what])
+        for a, b, what in reversed(whole):
+            line = line[:a] + "[%s]" % what + line[b:]
         out.append(line)
     return out
 
@@ -2152,6 +2221,11 @@ def nearly(want, line):
     return min(row) <= slips
 
 
+def same_quotes(text):
+    """The keyboard of an iPhone types curly quotes, and a page may have either kind."""
+    return text.translate({0x2018: "'", 0x2019: "'", 0x201a: "'", 0x201c: '"', 0x201d: '"', 0x201e: '"'})
+
+
 def matcher(text, opts):
     if opts.regex:
         try:
@@ -2161,8 +2235,8 @@ def matcher(text, opts):
         return lambda line: bool(pattern.search(line))
     if opts.near:
         return lambda line: nearly(text, line)
-    low = text.lower()
-    return lambda line: low in line.lower()
+    low = same_quotes(text).lower()
+    return lambda line: low in same_quotes(line).lower()
 
 
 def searched(lines, opts):
@@ -3138,7 +3212,7 @@ def log_entries(folder):
     """[(line number, entry or None when that line is damaged)]"""
     try:
         with open(os.path.join(folder, "log.jsonl"), encoding="utf-8", errors="replace") as f:
-            lines = f.read().splitlines()
+            lines = [x for x in f.read().split("\n") if x.strip()]   # splitlines() would cut an entry at a U+2028 in its text
     except FileNotFoundError:
         return []
     except OSError as e:
@@ -3436,7 +3510,9 @@ def calendar_file(events, remind=0):
         else:
             out += ["DTSTART;VALUE=DATE:" + day.strftime("%Y%m%d"), "DTEND;VALUE=DATE:" + (day + datetime.timedelta(days=1)).strftime("%Y%m%d")]
         if remind:
-            out += ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + text, "TRIGGER:-P%dD" % remind, "END:VALARM"]
+            # A whole day begins at midnight: 15 hours before that it is nine in the morning.
+            early = "-P%dD" % remind if at else "-P%sT15H" % ("%dD" % (remind - 1) if remind > 1 else "")
+            out += ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + text, "TRIGGER:" + early, "END:VALARM"]
         out += ["SUMMARY:" + text, "END:VEVENT"]
         say("%s%s  %s" % (day, " " + at if at else "", title))
     folded_ = []
@@ -3986,13 +4062,35 @@ def named_people(words, opts):
     return 0
 
 
+def with_year(value, near):
+    """"01-05" as a whole day: the one that belongs to a page of that day. "By January 5" in a letter of December is next year."""
+    if len(value) == 10:
+        return value
+    for year in (near.year, near.year + 1, near.year - 1):
+        day = a_date(year, int(value[:2]), int(value[3:]))
+        if day and -75 <= (datetime.date.fromisoformat(day) - near).days < 290:
+            return day
+    return a_date(near.year, int(value[:2]), int(value[3:])) or value
+
+
+def day_of(lines, opts, otherwise):
+    """The day a page was written: its first whole date that isn't somebody's birthday."""
+    born = {(i + 1, lines[i][a:b].strip()) for i, a, b, what in identifying(lines) if what == "birth date"}
+    for n, value, shown in dates(lines, opts):
+        if len(value) == 10 and not any(n == m and (shown in x or x in shown) for m, x in born):
+            return datetime.date.fromisoformat(value)
+    return otherwise
+
+
 def coming(opts):
     """Every date something is due, in all that was read, soonest first."""
     today, found = datetime.date.today().isoformat(), []
     for r in saved():
         lines = [tidy(str(x)) for x in r["lines"]]
+        near = day_of(lines, opts, datetime.date.fromtimestamp(int(r.get("when") or time.time())))
         for finder in (deadlines, returns):
             for _, value, line in finder(lines, opts):
+                value = with_year(value, near)
                 if finder is returns:
                     line = "Last day to return it (%s)" % line
                 if len(value) == 10 and value >= today and (value, line) not in [f[:2] for f in found]:
@@ -4167,6 +4265,14 @@ class Pdf:
     def width(text, size, bold=False):
         return sum(HELVETICA[ord(c) - 32] if 32 <= ord(c) < 127 else 600 for c in text) * size / 1000 * (1.07 if bold else 1)
 
+    @staticmethod
+    def said(text):
+        """The letters this font has. A picture letter is named: a "?" in its place would turn what someone said into a question."""
+        text = re.sub("[\u2610\u25a1]", "[ ]", re.sub("[\u2611\u2612\u2713\u2714\u25a0]", "[x]", unicodedata.normalize("NFC", str(text))))
+        text = re.sub("(?:[\U0001f000-\U0001faff\u2600-\u27bf\u2b00-\u2bff\u231a\u231b\u23e9-\u23fa][\ufe0e\ufe0f\u200d\U0001f3fb-\U0001f3ff\u2640\u2642]*)+", "[emoji]", text)
+        text = re.sub("[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060\ufe0e\ufe0f\ufeff]", "", re.sub("[\u2028\u2029\u00a0\u202f]", " ", text))
+        return re.sub("[\u2010\u2011\u2212]", "-", text).encode("cp1252", "replace").decode("latin-1")
+
     def fold(self, text, size, room, bold=False):
         out, line = [], ""
         for word in str(text).split():
@@ -4181,8 +4287,7 @@ class Pdf:
         return out + ([line] if line else [])
 
     def put(self, text, x, y, size, bold=False):
-        shown = printable(str(text)).encode("cp1252", "replace").decode("latin-1")
-        shown = re.sub(r"([\\()])", r"\\\1", shown)
+        shown = re.sub(r"([\\()])", r"\\\1", self.said(text))
         self.pages[-1].append("BT /F%d %g Tf %.1f %.1f Td (%s) Tj ET" % (2 if bold else 1, size, x, y, shown))
 
     def text(self, text, size=10.5, bold=False, indent=0, gap=0):
@@ -4209,7 +4314,7 @@ class Pdf:
         count = len(self.pages)
         for n, page in enumerate(self.pages, 1):
             foot = "%s   page %d of %d" % (self.title, n, count)
-            shown = re.sub(r"([\\()])", r"\\\1", printable(foot).encode("cp1252", "replace").decode("latin-1"))
+            shown = re.sub(r"([\\()])", r"\\\1", self.said(foot))
             page.append("BT /F1 8 Tf %d 30 Td (%s) Tj ET" % (self.EDGE, shown))
         objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b""]
         for name in ("Helvetica", "Helvetica-Bold"):

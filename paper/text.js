@@ -4,6 +4,8 @@ const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "
 const MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 const STREETS = "(?:street|st|avenue|ave|road|rd|boulevard|blvd|drive|dr|lane|ln|court|ct|circle|cir|way|place|pl|highway|hwy|parkway|pkwy|terrace|ter|trail|loop|square|sq)";
 export const tidy = (s) => String(s ?? "").replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u00ad]/g, "").replace(/[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+/g, " ").trim();
+// Small letters and straight quotes, each still at its own place. The iPhone's keyboard types \u201cthis\u201d and don\u2019t; print has either.
+export const low = (s) => { const l = s.toLowerCase(); return (l.length === s.length ? l : [...s].map((c) => c.toLowerCase().length === c.length ? c.toLowerCase() : c).join("")).replace(/[\u2018\u2019\u201b\u02bc\u2032]/g, "'").replace(/[\u201c\u201d\u201e\u201f\u2033]/g, '"'); };
 export const pad = (n, w = 2) => String(n).padStart(w, "0");
 export function isoDay(d = new Date()) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 export function asDate(iso) { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); }
@@ -12,14 +14,16 @@ export function daysUntil(iso, from = isoDay()) { return Math.round((asDate(iso)
 export function longDay(iso, year = true) { return asDate(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}) }); }
 function real(y, m, d) { if (y < 100) y += y < 70 ? 2000 : 1900; const t = new Date(y, m - 1, d); return y >= 1900 && y < 2200 && t.getMonth() === m - 1 && t.getDate() === d ? `${y}-${pad(m)}-${pad(d)}` : ""; }
 
-// [{iso, shown, at}] for every full date in a line; "March 3" without a year takes the year given.
+// The year of a day that was written without one: the year that puts it nearest to `near`, the day of the letter. Letters look ahead: up to nine months on, two and a half back.
+function yearBy(near, m, d) { const y = +near.slice(0, 4); for (const x of [y, y + 1, y - 1]) { const iso = real(x, m, d), n = iso && daysUntil(iso, near); if (iso && n >= -75 && n < 290) return x; } return y; }
+// [{iso, shown, at}] for every full date in a line; "March 3" without a year takes the year given, or is put by the day given ("2026-12-14").
 export function dates(line, year = 0) {
   const out = [], add = (iso, m) => { if (iso && !out.some((o) => m.index < o.at + o.shown.length && o.at < m.index + m[0].length)) out.push({ iso, shown: m[0], at: m.index }); };
   let m, r;
   r = /(?<![\d.])(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/g; while ((m = r.exec(line))) add(real(+m[1], +m[2], +m[3]), m);
   r = /(?<![\w./-])(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})(?![\d/-]|\.\d)/g; while ((m = r.exec(line))) if (m[2] !== "." || m[4].length === 4) add(real(+m[4], +m[1], +m[3]), m);
   r = new RegExp(`\\b(${MONTH})(?:\\. ?| )(\\d{1,2})(?:st|nd|rd|th)?(?:(?:[,.] ?| )(\\d{4}))?(?![\\d:])`, "gi");
-  while ((m = r.exec(line))) if (m[3] || year) add(real(+(m[3] || year), MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1, +m[2]), m);
+  while ((m = r.exec(line))) if (m[3] || year) { const mo = MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1; add(real(+(m[3] || (typeof year === "string" ? yearBy(year, mo, +m[2]) : year)), mo, +m[2]), m); }
   r = new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)? (${MONTH})(?:[.,]{1,2} ?| )(\\d{4})(?!\\d)`, "gi");
   while ((m = r.exec(line))) add(real(+m[3], MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1, +m[1]), m);
   return out.sort((a, b) => a.at - b.at);
@@ -27,14 +31,15 @@ export function dates(line, year = 0) {
 export function times(line) { const out = []; for (const m of line.matchAll(/(?<![\d:.])(\d{1,2})(?::(\d\d))?\s?([ap])\.?\s?m\b\.?|(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/gi)) { let h = +(m[1] ?? m[4]); const min = m[2] ?? m[5] ?? "00"; if (m[3]) { if (h < 1 || h > 12) continue; h = (h % 12) + (/p/i.test(m[3]) ? 12 : 0); } if (+min < 60) out.push(`${pad(h)}:${min}`); } return out; }
 export function amounts(line) {
   const out = [];
-  for (const m of line.matchAll(/(-|\()?\s?\$\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{2})?(?!\d)|(?<![\d.,/:$-])(-)?(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![\d.%]|,\d)/g)) {
-    const v = m[2] ? Number(m[2].replace(/,/g, "") + (m[3] || "")) : Number(m[5].replace(/,/g, "") + "." + m[6]);
-    if (v < 1e9) out.push({ value: (m[1] || m[4]) ? -v : v, shown: m[0].trim(), at: m.index });
+  for (const m of line.matchAll(/([-(])?\s?\$\s?([-(])?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{2})?(?!\d)|(?<![\d.,/:$-])([-(])?(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![\d.%]|,\d)/g)) {
+    const v = m[3] ? Number(m[3].replace(/,/g, "") + (m[4] || "")) : Number(m[6].replace(/,/g, "") + "." + m[7]), rest = line.slice(m.index + m[0].length), sign = [m[1], m[2], m[5]]; // "($5.00)", "(5.00)" and the "5.00-" of a refund are less than nothing; "($25 a month)" isn't
+    const minus = sign.includes("-") || (sign.includes("(") && /^\s?\)/.test(rest)) || /^-(?![\w-])/.test(rest), open = sign.includes("(") && !minus && !m[3] ? 1 : 0;
+    if (v < 1e9) out.push({ value: minus ? -v : v, shown: m[0].trim().slice(open), at: m.index + m[0].search(/\S/) + open });
   }
   return out;
 }
 export const money = (v, sign = "$") => (v < 0 ? "-" : "") + sign + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export function phones(line) { const out = []; for (const m of line.matchAll(/(?<![\w.-])(?:\+?1[ .-]?)?\(?([2-9]\d{2})\)?[ .-]{0,2}([2-9]\d{2})[ .-]?(\d{4})(?![\w-])/g)) if (/[ .()+-]/.test(m[0]) || m[0].length === 10) out.push({ value: `${m[1]}-${m[2]}-${m[3]}`, shown: m[0], at: m.index }); return out; }
+export function phones(line) { const out = []; for (const m of line.matchAll(/(?<![\w.-])(?:\+?1[ .-]?)?\(?([2-9]\d{2})\)?[ .\u2010-\u2015-]{0,3}([2-9]\d{2})[ .\u2010-\u2015-]{0,3}(\d{4})(?![\w-])/g)) if (/[ .()+\u2010-\u2015-]/.test(m[0]) || m[0].length === 10) out.push({ value: `${m[1]}-${m[2]}-${m[3]}`, shown: m[0], at: m.index }); return out; }
 export function emails(line) { return [...line.matchAll(/(?<![\w.+-])[\w.+-]+\s?@\s?\w[\w-]*(?:\.\w[\w-]*)*\.[a-z]{2,10}\b/gi)].map((m) => ({ value: m[0].replace(/\s/g, "").toLowerCase(), shown: m[0], at: m.index })); }
 export function links(line) { return [...line.matchAll(/\b(?:https?:\/\/|www\.)[^\s<>"')\]]+[^\s<>"')\].,;:!?]/gi)].map((m) => ({ value: /^http/i.test(m[0]) ? m[0] : "https://" + m[0], shown: m[0], at: m.index })); }
 export function addresses(lines) {
@@ -60,9 +65,12 @@ export function facts(lines) {
 }
 export const FACT_NAMES = { date: "Dates", time: "Times", amount: "Amounts", percent: "Percents", phone: "Phone numbers", email: "E-mail addresses", link: "Web links", address: "Addresses", person: "People", number: "Reference numbers" };
 
+// The day a page is from: its first full date that isn't someone's birthday, else the day given.
+export function dayOf(lines, else_ = isoDay()) { for (const [i, l] of lines.entries()) for (const d of dates(l)) if (!BORN.test(l.slice(0, d.at)) && !(i && !l.slice(0, d.at).trim() && BORN.test(lines[i - 1]))) return d.iso; return else_; }
+const BORN = /\b(?:date of birth|birth ?date|birthday|d\.?o\.?b\.?|born)\b[^\d]{0,8}$/i;
 // [{iso, what, line}] for dates something is wanted by.
 const WANTS = /\b(?:due|by|before|deadline|expires?|expiration|until|no later than|on or before|ends?|last day|respond|valid thr(?:u|ough)|exp|hearing|appointment|court date|scheduled|return)\b\W*(?:\w+\W+){0,3}$/i;
-export function deadlines(lines, year = new Date().getFullYear()) {
+export function deadlines(lines, year = isoDay()) {
   const out = [];
   lines.forEach((line, i) => { for (const d of dates(line, year)) { let before = line.slice(0, d.at); if (!before.replace(/[ :]/g, "") && i) before = lines[i - 1]; if (WANTS.test(before)) out.push({ iso: d.iso, what: line.length > 12 || !i ? line : tidy(lines[i - 1] + " " + line), line: i, time: times(line)[0] || "" }); } });
   const text = lines.join(" "), first = lines.flatMap((l) => dates(l))[0], m = text.match(/\b(?:returns?|refunds?|exchanges?|returned|refunded|exchanged)\b[^.]{0,60}?\b(\d{1,3})[ -]days?\b/i) || text.match(/\b(\d{1,3})[ -]days?\b[^.]{0,30}?\b(?:returns?|refunds?|exchanges?)\b/i);
@@ -72,25 +80,40 @@ export function deadlines(lines, year = new Date().getFullYear()) {
 
 // ---------------------------------------------------------------- private details
 export const PRIVATE = { ssn: "Social Security numbers", card: "Card numbers", account: "Account numbers", birth: "Dates of birth", phone: "Phone numbers", email: "E-mail addresses", address: "Street addresses", secret: "Passwords and codes", number: "Case and ID numbers", person: "Names after Dear, Mr, Dr ..." };
+// Where a line has card numbers: [[at, length]]. Set out like a card it is one, even when a digit was misread; other long numbers have to add up like one. A number that stands beside another is still found.
+export function cards(t) {
+  const out = [], D = "[ \u2010-\u2015-]"; for (const run of t.matchAll(new RegExp(`(?<![\\w-])\\d(?:${D}?\\d){12,}(?![\\w-])`, "g"))) {
+    const g = [...run[0].matchAll(/\d+/g)]; for (let i = 0; i < g.length; i++) { let digits = "", hit = 0; for (let j = i; j < g.length && digits.length < 20; j++) { digits += g[j][0]; const n = g[j].index + g[j][0].length - g[i].index, x = run[0].slice(g[i].index, g[i].index + n); if ((digits.length >= 13 && digits.length <= 19 && "23456".includes(digits[0]) && luhn(digits)) || CARD.test(x)) hit = [n, j]; } if (hit) { out.push([run.index + g[i].index, hit[0]]); i = hit[1]; } }
+  } return out;
+}
+const CARD = /^[2-6]\d{3}([ \u2010-\u2015-])\d{4}\1\d{4}\1\d{4}$|^3[47]\d\d([ \u2010-\u2015-])\d{6}\2\d{5}$/;
 // [{line, start, end, what}] for what identifies someone.
-export function privateSpans(lines, kinds = ["ssn", "card", "account", "birth", "phone", "email", "address", "secret"], words = []) {
-  const out = [], on = (k) => kinds.includes(k), put = (line, start, len, what) => { if (len > 0) out.push({ line, start, end: start + len, what }); };
+export function privateSpans(lines, kinds = ["ssn", "card", "account", "birth", "phone", "email", "address", "secret"], words = []) { // looked at again with what was found covered: words that the camera ran together hide one thing behind another
+  const out = []; let now = lines; for (let n = 0; n < 6; n++) { const more = privateOnce(now, kinds, words); if (!more.length) break; out.push(...more); now = now.map((t, i) => more.filter((s) => s.line === i).reduce((l, s) => l.slice(0, s.start) + "\u2588".repeat(s.end - s.start) + l.slice(s.end), t)); } return out;
+}
+function privateOnce(lines, kinds, words) {
+  const out = [], on = (k) => kinds.includes(k), put = (line, start, len, what) => { if (len > 0 && /[^\u2588\s]/.test(lines[line].slice(start, start + len))) out.push({ line, start, end: start + len, what }); };
+  const value = /^\W*([A-Z]{0,4}[ -]?\d[\d -]{3,})\W*$/i; // a line that is only a number: what a form has under its label
   lines.forEach((t, i) => {
-    if (on("ssn")) for (const m of t.matchAll(/(?<![\w-])\d{3}([- ])\d{2}\1\d{4}(?![\w-])/g)) put(i, m.index, m[0].length, "ssn");
-    if (on("card")) for (const m of t.matchAll(/(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])/g)) { const d = m[0].replace(/\D/g, ""); if (luhn(d) && "23456".includes(d[0])) put(i, m.index, m[0].length, "card"); }
-    if (on("account")) for (const m of t.matchAll(/\b(?:account|acct|routing|iban|member id|policy)\b[^\n\d]{0,15}(\d[\d -]{4,})/gi)) put(i, m.index + m[0].length - m[1].length, m[1].trimEnd().length, "account");
-    if (on("birth")) for (const m of t.matchAll(/\b(?:date of birth|birth ?date|d\.?o\.?b\.?|born)\b[^\n\d]{0,6}/gi)) for (const d of dates(t.slice(m.index + m[0].length)).slice(0, 1)) put(i, m.index + m[0].length + d.at, d.shown.length, "birth");
+    const next = lines[i + 1] || "";
+    if (on("ssn")) { for (const m of t.matchAll(/(?<![\w-])(?:\d{3}|[xX*]{3})(?:( ?[-\u2010-\u2015.] ?)(?:\d{2}|[xX*]{2}) ?[-\u2010-\u2015.] ?| (?:\d{2}|[xX*]{2}) )\d{4}(?![\w-])/g)) put(i, m.index, m[0].length, "ssn"); for (const m of t.matchAll(/\b(?:ssn|ss ?#|s\.s\.n?\.?|social security(?: (?:number|no\.?|num|#))?)[^\n\d]{0,14}(\d{9})(?!\d)/gi)) put(i, m.index + m[0].length - 9, 9, "ssn"); if (/\b(?:ssn|social security(?: (?:number|no\.?|#))?)\W*$/i.test(t)) { const m = next.match(/^\W*(\d{9})\W*$/); if (m) put(i + 1, next.indexOf(m[1]), 9, "ssn"); } }
+    if (on("card")) for (const [at, n] of cards(t)) put(i, at, n, "card");
+    if (on("account")) { const of = "(?:account|acct|routing|iban|member id|policy)"; for (const m of t.matchAll(new RegExp(`\\b${of}\\b[^\\n\\d]{0,15}?([A-Z]{0,4}[ -]?\\d[\\d -]{4,})`, "gi"))) { const v = m[1].replace(/^[a-z]{1,4} (?=\d)/, "").replace(/^[ -]+/, ""); put(i, m.index + m[0].length - v.length, v.trimEnd().length, "account"); } if (new RegExp(`\\b${of}(?: (?:number|no\\.?|num|id|#))?\\W*$`, "i").test(t)) { const m = next.match(value); if (m) put(i + 1, next.indexOf(m[1]), m[1].trimEnd().length, "account"); } }
+    if (on("birth")) for (const m of t.matchAll(/\b(?:date of birth|birth ?date|birthday|d\.?o\.?b\.?|born)(?![a-z])[^\n\d]{0,14}/gi)) { const at = m.index + m[0].length, here = dates(t.slice(m.index)).slice(0, 1); if (here.length) put(i, m.index + here[0].at, here[0].shown.length, "birth"); else if (!t.slice(at).trim()) for (const d of dates(next).slice(0, 1)) if (!/[A-Za-z]{3}/.test(next.slice(0, d.at))) put(i + 1, d.at, d.shown.length, "birth"); }
     if (on("phone")) phones(t).forEach((p) => put(i, p.at, p.shown.length, "phone"));
     if (on("email")) emails(t).forEach((e) => put(i, e.at, e.shown.length, "email"));
     if (on("secret")) for (const m of t.matchAll(/\b(?:password|passcode|pass|pin|security code|verification code|login code|code)\b\s*(?:is|[:=#])\s*(\S+)/gi)) put(i, m.index + m[0].length - m[1].length, m[1].length, "secret");
     if (on("number")) references(t).forEach((r) => put(i, r.at, r.shown.length, "number"));
     if (on("person")) people(t).forEach((p) => put(i, p.at, p.shown.length, "person"));
-    for (const w of words) { const q = tidy(w).toLowerCase(); if (!q) continue; const low = t.toLowerCase(); for (let at = low.indexOf(q); at >= 0; at = low.indexOf(q, at + q.length)) put(i, at, q.length, "word"); }
+    for (const w of words) { const q = low(tidy(w)); if (!q) continue; const l = low(t); for (let at = l.indexOf(q); at >= 0; at = l.indexOf(q, at + q.length)) put(i, at, q.length, "word"); }
   });
   if (on("address")) addresses(lines).forEach((a) => { put(a.line, a.at, a.next ? lines[a.line].length - a.at : a.value.length > a.shown.length ? lines[a.line].length - a.at : a.shown.length, "address"); if (a.next) put(a.line + 1, 0, lines[a.line + 1].length, "address"); });
   return out;
 }
-export function redactText(lines, kinds, words) { const cut = privateSpans(lines, kinds, words); return lines.map((t, i) => cut.filter((c) => c.line === i).sort((a, b) => b.start - a.start).reduce((s, c) => s.slice(0, c.start) + "\u2588".repeat(Math.max(3, Math.min(12, c.end - c.start))) + s.slice(c.end), t)); }
+export function redactText(lines, kinds, words) { // parts that overlap are one part: cut one after the other they would leave a piece of each other standing
+  const cut = privateSpans(lines, kinds, words).sort((a, b) => a.start - b.start), of = lines.map(() => []); for (const c of cut) { const l = of[c.line], last = l[l.length - 1]; if (last && c.start <= last[1]) last[1] = Math.max(last[1], c.end); else l.push([c.start, c.end]); }
+  return lines.map((t, i) => of[i].reduceRight((s, [a, b]) => s.slice(0, a) + "\u2588".repeat(Math.max(3, Math.min(12, b - a))) + s.slice(b), t));
+}
 
 // ---------------------------------------------------------------- what kind of page
 export function kindOf(lines) {
@@ -176,16 +199,28 @@ export function nearly(a, b) { // 0 to 1
   for (let i = 1; i <= a.length; i++) { const row = [i]; for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = row; }
   return 1 - prev[b.length] / Math.max(a.length, b.length);
 }
-// [{op: "same"|"cut"|"new", text}] word by word (Myers, linear in what changed).
+// The shortest way from one list of numbers to another (Myers): [["same"|"cut"|"new", i, j]], or null when it takes more than `most` steps.
+function steps(A, B, most) {
+  const N = A.length, M = B.length, max = Math.min(N + M, most), V = new Int32Array(2 * max + 3), off = max + 1, trace = []; let done = -1;
+  for (let d = 0; d <= max && done < 0; d++) { trace.push(V.slice(off - d - 1, off + d + 2)); for (let k = -d; k <= d; k += 2) { let x = k === -d || (k !== d && V[off + k - 1] < V[off + k + 1]) ? V[off + k + 1] : V[off + k - 1] + 1, y = x - k; while (x < N && y < M && A[x] === B[y]) { x++; y++; } V[off + k] = x; if (x >= N && y >= M) { done = d; break; } } }
+  if (done < 0) return null; const out = []; let x = N, y = M;
+  for (let d = done; d > 0; d--) { const v = trace[d], o = d + 1, k = x - y, pk = k === -d || (k !== d && v[o + k - 1] < v[o + k + 1]) ? k + 1 : k - 1, px = v[o + pk], py = px - pk; while (x > px && y > py) out.push(["same", --x, --y]); if (x === px) out.push(["new", x, --y]); else out.push(["cut", --x, y]); }
+  while (x > 0 && y > 0) out.push(["same", --x, --y]); return out.reverse();
+}
+// [{op: "same"|"cut"|"new", text}] word by word; two long letters with little in common line by line first, so that a phone has room for it.
 export function diffWords(a, b) {
-  const A = a.match(/\S+|\n/g) || [], B = b.match(/\S+|\n/g) || [], same = (x, y) => x === y || (key(x) && key(x) === key(y) && x.replace(/[\w]/g, "") === y.replace(/[\w]/g, "")), N = A.length, M = B.length, max = Math.min(N + M, 6000), V = new Map([[1, 0]]), trace = [];
-  let done = -1;
-  for (let d = 0; d <= max && done < 0; d++) { trace.push(new Map(V)); for (let k = -d; k <= d; k += 2) { let x = k === -d || (k !== d && (V.get(k - 1) ?? -1) < (V.get(k + 1) ?? -1)) ? V.get(k + 1) ?? 0 : (V.get(k - 1) ?? 0) + 1, y = x - k; while (x < N && y < M && same(A[x], B[y])) { x++; y++; } V.set(k, x); if (x >= N && y >= M) { done = d; break; } } }
-  const ops = []; if (done < 0) return [{ op: "cut", text: a }, { op: "new", text: b }];
-  let x = N, y = M;
-  for (let d = done; d >= 0; d--) { const v = trace[d], k = x - y, pk = k === -d || (k !== d && (v.get(k - 1) ?? -1) < (v.get(k + 1) ?? -1)) ? k + 1 : k - 1, px = d ? v.get(pk) ?? 0 : 0, py = d ? px - pk : 0; while (x > px && y > py && x > 0 && y > 0) { ops.push(["same", B[y - 1]]); x--; y--; } if (d) { if (x === px) { ops.push(["new", B[y - 1]]); y--; } else { ops.push(["cut", A[x - 1]]); x--; } } }
-  ops.reverse(); const out = []; for (const [op, w] of ops) { const l = out[out.length - 1]; if (l && l.op === op) l.text += (w === "\n" || l.text.endsWith("\n") ? "" : " ") + w; else out.push({ op, text: w }); }
-  return out;
+  const A = a.match(/\S+|\n/g) || [], B = b.match(/\S+|\n/g) || [], ids = new Map(), id = (w) => { const k = key(w), n = k ? k + "\0" + w.replace(/[\p{L}\p{N}]/gu, "") : w; if (!ids.has(n)) ids.set(n, ids.size); return ids.get(n); }, X = A.map(id), Y = B.map(id), ops = [];
+  let head = 0, tail = 0; while (head < X.length && head < Y.length && X[head] === Y[head]) head++; while (tail < X.length - head && tail < Y.length - head && X[X.length - 1 - tail] === Y[Y.length - 1 - tail]) tail++;
+  const put = (list, i, j) => { for (const [op, x, y] of list) ops.push([op, op === "cut" ? A[i + x] : B[j + y]]); }, cut = (i, e) => { for (; i < e; i++) ops.push(["cut", A[i]]); }, add = (j, e) => { for (; j < e; j++) ops.push(["new", B[j]]); };
+  for (let i = 0; i < head; i++) ops.push(["same", B[i]]);
+  const ax = X.slice(head, X.length - tail), bx = Y.slice(head, Y.length - tail), whole = steps(ax, bx, 1600); if (whole) put(whole, head, head);
+  else {
+    const lines = (l) => { const out = []; let at = 0; const end = ids.get("\n"); l.forEach((n, i) => { if (n === end || i === l.length - 1) { out.push([at, i + 1]); at = i + 1; } }); return out; }, la = lines(ax), lb = lines(bx), names = new Map(), name = (l, [s, e]) => { const k = l.slice(s, e).join(","); if (!names.has(k)) names.set(k, names.size); return names.get(k); }, way = steps(la.map((r) => name(ax, r)), lb.map((r) => name(bx, r)), 1600);
+    if (!way) { cut(head, X.length - tail); add(head, Y.length - tail); }
+    else for (let n = 0; n < way.length;) { if (way[n][0] === "same") { const [s, e] = lb[way[n][2]]; for (let j = s; j < e; j++) ops.push(["same", B[head + j]]); n++; continue; } const c = [], w = []; while (n < way.length && way[n][0] !== "same") { if (way[n][0] === "cut") c.push(la[way[n][1]]); else w.push(lb[way[n][2]]); n++; } const [cs, ce] = c.length ? [c[0][0], c.at(-1)[1]] : [0, 0], [ws, we] = w.length ? [w[0][0], w.at(-1)[1]] : [0, 0], part = c.length && w.length ? steps(ax.slice(cs, ce), bx.slice(ws, we), 500) : null; if (part) put(part, head + cs, head + ws); else { if (c.length) cut(head + cs, head + ce); if (w.length) add(head + ws, head + we); } }
+  }
+  for (let j = Y.length - tail; j < Y.length; j++) ops.push(["same", B[j]]);
+  const out = []; for (const [op, w] of ops) { const l = out[out.length - 1]; if (l && l.op === op) l.text += (w === "\n" || l.text.endsWith("\n") ? "" : " ") + w; else out.push({ op, text: w }); } return out;
 }
 export function factsChanged(a, b) { const f = (t) => new Map(facts(t).filter((x) => x.kind !== "link").map((x) => [x.kind + "|" + x.value, x])), A = f(a), B = f(b); return { gone: [...A].filter(([k]) => !B.has(k)).map((x) => x[1]), added: [...B].filter(([k]) => !A.has(k)).map((x) => x[1]) }; }
 
@@ -203,14 +238,23 @@ export function bubbles(lines, width, height) {
   }
   return out.map(({ who, text, y0, y1 }) => ({ who, text: tidy(text), cutTop: y0 < height * 0.02, cutEnd: y1 > height * 0.98 }));
 }
+// The order in which screenshots follow each other, by what the end of one and the start of another both show: [0, 2, 1]. As given, when that joins as many.
+export function chatOrder(parts) {
+  const n = parts.length, as = parts.map((_, i) => i); if (n < 2 || n > 60) return as; const joins = (o) => mergeChats(o.map((i) => parts[i])).joined, given = joins(as); if (given === n - 1) return as;
+  const after = as.map((i) => as.map((j) => { if (i === j) return 0; const r = mergeChats([parts[i], parts[j]]); return r.joined ? parts[i].length + parts[j].length - r.messages.length : 0; })), pairs = as.flatMap((i) => as.map((j) => [after[i][j], i, j])).filter((p) => p[0]).sort((a, b) => b[0] - a[0] || Math.abs(a[2] - a[1] - 1) - Math.abs(b[2] - b[1] - 1)), next = new Map(), prev = new Map(), end = (i) => { while (next.has(i)) i = next.get(i); return i; };
+  for (const [, i, j] of pairs) if (!next.has(i) && !prev.has(j) && end(j) !== i) { next.set(i, j); prev.set(j, i); }
+  const out = []; for (const i of as) if (!prev.has(i)) for (let k = i; k !== undefined; k = next.get(k)) out.push(k); return out.length === n && joins(out) > given ? out : as;
+}
 // Several screenshots of one chat, in order, as one conversation: what two of them both show comes once.
 export function mergeChats(parts) {
   let all = [], joined = 0, gaps = 0;
   parts.forEach((part, n) => {
     if (!n) { all = part.map((m) => ({ ...m, shot: 1 })); return; }
-    const same = (a, b, edge) => { if (a.who !== b.who && a.who !== "note" && b.who !== "note") return false; const x = key(a.text), y = key(b.text); return nearly(a.text, b.text) >= 0.82 || (edge && Math.min(x.length, y.length) >= 6 && (x.includes(y) || y.includes(x))); };
+    const same = (a, b, edge) => { if (a.who !== b.who && a.who !== "note" && b.who !== "note") return false; const x = key(a.text), y = key(b.text); return x === y || nearly(a.text, b.text) >= 0.82 || (edge && Math.min(x.length, y.length) >= 6 && (x.includes(y) || y.includes(x))); };
+    // "See you at 5" and "See you at 6" are nearly the same letters and still two messages: where the numbers differ, half of the shared ones have to be exactly the same.
+    const digits = (t) => t.replace(/\D/g, ""), sure = (tail, now) => tail.every((m, i) => digits(m.text) === digits(now[i].text) || nearly(m.text, now[i].text) < 0.82) || tail.filter((m, i) => key(m.text) === key(now[i].text)).length * 2 >= tail.length;
     let best = 0;
-    for (let k = Math.min(all.length, part.length); k > 0 && !best; k--) { const tail = all.slice(-k); if (tail.every((m, i) => same(m, part[i], i === 0 || i === k - 1)) && (k > 1 || key(part[0].text).length >= 4)) best = k; }
+    for (let k = Math.min(all.length, part.length); k > 0 && !best; k--) { const tail = all.slice(-k); if (tail.every((m, i) => same(m, part[i], i === 0 || i === k - 1)) && (k > 1 || key(part[0].text).length >= 4) && sure(tail, part)) best = k; }
     if (best) { joined++; for (let i = 0; i < best; i++) { const a = all[all.length - best + i], b = part[i]; if (b.text.length > a.text.length) a.text = b.text; } } else gaps++;
     if (!best) all.push({ who: "note", text: "(these two screenshots don't overlap)", gap: true, shot: n + 1 });
     all.push(...part.slice(best).map((m) => ({ ...m, shot: n + 1 })));
@@ -220,8 +264,9 @@ export function mergeChats(parts) {
 export function chatFacts(messages) { const c = { me: 0, them: 0, meWords: 0, themWords: 0 }; for (const m of messages) if (m.who !== "note") { c[m.who]++; c[m.who + "Words"] += m.text.split(/\s+/).length; } const last = messages.map((m) => m.who).lastIndexOf("me"), open = messages.slice(last + 1).filter((m) => m.who === "them" && m.text.includes("?")).map((m) => m.text); const end = [...messages].reverse().find((m) => m.who !== "note"); return { ...c, unanswered: open, waiting: end?.who === "them" }; }
 
 // ---------------------------------------------------------------- searching what was read
-export function finder(query, mode = "all") { const words = (query.match(/"[^"]+"|\S+/g) || []).map((w) => w.replace(/"/g, "").toLowerCase()).filter(Boolean); return (text) => { const t = text.toLowerCase(); if (!words.length) return true; return mode === "any" ? words.some((w) => t.includes(w)) : words.every((w) => t.includes(w)); }; }
-export function snippets(lines, query, most = 3) { const words = (query.match(/"[^"]+"|\S+/g) || []).map((w) => w.replace(/"/g, "").toLowerCase()).filter(Boolean); if (!words.length) return lines.slice(0, 2).map((t) => ({ t, hits: [] })); const out = []; for (const t of lines) { const low = t.toLowerCase(), hits = []; for (const w of words) for (let at = low.indexOf(w); at >= 0; at = low.indexOf(w, at + w.length)) hits.push([at, at + w.length]); if (hits.length) { hits.sort((a, b) => a[0] - b[0]); const flat = []; for (const h of hits) { const l = flat[flat.length - 1]; if (l && h[0] <= l[1]) l[1] = Math.max(l[1], h[1]); else flat.push(h); } out.push({ t, hits: flat }); if (out.length >= most) break; } } return out; }
+const wanted = (query) => (low(query).match(/"[^"]+"|\S+/g) || []).map((w) => w.replace(/"/g, "").trim()).filter(Boolean);
+export function finder(query, mode = "all") { const words = wanted(query); return (text) => { if (!words.length) return true; const t = low(text); return mode === "any" ? words.some((w) => t.includes(w)) : words.every((w) => t.includes(w)); }; }
+export function snippets(lines, query, most = 3) { const words = wanted(query); if (!words.length) return lines.slice(0, 2).map((t) => ({ t, hits: [] })); const out = []; for (const t of lines) { const l = low(t), hits = []; for (const w of words) for (let at = l.indexOf(w); at >= 0; at = l.indexOf(w, at + w.length)) hits.push([at, at + w.length]); if (hits.length) { hits.sort((a, b) => a[0] - b[0]); const flat = []; for (const h of hits) { const e = flat[flat.length - 1]; if (e && h[0] <= e[1]) e[1] = Math.max(e[1], h[1]); else flat.push(h); } out.push({ t, hits: flat }); if (out.length >= most) break; } } return out; }
 export function shorten(lines, n = 3) { // the sentences that say the most
   const text = lines.join(" "), all = (text.match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g) || []).map(tidy).filter((s) => s.split(" ").length >= 4); if (all.length <= n) return all;
   const stop = new Set("the a an and or of to in on at for with is are was were be been this that it as by from your you we our i my not no if will can may have has had do does".split(" ")), count = {}; for (const s of all) for (const w of new Set(s.toLowerCase().match(/[a-z]{3,}/g) || [])) if (!stop.has(w)) count[w] = (count[w] || 0) + 1;

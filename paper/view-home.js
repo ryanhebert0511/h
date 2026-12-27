@@ -1,10 +1,10 @@
 // The first screen: put a page on the desk, see what is due, open what was read.
-import { el, btn, link, icon, sheet, guard, pictureUrl, askText, plural, SITE } from "./core.js";
+import { el, btn, link, icon, sheet, guard, small, askText, plural, SITE } from "./core.js";
 import { S, agenda, linesOf, textOf, make, save, understand } from "./model.js";
 import { TOOLS, choose, take, go } from "./app.js";
 import * as T from "./text.js";
 import { INSTALL } from "./commands.js"; import { cloud } from "./cloud.js";
-export const thumb = (doc) => { const t = el("span", { class: "thumb" }, icon({ Chat: "chats", Receipt: "receipts", Form: "forms" }[doc.kind] || "desk")), k = doc.pages.find((p) => p.img)?.img; if (k) pictureUrl(k).then((u) => { if (u) t.replaceWith(el("img", { class: "thumb", src: u, alt: "", loading: "lazy" })); }); return t; };
+export const thumb = (doc) => small(doc.pages.find((p) => p.img)?.img, el("span", { class: "thumb" }, icon({ Chat: "chats", Receipt: "receipts", Form: "forms" }[doc.kind] || "desk")));
 export const about = (doc) => doc.kind === "Receipt" && doc.receipt?.total != null ? `${T.money(doc.receipt.total)}${doc.receipt.date ? ", " + T.longDay(doc.receipt.date) : ""}` : doc.kind === "Chat" && doc.chat ? `${plural(doc.chat.messages.filter((m) => m.who !== "note").length, "message")}` : linesOf(doc).find((l) => l.length > 24 && l !== doc.name)?.slice(0, 74) || plural(linesOf(doc).length, "line");
 export const docRow = (doc) => el("li", {}, el("a", { class: "go", href: `#page--${doc.id}` }, thumb(doc), el("span", { class: "t" }, el("b", {}, doc.name), el("span", { class: "soft small" }, `${doc.kind}. ${about(doc)}`))));
 export function stampOf(iso, done) { const n = T.daysUntil(iso), d = T.asDate(iso); return el("span", { class: `stamp ${done || n < 0 ? "gone" : n <= 7 ? "soon" : ""}` }, el("span", {}, d.toLocaleDateString("en-US", { month: "short" })), el("b", {}, String(d.getDate())), el("span", {}, String(d.getFullYear()))); }

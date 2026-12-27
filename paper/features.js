@@ -1,5 +1,5 @@
-// Written by checks/make_desk.py from ictrl-ocr 2.1's own list: [number, group, what it does]
-export const VERSION = "2.1";
+// Written by checks/make_desk.py from ictrl-ocr 2.2's own list: [number, group, what it does]
+export const VERSION = "2.2";
 export const FEATURES = [
   [1, "Where the text comes from", "pictures (PNG, JPEG, HEIC and more): ictrl-ocr photo.png"],
   [2, "Where the text comes from", "PDF files, every page: ictrl-ocr bill.pdf"],
@@ -96,7 +96,7 @@ export const FEATURES = [
   [93, "What comes out", "--stats: words, lines and how clean the reading looks"],
   [94, "What comes out", "--say: read aloud"],
   [95, "What comes out", "--contact NAME: a contact card with the phones and e-mails found"],
-  [96, "What comes out", "--redact: blanks phones, e-mails, cards, SSNs and codes"],
+  [96, "What comes out", "--redact: blanks phones, e-mails, cards, SSNs, accounts, birthdays and codes"],
   [97, "Doing things", "tap TEXT --app BUNDLE-ID: opens the app and taps that text (iCTRL runner)"],
   [98, "Doing things", "wait TEXT 20 --app BUNDLE-ID: waits up to 20 seconds for it to appear"],
   [99, "Doing things", "rename FILES: proposes names from what they say; --yes does it"],
