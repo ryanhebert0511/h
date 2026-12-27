@@ -83,11 +83,11 @@ def finish(want, folder):
     where = shown(final)
     print("oprun %s is %s at %s" % (version, "updated" if had_one else "installed", where))
     print("")
-    print("Check a key. Start this first, then copy the key in 1Password:")
+    print("Check a key. Copy it in 1Password, then use step 2 on the page, or type:")
     print("  python3 %s --check ANTHROPIC_API_KEY" % where)
     print("")
     print("Run a script with a key, without saving the key:")
-    # Full path: tapping a link leaves a-Shell in another folder, where a bare name is not found.
+    # Full path, so it works from any folder a-Shell happens to be in.
     print("  python3 %s ANTHROPIC_API_KEY %s" % (where, os.path.join(shown(folder), "myscript.py")))
     return 0
 

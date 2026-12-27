@@ -24,7 +24,9 @@ section{background:var(--card);border:1px solid var(--line);border-radius:14px;p
 .btn{display:block;width:100%;text-align:center;text-decoration:none;font:inherit;font-weight:700;border:0;border-radius:12px;padding:.8rem 1rem;margin:.6rem 0 .4rem;background:var(--brass);color:var(--on-brass);cursor:pointer}
 .btn.quiet{background:transparent;color:var(--steel);border:1px solid var(--line);font-weight:600}
 .btn:focus-visible,a:focus-visible{outline:3px solid var(--steel);outline-offset:2px}
-pre{margin:.5rem 0;background:var(--term);color:var(--term-ink);border-radius:10px;padding:.75rem;overflow-x:auto;font:.86rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all}
+pre{margin:.5rem 0;background:var(--term);color:var(--term-ink);border-radius:10px;padding:.75rem;overflow-x:auto;font:.86rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+pre:has(code:empty){display:none}
+.nb{white-space:nowrap}
 code{font:.9em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);border-radius:5px;padding:.05rem .3rem}
 pre code{background:none;padding:0;font-size:1em}
 ul{margin:.4rem 0;padding-left:1.2rem}
@@ -32,13 +34,18 @@ li{margin:.3rem 0}
 .note{color:var(--muted);font-size:.92rem}
 .warn{border-left:4px solid var(--warn);padding-left:.75rem}
 .fp{word-break:break-all;font:.8rem ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
+label{display:block;font-weight:600;margin:.8rem 0 .25rem}
+input{width:100%;font:1rem ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);background:var(--paper);border:1px solid var(--muted);border-radius:10px;padding:.7rem .75rem;min-height:44px}
+input:focus-visible{outline:3px solid var(--steel);outline-offset:1px}
+.bad{color:var(--warn);font-size:.92rem;min-height:1.4em}
+.btn[aria-disabled="true"],.btn:disabled{opacity:.5;pointer-events:none}
 #said,.said{min-height:1.4em;color:var(--good);font-size:.92rem}
 footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
 </style>
 </head>
 <body>
 <main>
-<span class="tag">oprun 2. Tested on a computer, not yet on an iPhone.</span>
+<span class="tag">oprun 2.1. Tested on a computer, not yet on an iPhone.</span>
 <h1>Use a key from 1Password in a-Shell without saving it</h1>
 <p class="lead">oprun hands a key you copy in 1Password to one Python script, for one run. It does not print the key or write it to a file, and it clears the clipboard afterward.</p>
 
@@ -46,34 +53,50 @@ footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
 <div class="step"><span class="num" aria-hidden="true">1</span><div>
 <h2 id="s1">Install</h2>
 <p>On your iPhone, with <a href="https://apps.apple.com/app/id1473805438">a-Shell</a> installed, tap the button. a-Shell opens and installs oprun by itself.</p>
-<a class="btn" id="install" href="ashell:curl%20-fsSL%20https%3A%2F%2Fryanhebert0511.github.io%2Fh%2Foprun%2Finstall.sh%20%7C%20sh">Install oprun in a-Shell</a>
+<a class="btn" id="install" href="ashell:cd%0Acurl%20-fsSL%20https%3A%2F%2Fryanhebert0511.github.io%2Fh%2Foprun%2Finstall.sh%20%7C%20sh">Install oprun in a-Shell</a>
 <p class="note">If the button does nothing, open this page in Safari and tap it there, or copy this line and paste it into a-Shell:</p>
 <pre><code id="line">curl -fsSL https://ryanhebert0511.github.io/h/oprun/install.sh | sh</code></pre>
 <button class="btn quiet" type="button" data-copy="line">Copy the line</button>
 <p id="said" role="status" aria-live="polite"></p>
-<p class="note">Look for the line <code>oprun 2 is installed</code>, or <code>oprun 2 is updated</code> if you had it already. A few tips print below it. If you don't see that line, tap again. Your old copy is safe until a new one has passed.</p>
+<p class="note">Look for the line <code>oprun 2.1 is installed</code>, or <code>oprun 2.1 is updated</code> if you had it already. A few tips print below it. If you don't see that line, tap again. Your old copy is safe until a new one has passed.</p>
 </div></div>
 </section>
 
 <section aria-labelledby="s2">
 <div class="step"><span class="num" aria-hidden="true">2</span><div>
-<h2 id="s2">Check that a key copies</h2>
-<p>Tap the button first. When a-Shell asks, open 1Password, copy your Claude key, come back and press return. Tap <b>Allow Paste</b> if iOS asks.</p>
-<a class="btn" id="check" href="ashell:python3%20~%2FDocuments%2Foprun.py%20--check%20ANTHROPIC_API_KEY">Check my Claude key</a>
-<pre><code>python3 ~/Documents/oprun.py --check ANTHROPIC_API_KEY</code></pre>
-<p class="note">A good result ends with <code>ANTHROPIC_API_KEY looks right</code>. This checks the shape of the key only. It does not ask Claude's servers whether the key works.</p>
+<h2 id="s2">Test your Claude key</h2>
+<ol>
+<li>In 1Password, copy your Claude key.</li>
+<li>Come back here within 90 seconds and tap the button. Tap <b>Allow Paste</b> if iOS asks.</li>
+</ol>
+<a class="btn" id="test" href="ashell:cd%0Apython3%20~%2FDocuments%2Foprun.py%20--test%20ANTHROPIC_API_KEY">Test the key</a>
+<p class="note">A good result says <code>The key works</code>. oprun sends the key to Claude's own servers only, asks for the list of models and sends no message. It does not check how much credit the account has.</p>
+<a class="btn quiet" id="check" href="ashell:cd%0Apython3%20~%2FDocuments%2Foprun.py%20--check%20ANTHROPIC_API_KEY">Check its shape only, without internet</a>
+<p class="note">A good result says <code>ANTHROPIC_API_KEY looks right</code>.</p>
+<p>Or type one of these:</p>
+<pre><code>python3 ~/Documents/oprun.py <span class="nb">--test</span> ANTHROPIC_API_KEY</code></pre>
+<pre><code>python3 ~/Documents/oprun.py <span class="nb">--check</span> ANTHROPIC_API_KEY</code></pre>
 </div></div>
 </section>
 
 <section aria-labelledby="s3">
 <div class="step"><span class="num" aria-hidden="true">3</span><div>
-<h2 id="s3">Run a script with the key</h2>
-<p>Put the key's name first, then the full path to your script. Copy the key when oprun asks.</p>
+<h2 id="s3">Run your own script with a key</h2>
+<p>Save the script in a-Shell's folder (Files, On My iPhone, a-Shell). Fill in these two boxes to make its button. Copy the key first each time, then tap.</p>
+<label for="key">Name of the key</label>
+<input id="key" value="ANTHROPIC_API_KEY" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+<label for="file">Script, plus any words after it</label>
+<input id="file" value="myscript.py" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">
+<p id="why" class="bad" role="status" aria-live="polite"></p>
+<a class="btn" id="mine" href="ashell:cd%0Apython3%20~%2FDocuments%2Foprun.py%20ANTHROPIC_API_KEY%20~%2FDocuments%2Fmyscript.py">Run it in a-Shell</a>
+<pre><code id="minelink">ashell:cd%0Apython3%20~%2FDocuments%2Foprun.py%20ANTHROPIC_API_KEY%20~%2FDocuments%2Fmyscript.py</code></pre>
+<button class="btn quiet" type="button" id="minecopy" data-copy="minelink" data-said="said3" data-into="a Shortcuts Open URLs action">Copy this button's link</button>
+<p id="said3" class="said" role="status" aria-live="polite"></p>
+<p>Or type it:</p>
 <pre><code>python3 ~/Documents/oprun.py ANTHROPIC_API_KEY ~/Documents/myscript.py</code></pre>
 <p>It works for other keys too. Change the name:</p>
 <pre><code>python3 ~/Documents/oprun.py RESEND_API_KEY ~/Documents/myscript.py</code></pre>
-<p class="note">Keep the <code>~/Documents/</code> part. The buttons on this page leave a-Shell in another folder, where the short name alone is not found.</p>
-<p class="note">If a-Shell cannot read the clipboard, add <code>--paste</code> right after <code>oprun.py</code> and paste the key by hand. It will show on screen, so type <code>clear</code> afterward.</p>
+<p class="note">If a-Shell cannot read the clipboard, add <code>--paste</code> right after <code>oprun.py</code> and paste the key by hand. a-Shell saves its screen text when you leave it, so oprun clears the screen as soon as it has read the key. The up arrow may still bring the key back until you close a-Shell.</p>
 </div></div>
 </section>
 
@@ -81,11 +104,11 @@ footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
 <h2 id="s6">Make it quicker</h2>
 <ul>
 <li><b>One-tap copy in 1Password.</b> Open the key, touch and hold its field and choose <b>Pin to Home</b>. After that you copy it from 1Password's Home tab. (<a href="https://support.1password.com/copy-passwords">1Password's steps</a>)</li>
-<li><b>Copy it last.</b> 1Password clears the clipboard after 90 seconds unless you turn that off. If oprun says there is no text to use, copy the key again.</li>
+<li><b>90 seconds.</b> 1Password clears what you copied after that, unless you turn it off. If oprun says there is no text to use, copy the key again.</li>
 <li><b>Fewer Allow Paste questions.</b> After iOS has asked once: Settings, Apps, a-Shell, Paste from Other Apps, <b>Allow</b>. The trade-off is that any a-Shell script can then read your clipboard without asking.</li>
-<li><b>A Home Screen button.</b> In Apple's Shortcuts app, make a shortcut with one <b>Open URLs</b> action, paste the link below into it, then choose <b>Add to Home Screen</b>.</li>
+<li><b>A Home Screen button.</b> In Apple's Shortcuts app, make a shortcut with one <b>Open URLs</b> action, paste a link into it, then choose <b>Add to Home Screen</b>. Use the link from step 3 for your script, or this one for the key test:</li>
 </ul>
-<pre><code id="link">ashell:python3%20~%2FDocuments%2Foprun.py%20--check%20ANTHROPIC_API_KEY</code></pre>
+<pre><code id="link">ashell:cd%0Apython3%20~%2FDocuments%2Foprun.py%20--test%20ANTHROPIC_API_KEY</code></pre>
 <button class="btn quiet" type="button" data-copy="link" data-said="said2" data-into="the Open URLs action">Copy the link</button>
 <p id="said2" class="said" role="status" aria-live="polite"></p>
 </section>
@@ -94,7 +117,7 @@ footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
 <h2 id="s4">What it does and does not do</h2>
 <ul>
 <li>Keeps the key in memory for that one run, then takes it back.</li>
-<li>Never prints the key and never writes it to a file.</li>
+<li>Does not print the key or write it to a file. The test in step 2 sends it to api.anthropic.com and nowhere else. If you paste the key by hand instead of copying it, it also clears the screen, because a-Shell saves that.</li>
 <li>Replaces the clipboard with harmless text after reading the key, and tells you if it could not.</li>
 <li>Refuses text that cannot be the key: a link, several lines, a Claude Admin key, or a key cut short.</li>
 </ul>
@@ -106,8 +129,10 @@ footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
 <h2 id="s7">If something goes wrong</h2>
 <ul>
 <li><code>Not an actual shell</code>: this a-Shell is too old for the install line. Update a-Shell, or paste the line below, which needs no shell. It skips the fingerprint check.</li>
-<li><code>can't open file ... oprun.py</code>: oprun is not installed yet. Do step 1.</li>
-<li><code>there is no file at ...</code>: give the full path to your script, as in step 3.</li>
+<li><code>can't open file ... oprun.py</code>: a-Shell is in another folder, or oprun is not installed. Type <code>cd</code>, press return and try again. If that does not help, do step 1.</li>
+<li>Nothing happens after a tap: a-Shell is still busy with an earlier command. If oprun is waiting, type <code>q</code> and press return.</li>
+<li><code>there is no file at ...</code>: the script is not in a-Shell's Documents folder, or its name is different.</li>
+<li><code>No module named 'anthropic'</code>: Claude's official Python library needs a compiled part, jiter, that has no iPhone version on PyPI. Use a script that calls Claude's web address directly, as claudekey does.</li>
 <li><code>does not match its fingerprint</code>: the site changed a moment ago. Wait ten minutes and tap Install again.</li>
 </ul>
 <pre><code>curl -fsSL https://ryanhebert0511.github.io/h/oprun/oprun.py -o ~/Documents/oprun.py</code></pre>
@@ -121,7 +146,7 @@ footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
 <li><a href="test_oprun.py">test_oprun.py</a> and <a href="test_install.py">test_install.py</a>: the tests, run with made-up keys.</li>
 </ul>
 <p class="note">Fingerprint (SHA-256) of oprun.py:</p>
-<p class="fp" id="fp">24fe299a0d2b4ce2dff65a897a3798ce8207847e3fcb314c1aa4c763642fcec3</p>
+<p class="fp" id="fp">518ea26cc646b325d63d609715ec7b43f6ba28be84dd3b4e34a40ead7ccf6616</p>
 <p class="note">This page sends nothing and loads nothing from other sites. It never asks for a key.</p>
 </section>
 
@@ -138,6 +163,26 @@ footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
     document.body.removeChild(box);
     return done;
   }
+  var key = document.getElementById("key"), file = document.getElementById("file"), why = document.getElementById("why");
+  var mine = document.getElementById("mine"), minelink = document.getElementById("minelink"), minecopy = document.getElementById("minecopy");
+  function problem(name, script) {
+    if (/sk-ant-/.test(name + script) || /^re_.{17}/.test(name)) { return "That looks like a key. Put its name here, never the key itself."; }
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) { return "The key's name can have letters, numbers and _ only, such as ANTHROPIC_API_KEY."; }
+    if (!/^[A-Za-z0-9_][A-Za-z0-9_.\/-]*\.py( [A-Za-z0-9_.\/=-]+)*$/.test(script) || /\.\./.test(script)) { return "Give a script name that ends in .py, then any words. Letters, numbers and . _ - / = only."; }
+    if (/^(.*\/)?claudekey\.py$/.test(script)) { return "claudekey.py needs a word after it, such as: claudekey.py test"; }
+    return "";
+  }
+  function build() {
+    var name = key.value.trim(), script = file.value.trim().replace(/ +/g, " ").replace(/^~\/Documents\//, "");
+    var wrong = problem(name, script);
+    why.textContent = wrong;
+    document.getElementById("said3").textContent = "";
+    minecopy.disabled = !!wrong;
+    if (wrong) { mine.removeAttribute("href"); mine.setAttribute("aria-disabled", "true"); minelink.textContent = ""; return; }
+    var link = "ashell:" + encodeURIComponent("cd\npython3 ~/Documents/oprun.py " + name + " ~/Documents/" + script);
+    mine.href = link; mine.removeAttribute("aria-disabled"); minelink.textContent = link;
+  }
+  key.addEventListener("input", build); file.addEventListener("input", build); build();
   document.addEventListener("click", function (event) {
     var button = event.target.closest ? event.target.closest("[data-copy]") : null;
     if (!button) { return; }

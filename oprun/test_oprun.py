@@ -65,10 +65,10 @@ class Base(unittest.TestCase):
         self.work = os.path.join(self.dir, "my scripts")
         for folder in (self.box, self.bin, self.work, os.path.join(self.box, "queue")):
             os.mkdir(folder)
-        for tool in ("pbpaste", "pbcopy"):
+        for tool in ("pbpaste", "pbcopy", "clear"):
             path = os.path.join(self.bin, tool)
             with open(path, "w") as stream:
-                stream.write(FAKES % sys.executable)
+                stream.write(FAKES % sys.executable if tool != "clear" else "#!/bin/sh\necho x >> \"$BOX/wiped\"\n")
             os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
         self.script("sibling.py", "X = 'sib'\n")
         self.script("s.py", PROBE)
@@ -94,6 +94,13 @@ class Base(unittest.TestCase):
         with open(path, "rb") as stream:
             return stream.read().decode("utf-8", "replace")
 
+    def wiped(self):
+        path = os.path.join(self.box, "wiped")
+        if not os.path.exists(path):
+            return 0
+        with open(path) as stream:
+            return len(stream.readlines())
+
     def reads(self):
         path = os.path.join(self.box, "log")
         if not os.path.exists(path):
@@ -102,12 +109,12 @@ class Base(unittest.TestCase):
             return stream.read().count("pbpaste")
 
     def run_it(self, *args, **kw):
-        typed, tools = kw.pop("typed", ""), kw.pop("tools", True)
+        typed, tools, tool = kw.pop("typed", ""), kw.pop("tools", True), kw.pop("tool", OPRUN)
         env = dict(os.environ, BOX=self.box, WANT=kw.pop("want", KEY), PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
         env.pop("ANTHROPIC_API_KEY", None)
         env["PATH"] = (self.bin + os.pathsep if tools else "") + "/usr/bin:/bin"
         env.update(kw.pop("env", {}))
-        done = subprocess.run([sys.executable, OPRUN] + list(args), input=typed.encode("utf-8"), cwd=kw.pop("cwd", self.work),
+        done = subprocess.run([sys.executable, tool] + list(args), input=typed.encode("utf-8"), cwd=kw.pop("cwd", self.work),
                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
         self.out, self.rc = done.stdout.decode("utf-8", "replace"), done.returncode
         for secret in (KEY, RESEND):
@@ -128,7 +135,8 @@ class Running(Base):
         self.run_it("ANTHROPIC_API_KEY", "s.py", "ANTHROPIC_API_KEY", "a b", "--flag")
         self.assertIn("RAN True ['a b', '--flag'] sib", self.out)
         self.assertEqual((self.rc, self.reads()), (0, 2))
-        self.assertIn("oprun 2", self.out)
+        self.assertIn("oprun 2.1\n", self.out)
+        self.assertEqual(self.wiped(), 0)
         self.assertNotIn("could not be cleared", self.out)
         self.assertEqual(self.clip_now(), "(key cleared by oprun)")
 
@@ -265,8 +273,136 @@ class Waiting(Base):
     def test_key_pasted_at_the_wait_line(self):
         self.clip(CMD)
         self.run_it("ANTHROPIC_API_KEY", "s.py", "ANTHROPIC_API_KEY", typed=KEY + "\n")
-        self.assertIn("visible above", self.out)
+        self.assertIn("The screen was cleared", self.out)
+        self.assertEqual(self.wiped(), 1)
         self.assertIn("RAN True", self.out)
+
+    def test_part_of_a_key_or_an_unknown_key_is_wiped_too(self):
+        for name, typed, times in (("ANTHROPIC_API_KEY", KEY[:30], 1), ("MY_TOKEN", RESEND, 1), ("MY_TOKEN", "a1b2c3d4", 1),
+                                   ("ANTHROPIC_API_KEY", "ok done", 0), ("ANTHROPIC_API_KEY", "", 0)):
+            self.setUp()
+            self.clip(CMD)
+            self.run_it(name, "s.py", typed=typed + "\nq\n")
+            self.assertEqual((self.rc, self.wiped()), (1, times), typed)
+
+    def test_restart_advice_is_given_once(self):
+        self.clip(CMD, CMD, KEY)
+        self.run_it("ANTHROPIC_API_KEY", "s.py", "ANTHROPIC_API_KEY", typed="\n\n")
+        self.assertEqual(self.out.count("just start oprun again"), 1)
+        self.setUp()
+        self.clip(KEY)
+        self.run_it("ANTHROPIC_API_KEY", "s.py", "ANTHROPIC_API_KEY")
+        self.assertNotIn("restarts", self.out)
+        self.assertNotIn("press return", self.out)
+        self.assertIn("RAN True", self.out)
+
+    def test_real_test_uses_the_copied_key_and_only_the_right_address(self):
+        import http.server
+        import threading
+        seen = []
+        plan = {}
+
+        class Server(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                seen.append((self.path, self.headers.get("x-api-key"), self.headers.get("anthropic-version")))
+                self.send_response(plan["status"])
+                if plan["status"] in (301, 302, 307):
+                    self.send_header("location", "/elsewhere")
+                self.end_headers()
+                self.wfile.write(plan["body"])
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        with open(OPRUN) as stream:
+            source = stream.read()
+        self.assertEqual(source.count("https://api.anthropic.com/v1/models?limit=1"), 1)
+        self.assertEqual(sorted(set(re.findall(r"https?://[a-z.]+", source))),
+                         ["https://api.anthropic.com", "https://platform.claude.com"])
+        practice = os.path.join(self.dir, "practice.py")
+        with open(practice, "w") as stream:
+            stream.write(source.replace("https://api.anthropic.com/", "http://127.0.0.1:%d/" % server.server_address[1]))
+        good = b'{"data": [], "has_more": false}'
+        for status, body, rc, words in ((200, good, 0, "The key works"), (200, b"<html>sign in</html>", 1, "no usable answer"),
+                                        (200, b"[]", 1, "no usable answer"), (200, b"7", 1, "no usable answer"), (200, b"\xff", 1, "no usable answer"),
+                                        (401, b"{}", 1, "does not work"), (402, b"{}", 1, "billing problem"), (403, b"", 1, "error 403"),
+                                        (429, b"", 1, "error 429"), (529, b"", 1, "error 529"), (302, b"", 1, "error 302"), (307, b"", 1, "error 307")):
+            self.setUp()
+            self.clip(KEY)
+            plan.update(status=status, body=body)
+            del seen[:]
+            self.run_it("--test", "ANTHROPIC_API_KEY", tool=practice, env={"no_proxy": "127.0.0.1"})
+            self.assertEqual(self.rc, rc, self.out)
+            self.assertIn(words, self.out)
+            self.assertEqual(seen, [("/v1/models?limit=1", KEY, "2023-06-01")])
+            self.assertNotIn(KEY, self.out)
+            self.assertEqual(self.clip_now(), "(key cleared by oprun)")
+        for name in ("json.py", "ssl.py", "certifi.py", "socket.py"):  # your own files must not get in the way
+            with open(os.path.join(self.dir, name), "w") as stream:
+                stream.write("raise SystemExit('WRONG FILE')\n")
+        practice_too = os.path.join(self.dir, "practice.py")
+        with open(practice) as old, open(practice_too, "w") as stream:
+            stream.write(old.read())
+        plan.update(status=200, body=good)
+        self.clip(KEY)
+        os.remove(os.path.join(self.box, "copied"))
+        self.run_it("--test", "ANTHROPIC_API_KEY", tool=practice_too, env={"no_proxy": "127.0.0.1"})
+        self.assertIn("The key works", self.out)
+        self.setUp()
+        self.clip(KEY)
+        server.shutdown()
+        server.server_close()
+        self.run_it("--test", "ANTHROPIC_API_KEY", tool=practice, env={"no_proxy": "127.0.0.1"})
+        self.assertEqual(self.rc, 1)
+        self.assertIn("no usable answer", self.out)
+        self.assertNotIn("Traceback", self.out)
+
+    def test_stops_when_claudekey_would_use_its_saved_key(self):
+        home = os.path.join(self.dir, "home")
+        folder = os.path.join(home, "Documents", ".claudekey")
+        os.makedirs(folder)
+        tool = os.path.join(home, "Documents", "claudekey.py")
+        with open(tool, "w") as stream:
+            stream.write("print('RAN')\n")
+        self.clip(KEY)
+        self.run_it("ANTHROPIC_API_KEY", tool, "test", env={"HOME": home})
+        self.assertIn("RAN", self.out)
+        with open(os.path.join(folder, "key"), "w") as stream:
+            stream.write("x")
+        self.run_it("ANTHROPIC_API_KEY", tool, "test", env={"HOME": home})
+        self.assertEqual(self.rc, 2)
+        self.assertNotIn("RAN", self.out)
+        self.assertIn("uses that one instead", self.out)
+        os.remove(os.path.join(self.box, "copied"))  # the key is copied again
+        self.clip(KEY)
+        self.run_it("ANTHROPIC_API_KEY", "s.py", "ANTHROPIC_API_KEY", env={"HOME": home})
+        self.assertIn("RAN True", self.out)
+
+    def test_short_name_is_found_in_documents(self):
+        home = os.path.join(self.dir, "home")
+        documents, elsewhere = os.path.join(home, "Documents"), os.path.join(self.dir, "elsewhere")
+        os.makedirs(os.path.join(documents, "sub"))
+        os.mkdir(elsewhere)
+        for name, word in (("mine.py", "DOCS"), (os.path.join("sub", "deep.py"), "DEEP")):
+            with open(os.path.join(documents, name), "w") as stream:
+                stream.write("print('RAN', '%s', __file__)\n" % word)
+        for args, words in ((("mine.py",), "RAN DOCS"), (("sub/deep.py",), "RAN DEEP"), (("~/Documents/mine.py",), "RAN DOCS")):
+            self.clip(KEY)
+            self.run_it("ANTHROPIC_API_KEY", *args, cwd=elsewhere, env={"HOME": home})
+            self.assertIn(words, self.out)
+            os.remove(os.path.join(self.box, "copied"))
+        with open(os.path.join(elsewhere, "mine.py"), "w") as stream:
+            stream.write("print('RAN HERE')\n")
+        self.run_it("ANTHROPIC_API_KEY", "mine.py", cwd=elsewhere, env={"HOME": home})
+        self.assertIn("RAN HERE", self.out)
+        self.run_it("ANTHROPIC_API_KEY", "/nope/mine.py", cwd=elsewhere, env={"HOME": home})
+        self.assertIn("no file at /nope/mine.py", self.out)
+        self.run_it("ANTHROPIC_API_KEY", "gone.py", cwd=elsewhere, env={"HOME": home})
+        self.assertIn("no file at %s" % os.path.join(elsewhere, "gone.py"), self.out)
 
     def test_stray_words_are_never_taken_as_a_key(self):
         self.clip(CMD, RESEND)
@@ -310,7 +446,10 @@ class Refusing(Base):
                             (("--paste", "ANTHROPIC_API_KEY"), "myscript.py"), (("--check",), "myscript.py"),
                             (("ANTHROPIC_API_KEY", "nope.py"), "no file at"), (("ANTHROPIC_API_KEY", "folder.py"), "no file at"),
                             (("A B", "s.py"), "key's name"), (("9A", "s.py"), "key's name"), (("A=b", "s.py"), "key's name"),
-                            ((KEY, "s.py"), "key's name")):
+                            ((KEY, "s.py"), "has the key itself in it"), ((RESEND + "x" * 9, "s.py"), "has the key itself in it"),
+                            (("--check", KEY), "replace that key"), (("ANTHROPIC_API_KEY=" + KEY, "s.py"), "replace that key"),
+                            (("ANTHROPIC_API_KEY", KEY), "replace that key"), (("--test", KEY), "replace that key"),
+                            (("--test", "RESEND_API_KEY"), "--test knows ANTHROPIC_API_KEY only"), (("--test",), "python3 oprun.py --test")):
             self.run_it(*args)
             self.assertIn(words, self.out)
             self.assertEqual((self.rc, self.reads()), (2, 0), args)
@@ -348,8 +487,9 @@ class Clipboard(Base):
         self.assertNotIn("Copy ANTHROPIC", self.out)
         self.run_it("--paste", "ANTHROPIC_API_KEY", "s.py", "ANTHROPIC_API_KEY", tools=False, typed=KEY + "\n")
         self.assertIn("RAN True", self.out)
-        self.assertIn("visible above", self.out)
-        self.assertIn("could not be cleared", self.out)
+        self.assertIn("The screen was cleared", self.out)
+        self.assertIn("type  clear  before you leave a-Shell", self.out)
+        self.assertIn("clipboard could not be cleared", self.out)
 
     def test_paste_mode(self):
         for typed, words in (("\n", "no text to use"), ("", "no text to use"), ("nope\n", "should start with")):
@@ -357,8 +497,11 @@ class Clipboard(Base):
             self.assertIn(words, self.out)
             self.assertNotIn("Traceback", self.out)
             self.assertEqual((self.rc, self.reads()), (1, 0))
+        self.assertEqual(self.wiped(), 1)  # only the time something was typed
         self.run_it("--paste", "MY_TOKEN", "s.py", "MY_TOKEN", typed=RESEND + "\n", want=RESEND)
         self.assertIn("RAN True", self.out)
+        self.assertEqual(self.wiped(), 2)
+        self.assertLess(self.out.index("The screen was cleared"), self.out.index("looks right"))
 
 
 class Inside(unittest.TestCase):

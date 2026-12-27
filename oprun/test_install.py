@@ -87,7 +87,7 @@ class Install(unittest.TestCase):
                 code, out = self.install(shell)
                 self.assertEqual((code, self.files()), (0, ["oprun.py"]), out)
                 self.assertEqual(sha(read("oprun.py", "rb")), sha(slurp(os.path.join(self.docs, "oprun.py"), "rb")))
-                self.assertIn("oprun 2 is installed at ~/Documents/oprun.py", out)
+                self.assertIn("oprun 2.1 is installed at ~/Documents/oprun.py", out)
                 self.assertIn("python3 ~/Documents/oprun.py --check ANTHROPIC_API_KEY", out)
                 self.assertNotIn("Traceback", out)
 
@@ -95,7 +95,7 @@ class Install(unittest.TestCase):
         self.install()
         code, out = self.install()
         self.assertEqual((code, self.files()), (0, ["oprun.py"]), out)
-        self.assertIn("oprun 2 is updated at", out)
+        self.assertIn("oprun 2.1 is updated at", out)
 
     def test_older_copy_is_replaced(self):
         with open(os.path.join(self.docs, "oprun.py"), "w") as handle:
@@ -177,7 +177,7 @@ class Install(unittest.TestCase):
     def test_wrong_failure_code_from_curl_does_not_stop_a_good_install(self):
         code, out = self.install(curl_says=1)
         self.assertEqual((code, self.files()), (0, ["oprun.py"]), out)
-        self.assertIn("oprun 2 is installed", out)
+        self.assertIn("oprun 2.1 is installed", out)
 
     def test_wrong_success_code_from_curl_does_not_hide_a_failure(self):
         for name in ("oprun.py", "oprun.new", "oprun-finish.py"):
@@ -190,7 +190,7 @@ class Install(unittest.TestCase):
 
     def failed_cleanly(self, out):
         lines = [l for l in out.splitlines() if not l.startswith("curl: ") and "retry" not in l]
-        self.assertEqual(lines, ["Downloading oprun 2 ...", "The download failed, so nothing was changed.",
+        self.assertEqual(lines, ["Downloading oprun 2.1 ...", "The download failed, so nothing was changed.",
                                  "Check the internet connection, then paste the line again."])
 
     def test_leftovers_are_never_used_when_offline(self):
@@ -218,6 +218,8 @@ class Install(unittest.TestCase):
         code, out = self.install()
         lines = [l.strip() for l in out.splitlines() if l.startswith("  python3 ")]
         self.assertEqual(len(lines), 2, out)
+        self.assertEqual([re.findall(r"\S+\.py", line) for line in lines],
+                         [["~/Documents/oprun.py"], ["~/Documents/oprun.py", "~/Documents/myscript.py"]])
         with open(os.path.join(self.docs, "myscript.py"), "w") as handle:
             handle.write("import os\nprint('ran', len(os.environ['ANTHROPIC_API_KEY']))\n")
         tools, clip = os.path.join(self.box, "bin"), os.path.join(self.box, "clip")
@@ -293,10 +295,12 @@ class Published(unittest.TestCase):
         self.assertEqual(re.findall(r'id="fp">([0-9a-f]{64})<', read("index.html")), [real])
 
     def test_version_matches_everywhere(self):
-        version = re.search(r'^VERSION = "(\w+)"$', read("oprun.py"), re.M).group(1)
+        version = re.search(r'^VERSION = "([\w.]+)"$', read("oprun.py"), re.M).group(1)
         self.assertIn('echo "Downloading oprun %s ..."' % version, read("install.sh"))
         self.assertIn("oprun %s is installed" % version, read("index.html"))
         self.assertIn("tool version %s." % version, read("README.md"))
+        self.assertIn("<span class=\"tag\">oprun %s. Tested" % version, read("index.html"))
+        self.assertTrue(read("oprun.py").split("\n")[1].startswith('"""oprun %s: ' % version))
 
     def test_install_script_fits_a_shell_inside_the_app(self):
         lines = [l for l in read("install.sh").splitlines() if l.strip() and not l.lstrip().startswith("#")]
@@ -312,11 +316,13 @@ class Published(unittest.TestCase):
     def test_page_buttons_run_the_documented_lines(self):
         page = read("index.html")
         links = [urllib.parse.unquote(l[len("ashell:"):]) for l in re.findall(r'href="(ashell:[^"]+)"', page)]
-        check = "python3 ~/Documents/oprun.py --check ANTHROPIC_API_KEY"
-        self.assertEqual(links, [LINE, check])
-        shortcut = re.search(r'<code id="link">ashell:([^<]+)</code>', page).group(1)
-        self.assertEqual(urllib.parse.unquote(shortcut), check)
-        self.assertRegex(shortcut, r"^[A-Za-z0-9%~_.-]+$")
+        run = "cd\npython3 ~/Documents/oprun.py "
+        self.assertEqual(links, ["cd\n" + LINE, run + "--test ANTHROPIC_API_KEY", run + "--check ANTHROPIC_API_KEY",
+                                 run + "ANTHROPIC_API_KEY ~/Documents/myscript.py"])
+        shown = re.findall(r'<code id="(?:link|minelink)">ashell:([^<]+)</code>', page)
+        self.assertEqual([urllib.parse.unquote(s) for s in shown], [links[3], links[1]])
+        for text in shown:
+            self.assertRegex(text, r"^[A-Za-z0-9%~_.-]+$")
         self.assertIn('<code id="line">%s</code>' % LINE, page)
         self.assertIn("    " + LINE, read("README.md"))
         self.assertIn("#   " + LINE, read("install.sh"))
@@ -332,7 +338,8 @@ class Published(unittest.TestCase):
 
     def test_every_command_shown_uses_full_paths(self):
         for name in ("index.html", "README.md"):
-            commands = re.findall(r"(?:<pre><code[^>]*>|^    )(python3 [^<\n]*)", read(name), re.M)
+            plain = re.sub(r"</?span[^>]*>", "", read(name))
+            commands = re.findall(r"(?:<pre><code[^>]*>|^    )(python3 [^<\n]*)", plain, re.M)
             commands = [c for c in commands if "test_" not in c]
             self.assertGreaterEqual(len(commands), 3, name)
             for command in commands:
@@ -344,12 +351,19 @@ class Published(unittest.TestCase):
         page = read("index.html")
         ids = re.findall(r'\sid="([^"]+)"', page)
         self.assertEqual(len(ids), len(set(ids)))
+        places = []
         for button in re.findall(r"<button[^>]+data-copy[^>]+>", page):
             self.assertIn(re.search(r'data-copy="([^"]+)"', button).group(1), ids)
             said = re.search(r'data-said="([^"]+)"', button)
             self.assertIn(said.group(1) if said else "said", ids)
-        for label in re.findall(r'aria-labelledby="([^"]+)"', page):
+            places.append(said.group(1) if said else "said")
+        self.assertEqual(len(places), len(set(places)), "two buttons share one message")
+        self.assertEqual(sorted(places), sorted(i for i in ids if re.match(r"said\d*$", i)))
+        for label in re.findall(r'(?:aria-labelledby|for)="([^"]+)"', page):
             self.assertIn(label, ids)
+        self.assertEqual(re.findall(r'class="num"[^>]*>(\d)<', page), ["1", "2", "3"])
+        for tag in ("section", "div", "ol", "ul", "a", "p", "pre", "code", "button", "b"):
+            self.assertEqual(len(re.findall(r"<%s[ >]" % tag, page)), page.count("</%s>" % tag), tag)
 
     def test_no_real_looking_key_in_any_file(self):
         for name in sorted(os.listdir(HERE)):
