@@ -4,13 +4,40 @@ import json
 
 import ocr_plus as o
 
-job = {}
+job, lib, prints = {}, {}, {}      # the file being read; every file kept, as JSON text; the picture prints of the kept ones
 
 
 def begin():
-    """A new batch."""
+    """The next file."""
     job.clear()
-    job.update(screens=[], odd=[], errors=[], skipped=[], prints=[], gen=None, name="", pics=[], videos=[], mark=(0, 0, 0), small=None, reader=None)
+    job.update(screens=[], odd=[], errors=[], skipped=[], print=None, gen=None, name="", pics=[], videos=[], mark=(0, 0, 0), small=None, reader=None)
+
+
+def taken():
+    """What the file just read gave, as JSON to keep. A later visit hands it back with keep()."""
+    d = {k: job[k] for k in ("screens", "odd", "errors", "skipped", "videos")}
+    if job["print"] and job["screens"]:
+        d["print"] = [round(x, 1) for x in job["print"]]
+    begin()
+    return json.dumps(d, default=lambda x: sorted(x) if isinstance(x, (set, frozenset)) else str(x))
+
+
+def keep(rid, text):
+    lib[rid] = text
+    p = json.loads(text).get("print") if '"print"' in text else None
+    if p:
+        prints[rid] = p
+
+
+def drop(rid):
+    lib.pop(rid, None)
+    prints.pop(rid, None)
+
+
+def clear():
+    lib.clear()
+    prints.clear()
+    begin()
 
 
 def _opts(name, head, modified):
@@ -61,10 +88,10 @@ def start(rgb, w, h, name, head, modified):
             job["odd"].append({"file": name, "why": "this picture is sideways or not a phone screenshot"})
             return None
         pr = o.small_print(im)
-        if any(sum(abs(a - b) for a, b in zip(pr, q)) / len(pr) < 0.35 and max(abs(a - b) for a, b in zip(pr, q)) < 14 for q in job["prints"]):
+        if any(sum(abs(a - b) for a, b in zip(pr, q)) / len(pr) < 0.35 and max(abs(a - b) for a, b in zip(pr, q)) < 14 for q in prints.values()):
             job["skipped"].append(name)
             return None
-        job["prints"].append(pr)
+        job["print"] = list(pr)
         return _open(im, name, _opts(name, head, modified))
     except Exception as e:
         job["errors"].append((name, str(e) or e.__class__.__name__))
@@ -179,23 +206,202 @@ def join(offsets, name, modified):
         return None
 
 
+def _low(x):
+    return str(x or "").strip().lower()
+
+
+def _fix(screens, fixes, number, now):
+    """What he put right by hand, in the order he did it: a name, who said a line, its words, or a line that should go."""
+    for f in fixes:
+        app, name, do = _low(f.get("app")), _low(f.get("name")), f.get("do")
+        for s in screens:
+            if _low(s.get("app")) != app and s["type"] == "chat":
+                continue
+            if s["type"] != "chat":
+                for r in s["rows"] if do == "rename" else ():
+                    if _low(r.get("name")) == name and _low(r.get("app") or s.get("app")) == app:
+                        r.update(name=f["to"], hidden_name=False, name_missing=False)
+                continue
+            if _low(s["name"] or "Unknown") != name:
+                continue
+            if do == "rename":
+                s["name"] = f["to"]
+                continue
+            stay = []
+            for m in s["messages"]:
+                if m["text"] == f.get("was") and m["side"] == f.get("side") and (not f.get("ts") or m["ts"] == f["ts"]):
+                    if do == "drop":
+                        continue
+                    m["needs_review"] = False
+                    if do == "side":
+                        m["side"] = f["to"]
+                    elif do == "text":
+                        m.update(text=f["to"], raw=f["to"], kind="text", flags=[])
+                        m.pop("event", None)
+                        o.annotate(m, number, o.when_dt(m["ts"]) or now)
+                stay.append(m)
+            s["messages"] = stay
+
+
+def _name_all(res):
+    """A name to show and a lasting key for everyone. The program numbers two people of one name; here a number is only shown when they are in the same app."""
+    seen, info = {}, {}
+    for c in res["chats"]:
+        k = "%s|%s" % (_low(c["app"]), _low(c["name"]))
+        n = seen[k] = seen.get(k, 0) + 1
+        c["show"] = c["name"] if n == 1 else "%s %d" % (c["name"], n)
+        c["pk"] = k if n == 1 else "%s|%s" % (k, c.get("key") or n)
+        info[(c["app"], c["label"])] = c
+    for r in res["inbox"]:
+        who = r["person"] or r["label"]
+        c = info.get((r["app"], who))
+        r["show"], r["pk"] = (c["show"], c["pk"]) if c else (who, "%s|%s" % (_low(r["app"]), _low(who)))
+    for part in ("waiting", "quiet", "alone", "news"):
+        for i in res[part]:
+            c = info.get((i["app"], i["name"]))
+            i["show"], i["pk"] = (c["show"], c["pk"]) if c else (i["name"], "%s|%s" % (_low(i["app"]), _low(i["name"])))
+
+
+def _people(res, aliases):
+    """One entry for each person: the chats and inbox rows that are theirs, in every app."""
+    chats = res["chats"]
+    at = {id(c): i for i, c in enumerate(chats)}
+    out, home = [], {}
+
+    def new(name):
+        out.append({"name": name, "chats": [], "rows": [], "numbers": [], "apps": [], "keys": []})
+        return out[-1]
+    for g in o.same_people([c for c in chats if not c.get("group")], aliases):
+        nums, p = {}, new(g[0]["show"])
+        for c in g:
+            for n in c["numbers"]:
+                nums.setdefault(n["e164"], n)
+            if c.get("number") and c["number"] not in nums:
+                d = o.digits_only(c["number"])[-10:]
+                nums[c["number"]] = dict({"e164": c["number"], "pretty": "%s-%s-%s" % (d[:3], d[3:6], d[6:]) if len(d) == 10 else c["number"], "check": False}, **o.phone_facts(c["number"]))
+            home[c["pk"]] = p
+        p.update(chats=[at[id(c)] for c in g], numbers=list(nums.values()))
+    for i, r in enumerate(res["inbox"]):
+        if not r["person"] and (r["hidden_name"] or r["name_missing"] or r.get("assistant") or r.get("group")):
+            continue
+        if r["pk"] not in home:
+            home[r["pk"]] = new(r["show"])
+        home[r["pk"]]["rows"].append(i)
+    for i in res["waiting"] + res["quiet"] + res["alone"]:          # someone kept from version 3 has no chat here
+        if i["pk"] not in home:
+            home[i["pk"]] = new(i["show"])
+            home[i["pk"]].update(apps=[i["app"]], keys=[i["pk"]])
+    for p in out:
+        for x in [chats[i] for i in p["chats"]] + [res["inbox"][i] for i in p["rows"]]:
+            if x["app"] not in p["apps"]:
+                p["apps"].append(x["app"])
+            if x["pk"] not in p["keys"]:
+                p["keys"].append(x["pk"])
+        p["keys"] += ["tel:" + n["e164"] for n in p["numbers"]]
+    return out
+
+
 def finish(settings):
-    """Everything read so far -> JSON for the page."""
+    """Every file kept -> JSON for the page."""
     c = json.loads(settings)
     now = datetime.datetime.fromisoformat(c["now"])
-    opts = o.default_opts(my_number=c.get("my_number", ""), ignore=c.get("ignore", []))
-    res, hist = o.wrap_up(o.join_sources(job["screens"]), job["errors"], job["skipped"], job["odd"], opts, now, c.get("history") or {})
-    res["videos"] = job["videos"]
+    number, aliases = c.get("my_number", ""), {k: v for k, v in (c.get("aliases") or {}).items() if isinstance(v, list)}
+    opts = o.default_opts(my_number=number, ignore=c.get("ignore", []), my_names=c.get("my_names", []), usernames=c.get("usernames") or {})
+    screens, videos, odd, errors, skipped, src = [], [], [], [], [], []
+    for rid, text in lib.items():
+        d = json.loads(text)
+        for s in d["screens"]:
+            s["messages" if s["type"] == "chat" else "rows"] = s.get("messages" if s["type"] == "chat" else "rows") or []
+        screens += d["screens"]
+        videos += d["videos"]
+        src += [rid] * len(d["videos"])
+        odd += d["odd"]
+        errors += [tuple(e) for e in d["errors"]]
+        skipped += d["skipped"]
+    last = ""
+    for s in screens:                       # an older screenshot added later still goes before the newer ones
+        last = s["_at"] = s.get("shot") or last
+    screens.sort(key=lambda s: s.pop("_at"))
+    _fix(screens, c.get("fixes") or [], number, now)
+    old = c.get("carried") or []
+    res, _ = o.wrap_up(o.join_sources(screens), errors, skipped, odd, opts, now, {"people": old} if old else None)
+    res["videos"] = videos
+    names = {str(k).lower(): v for k, v in (c.get("usernames") or {}).items()}
     for i in res["waiting"]:
-        i["links"] = [list(x) for x in o.tap_links(i["app"], i.get("number", ""))]
-    late = o.due([dict(i, nudged=0) for i in res["waiting"]], int(c.get("remind") or 3))
-    return json.dumps({"result": o.slim(res), "history": hist, "report": o.report(res, job["errors"]),
-                       "waiting": "\n".join(o.waiting_lines(res["waiting"])), "vcf": o.vcard(res), "ics": o.calendar(res), "csv": o.to_csv(res),
-                       "timeline": "\n".join(o.timeline_lines(res)).strip(), "people": o.timelines(res), "late": len(late), "clips": [{"words": o.video_words(v), "srt": o.video_srt(v), "clocks": [o.clock(x["t"]) for x in v["lines"]]} for v in job["videos"]], "reminder": o.reminder_ics(late, now)})
+        i["links"] = [list(x) for x in o.tap_links(i["app"], i.get("number", ""), names.get(_low(i["name"]), ""))]
+    for x in res["chats"]:
+        x["links"] = [] if x["stop"] or x.get("group") else [list(y) for y in o.tap_links(x["app"], x.get("number") or (x["numbers"][0]["e164"] if x["numbers"] else ""), names.get(_low(x["name"]), ""))]
+    _name_all(res)
+    people = _people(res, aliases)
+    gone = set(c.get("done") or [])
+    left = [i for i in res["waiting"] if "%s|%s" % (i["pk"], i["last"]) not in gone]
+    late = o.due([dict(i, nudged=0) for i in left], int(c.get("remind") or 3))
+    out = dict(res, waiting=left)
+    return json.dumps({"result": o.slim(res), "people": people, "report": o.report(out, errors), "waiting": "\n".join(o.waiting_lines(left)), "vcf": o.vcard(res), "ics": o.calendar(res),
+                       "csv": o.to_csv(out), "timeline": "\n".join(o.timeline_lines(res, aliases)).strip(), "late": len(late), "reminder": o.reminder_ics(late, now),
+                       "clips": [{"from": rid, "words": o.video_words(v), "srt": o.video_srt(v), "clocks": [o.clock(x["t"]) for x in v["lines"]]} for v, rid in zip(videos, src)]})
 
 
-def answered(history, name):
-    """He answered her: takes her off the saved list."""
-    h = json.loads(history)
-    o.mark_done(h, name)
-    return json.dumps(h)
+# ---------------------------------------------------------------- the small tools
+
+def check_line(text, app, now):
+    """One message, looked at the way the reader looks at every message."""
+    t = text.strip()[:4000]
+    says = o.app_line(t, app) if len(t) <= 400 else None
+    m = o.make_msg(o.HER, [{"raw": t, "clean": t, "conf": -1, "flags": set()}], "check", 0, now[:16])
+    m["kind"], m["event"] = "text", None
+    o.annotate(m, "", datetime.datetime.fromisoformat(now))
+    return json.dumps({"app": says, "phones": m["phones"], "questions": m["questions"], "plans": m["plans"], "days": m["days"], "scam": m["scam"], "why": m["scam_why"], "level": o.scam_level(m["scam"]),
+                       "stop": m["stop"], "coming": m["number_coming"], "links": m["links"], "emails": m["emails"], "money": m["money"], "handles": m["handles"], "towns": m["towns"], "name": m["said_name"],
+                       "text": m["text"], "apps": m["apps"]}, default=str)
+
+
+def numbers(text, mine):
+    """Every phone number in some words, and what its area code says."""
+    t = text.strip()
+    if len(o.digits_only(t)) == 3 and len(t) < 8:
+        a = o.digits_only(t)
+        return json.dumps([{"e164": "", "pretty": a, "area": o.AREA.get(a, ""), "toll_free": a in o.TOLL_FREE, "check": False, "ext": ""}])
+    return json.dumps([dict({"e164": a, "pretty": b, "check": c}, **o.phone_facts(a, t)) for a, b, c in o.find_phones(t, mine)])
+
+
+_doc = {}
+
+
+def paper(lines, join):
+    """The lines of a letter, bill or photo of a page -> tidied, with everything worth finding in them."""
+    if not _doc:
+        code = o.zlib.decompress(o.base64.b85decode(o.DOC_B85)).decode("utf-8")
+        _doc.update(__name__="ocrplus_doc", __file__="/none/ictrl_ocr.py")
+        exec(compile(code, "ictrl_ocr.py", "exec"), _doc)
+    opts = _doc["parsed"](["x", "--everything", "--fix-links", "--fix-numbers", "--straight"] + (["--join"] if join else []))
+    got = _doc["cleaned"]([str(x) for x in json.loads(lines)], opts)
+    out = {}
+    for f in _doc["finds"](got, [n for n, _ in _doc["FINDERS"]], opts):
+        v = str(f.get("value"))
+        if v not in [x["value"] for x in out.setdefault(f["kind"], [])]:
+            out[f["kind"]].append({k: str(w) for k, w in f.items() if k != "kind" and w is not None})
+    hide = _doc["redacted"](got)
+    return json.dumps({"lines": got, "found": out, "hidden": hide}, default=str)
+
+
+def word_file(path):
+    """The words of a Word file, one paragraph a line."""
+    import re
+    import zipfile
+    from html import unescape
+    with zipfile.ZipFile(path) as z:
+        x = z.read("word/document.xml").decode("utf-8", "replace")
+    x = re.sub(r"</w:tc>(?=\s*<w:tc)|<w:tab ?/>", "<w:t>\t</w:t>", re.sub(r"<w:(?:br|cr)[^>]*/>", "<w:t>\n</w:t>", x))
+    rows = ["".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)</w:t>", p)) for p in re.split(r"</w:p>(?!<w:t>\t)", x)]
+    return json.dumps([unescape(y).rstrip() for p in rows for y in p.split("\n") if y.strip()])
+
+
+def self_check():
+    """The program's own test, run right here."""
+    import contextlib
+    import io
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = o.selftest(verbose=True)
+    return json.dumps({"code": code if isinstance(code, int) else 0 if code else 1, "said": out.getvalue()[-200000:]})

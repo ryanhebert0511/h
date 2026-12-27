@@ -6,13 +6,35 @@ Reads screenshots and scrolling screen recordings of chats on an iPhone, and lis
 
 Everything is read on the phone. Pictures and sound are never uploaded, and it never sends a message for you.
 
+## The website
+
+Open it in Safari, then Share, Add to Home Screen, and it works like an app, with no signal too.
+
+| Part | What it does |
+|---|---|
+| Today | A slip for everyone waiting on you, oldest first, with why: a question, a number, a plan, a message request. Mark it answered, put it off, or open her chat |
+| Chats | Every chat from every app in one list. Search inside, fix a line that was read wrong, copy it, print it |
+| People | One page per person: every app she writes from, notes, tags, numbers, plans, a contact card. Join two entries that are the same person |
+| Plans | Dates found in the messages, with a calendar file for each |
+| Search, Insights | Search every message. Charts of who writes, when, and how fast each side answers |
+| Tools | Any video, voice message, PDF, photographed page or Word file to words; cover names before you share a picture |
+| Connect | How to get Messages, Messenger and Facebook Dating in, step by step |
+| Backup | One file with everything, with a passcode if you want. The page itself can be locked with one |
+| Check that it works | Runs the program's own test on your phone |
+
+It keeps what you add on that phone only. Safari may clear a page you have not opened for about a week, the Home Screen one it leaves alone, so add it there or keep a backup.
+
 ## One-tap install in a-Shell
 
-Open the page above on the iPhone, tap **Install it in a-Shell too**, then **Install in a-Shell**. Or paste this into [a-Shell](https://apps.apple.com/app/id1473805438):
+On the page, open **More**, then **Install**. Or paste this into [a-Shell](https://apps.apple.com/app/id1473805438):
 
     curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ocr/install.sh | sh
 
 Then type `ocrplus`.
+
+To install every tool in this repository at once, paste this instead:
+
+    curl -fsSL https://ryanhebert0511.github.io/h/install.sh | sh
 
 | Type | What happens |
 |---|---|
@@ -42,7 +64,7 @@ None of the three lets another program sign in, so each hands its messages over 
 
 | File | What it holds |
 |---|---|
-| Facebook download (zip or folder, JSON or HTML) | Messenger chats, groups and message requests. For Dating, Facebook includes only your own side |
+| Facebook download (the zip, or the folder once unzipped, JSON or HTML) | Messenger chats, groups and message requests. For Dating, Facebook includes only your own side |
 | Messenger's secure storage download | End-to-end encrypted chats. Messenger makes it on a computer |
 | `live.txt` | New texts and alerts, added by two or three Shortcuts automations. Type `ocrplus connect` for the steps |
 | `sms.db` or `chat.db` | The Messages database, from a computer backup without a password, or from a Mac |
