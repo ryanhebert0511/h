@@ -17,8 +17,12 @@ permissions:
 
 jobs:
   apple:
-    runs-on: macos-26
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-26-intel, macos-15-intel]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 75
     steps:
       - name: This repository, at the commit that started the run
         run: |
