@@ -1,1 +1,1 @@
-{"date": "27 December 2026", "tool_tests": 130, "page_tests": 33, "pythons": "3.9 to 3.14", "planted": 108, "planted_caught": 108, "browser_checks": 279, "safari_engine": true, "site_planted": 45, "site_planted_caught": 45, "fuzz_rounds": 6000}
+{"date": "27 December 2026", "tool_tests": 171, "page_tests": 40, "pythons": "3.9 to 3.14", "planted": 170, "planted_caught": 170, "browser_checks": 327, "safari_engine": true, "site_planted": 63, "site_planted_caught": 63, "fuzz_rounds": 6000}

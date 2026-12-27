@@ -41,6 +41,15 @@
     copy($("shortcut-line").textContent, $("shortcut-said"), "Copied. Paste it into the Execute Command action.");
   });
 
+  /* A key pasted into any box here is taken out at once, before anything on the page reads it. */
+  doc.addEventListener("input", function (event) {
+    var box = event.target, found = box && typeof box.value === "string" && /sk-ant-[A-Za-z0-9_-]{20,}/.test(box.value.replace(/[\r\n]+/g, ""));
+    if (found) { box.value = ""; }
+    $("key-guard").hidden = !found;
+    $("key-guard").textContent = found ? "That was an API key, so the box was emptied. It was not sent or kept. Paste the key only in a-Shell." : "";
+  }, true);
+  doc.addEventListener("click", function () { $("key-guard").hidden = true; }, true);
+
   /* A link that is switched off does nothing, by tap or by keyboard. */
   doc.addEventListener("click", function (event) {
     var node = event.target;
@@ -411,7 +420,7 @@
     }
     return found;
   }
-  var skipLine = /^(PHONE NUMBER\(S\)|CONTACT CARD|\(saved as|\(\d+ tokens|\(your own side|They sent a phone number|OCR Plus not run|Heads up:|No drafts:|Replies are only drafted|Could not read it|Skipped:|Stopped here|First run:|To make a contact card|\d+ more new pictures|\(\d+ pictures?)/;
+  var skipLine = /^(PHONE NUMBER\(S\)|CONTACT CARD|\(saved as|\([\d?]+ tokens|STOPPED:|\(your own side|They sent a phone number|OCR Plus not run|Heads up:|No drafts:|Replies are only drafted|Could not read it|Skipped:|Stopped here|First run:|To make a contact card|\d+ more new pictures|\(\d+ pictures?)/;
   function parseRead(text) {
     var items = [], drafts = [], mode = "chat", last = null;
     text.replace(/\r/g, "").split("\n").forEach(function (line) {

@@ -50,6 +50,24 @@ M = [
  ("usage reads the wrong number", 'var used = Number(m[3]);', 'var used = Number(m[4]);'),
  ("live check fix falls back for all", 'say("bad", fixFor(v) || "The key did not pass', 'say("bad", "" || "The key did not pass'),
  ("another start-up key is called missing", 'return say("bad", /DIFFERENT/.test(v) ? ', 'return say("bad", false ? '),
+ ('a pasted key stays in the box', '    if (found) { box.value = ""; }\n', ''),
+ ('the key guard stays silent', '    $("key-guard").hidden = !found;\n', ''),
+ ('a key broken over lines slips by', '.test(box.value.replace(/[\\r\\n]+/g, ""))', '.test(box.value)'),
+ ('the safe short form of a key is removed', '/sk-ant-[A-Za-z0-9_-]{20,}/.test(box', '/sk-ant-/.test(box'),
+ ('ordinary words after the prefix are removed', '.test(box.value.replace(/[\\r\\n]+/g, ""))', '.test(box.value.replace(/\\W+/g, "x"))'),
+ ('the page may send things', "connect-src 'none'; ", 'connect-src *; '),
+ ('the page may load pictures from anywhere', "img-src 'self'; ", 'img-src *; '),
+ ('the page may load scripts from anywhere', "script-src 'unsafe-inline'; ", "script-src * 'unsafe-inline'; "),
+ ("the fonts are blocked by the page's own rule", 'font-src https://fonts.gstatic.com; ', ''),
+ ('step 3 leaves out Scope', 'With Organization the tool cannot use the key.', ''),
+ ('the old key page is linked', 'href="https://platform.claude.com/keys/api-keys"', 'href="https://platform.claude.com/settings/keys"'),
+ ('the cost guess is for an old model', 'min="0" value="4000"', 'min="0" value="1600"'),
+ ('the page is wider than a small phone', 'main{max-width:36rem;', 'main{min-width:25rem;max-width:36rem;'),
+ ('a new message has no fix', '<b>NOT USABLE HERE: this key is for the whole organization</b>', '<b>something else</b>'),
+ ('focus cannot be seen', ':focus-visible{outline:3px solid', ':focus-visible{outline:0 solid'),
+ ('printing shows the whole site', 'section.tab:not(#commands),#commands>*:not(.sheet){display:none!important}', '#commands>*:not(.sheet){display:none!important}'),
+ ('the contact card loses its file name', 'save.setAttribute("download",', 'save.setAttribute("data-download",'),
+ ("the key notice covers the buttons for good", '  doc.addEventListener("click", function () { $("key-guard").hidden = true; }, true);\n', ''),
 ]
 if len(sys.argv) > 3:
     part, parts = [int(x) for x in sys.argv[3].split("/")]
@@ -63,6 +81,11 @@ def one(item):
     open(path, "w", encoding="utf-8").write(src.replace(old, new))
     r = subprocess.run(["node", checker, path], env=dict(os.environ, FAILFAST="1"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, cwd=os.path.dirname(checker), timeout=400)
     return name, r.returncode != 0
+# A check that already fails would make every planted bug look caught, so the untouched page must pass first.
+clean = subprocess.run(["node", checker, page], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, cwd=os.path.dirname(checker), timeout=400)
+if clean.returncode != 0:
+    print("NOT RUN: the checks fail on the untouched page, so nothing can be learned from planted bugs.\n" + clean.stdout[-1500:])
+    sys.exit(2)
 caught = missed = 0
 with ThreadPoolExecutor(2) as pool:
     for name, ok in pool.map(one, M):

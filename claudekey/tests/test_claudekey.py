@@ -2,10 +2,14 @@
 
 Every network call goes to practice servers started here on 127.0.0.1.
 """
+import contextlib
 import importlib.util
+import io
 import json
 import os
+import re
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -14,6 +18,7 @@ import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.abspath(os.environ.get("CLAUDEKEY_TOOL") or os.path.join(HERE, "..", "claudekey.py"))
@@ -41,6 +46,13 @@ def closed_port_url():
     return "http://127.0.0.1:%d" % port
 
 
+def pbpaste_script(clip):
+    """sh lines that act like a-Shell's own pbpaste: code 1 and no output when there is no
+    text, a line end added, help text (and no look at the clipboard) when given anything."""
+    return ('if [ $# -gt 0 ]; then echo "Usage: pbpaste" >&2; exit 1; fi\necho read >> "%s.log"\n'
+            'if [ ! -s "%s" ]; then exit 1; fi\ncat "%s"\n[ -z "$(tail -c 1 "%s")" ] || echo' % (clip, clip, clip, clip))
+
+
 class Sandbox(unittest.TestCase):
     """A throwaway home folder, a practice server, and fake clipboard tools."""
 
@@ -49,7 +61,7 @@ class Sandbox(unittest.TestCase):
         self.bin = tempfile.mkdtemp(prefix="ck-bin-")
         self.clip = os.path.join(self.bin, "clipboard.txt")
         open(self.clip, "w").close()
-        for name, body in (("pbpaste", 'cat "%s"' % self.clip), ("pbcopy", 'cat > "%s"' % self.clip)):
+        for name, body in (("pbpaste", pbpaste_script(self.clip)), ("pbcopy", 'cat > "%s"' % self.clip)):
             path = os.path.join(self.bin, name)
             with open(path, "w") as stream:
                 stream.write("#!/bin/sh\n%s\n" % body)
@@ -78,6 +90,18 @@ class Sandbox(unittest.TestCase):
     def set_clip(self, text):
         with open(self.clip, "w") as stream:
             stream.write(text)
+
+    def clipboard_reads(self):
+        """How often pbpaste really looked at the clipboard."""
+        try:
+            with open(self.clip + ".log") as stream:
+                return len(stream.read().split())
+        except OSError:
+            return 0
+
+    def stand_in(self, name, body):
+        with open(os.path.join(self.bin, name), "w") as stream:
+            stream.write("#!/bin/sh\n%s\n" % body)
 
     def get_clip(self):
         with open(self.clip) as stream:
@@ -462,11 +486,16 @@ class Network(unittest.TestCase):
             self.assertEqual(result["models"], [])
 
     def test_valid_with_odd_model_lists(self):
-        for payload in ({"data": None}, {}, {"data": [1, "x", {"no_id": 1}, {"id": "ok"}]}):
+        for payload in ({"data": []}, {"data": [1, "x", {"no_id": 1}, {"id": 7}, {"id": "ok"}]}):
             Recorder.plan = [(200, {}, payload, 0)]
             result = ck.verify_key(GOOD, root=self.root)
             self.assertEqual(result["verdict"], "valid")
-            self.assertLessEqual(len(result["models"]), 1)
+            self.assertEqual([m["id"] for m in result["models"]], ["ok"] if payload["data"] else [])
+        for payload in ({"data": None}, {}, {"data": 5}, {"data": {"a": 1}}, {"data": "x"}):  # not Claude's list at all
+            Recorder.plan = [(200, {}, payload, 0)]
+            result = ck.verify_key(GOOD, root=self.root)
+            self.assertEqual((result["verdict"], result["models"]), ("unexpected", []), payload)
+            self.assertIn("not what Claude's servers send", result["note"])
 
     def test_error_bodies(self):
         Recorder.plan = [(401, {}, {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}, 0)]
@@ -474,7 +503,7 @@ class Network(unittest.TestCase):
         self.assertEqual((result["verdict"], result["kind"], result["note"]), ("bad_key", "authentication_error", "invalid x-api-key"))
         Recorder.plan = [(401, {}, b"not json", 0)]
         self.assertEqual(ck.verify_key(GOOD, root=self.root)["verdict"], "bad_key")
-        Recorder.plan = [(400, {}, {"type": "error", "error": {"type": "invalid_request_error", "message": "spend limit"}}, 0)]
+        Recorder.plan = [(400, {}, {"type": "error", "error": {"type": "invalid_request_error", "message": "bad header"}}, 0)]
         self.assertEqual(ck.verify_key(GOOD, root=self.root)["verdict"], "rejected")
 
     def test_error_note_cannot_leak_a_key(self):
@@ -555,7 +584,7 @@ class Program(Sandbox):
     def test_help_version_unknown(self):
         code, out = self.run_tool("--help")
         self.assertEqual(code, 0)
-        self.assertIn("python3 claudekey.py", out)
+        self.assertIn("python3 ~/Documents/claudekey.py", out)
         for word in ("check", "test", "read", "selftest", "forget", "--stdin"):
             self.assertIn(word, out)
         self.assertEqual(self.run_tool("--version"), (0, "claudekey %s\n" % ck.VERSION))
@@ -660,7 +689,7 @@ class Program(Sandbox):
     def test_setup_without_clipboard_tools(self):
         code, out = self.run_tool(clipboard=False)
         self.assertEqual(code, 1)
-        self.assertIn("pbpaste | python3 claudekey.py --stdin", out)
+        self.assertIn("pbpaste | python3 ~/Documents/claudekey.py --stdin", out)
         self.assertIn("nothing was entered", out)
         code, out = self.run_tool("--stdin", stdin=GOOD + "\n", clipboard=False)
         self.assertEqual(code, 0, out)
@@ -1293,7 +1322,7 @@ class Extras(Sandbox):
         blocks = json.loads(Recorder.hits[0]["body"])["messages"][0]["content"]
         self.assertEqual([(b["type"], b.get("source", {}).get("media_type")) for b in blocks],
                          [("document", "application/pdf"), ("image", "image/png"), ("text", None)])
-        self.assertEqual(json.loads(Recorder.hits[0]["body"])["max_tokens"], 4000)
+        self.assertEqual(json.loads(Recorder.hits[0]["body"])["max_tokens"], 16000)
 
     def test_rates_and_dollar_limit(self):
         self.ready()
@@ -1734,6 +1763,21 @@ class Version13(Sandbox):
         self.assertEqual(self.usage()["requests"], 0)
         self.assertEqual(self.scratch_left(), [])
 
+    def test_heic_is_judged_by_the_picture_not_the_exit_code(self):
+        self.ready()
+        photo, good, cut = self.heic(), os.path.join(self.bin, "good.jpg"), os.path.join(self.bin, "cut.jpg")
+        for path, data in ((good, fake_jpeg(4032, 3024)), (cut, fake_jpeg(4032, 3024)[:-2])):
+            with open(path, "wb") as stream:
+                stream.write(data)
+        code, out = self.run_tool("read", photo, "--no-save", tools=self.fake_tools('for last; do :; done; cp "%s" "$last"; exit 1' % good))
+        self.assertEqual(code, 0, out)
+        before = self.usage()["requests"]
+        code, out = self.run_tool("read", photo, "--no-save", tools=self.fake_tools('for last; do :; done; cp "%s" "$last"' % cut))
+        self.assertEqual(code, 1, out)
+        self.assertIn("it could not be converted on this device", out)
+        self.assertEqual(self.usage()["requests"], before, "a picture cut short is never paid for")
+        self.assertEqual(self.scratch_left(), [])
+
     def test_heic_when_the_converter_fails_or_is_missing(self):
         self.ready()
         photo = self.heic()
@@ -1865,7 +1909,10 @@ class Version13(Sandbox):
         self.assertEqual(self.scratch_left(), [])
 
     def test_report_says_whether_ffmpeg_is_there(self):
-        self.assertIn("ffmpeg (HEIC photos, screen recordings): found", self.run_tool("check", "--offline", tools=self.fake_tools("exit 0"))[1])
+        self.assertIn("ffmpeg (HEIC photos, screen recordings): found",
+                      self.run_tool("check", "--offline", tools=self.fake_tools("echo ffmpeg version 6.0; exit 1"))[1], "the exit code does not matter")
+        self.assertIn("ffmpeg (HEIC photos, screen recordings): not available here",
+                      self.run_tool("check", "--offline", tools=self.fake_tools("exit 0"))[1])
         self.assertIn("ffmpeg (HEIC photos, screen recordings): not available here", self.run_tool("check", "--offline", extra={"PATH": self.bin})[1])
 
     # ---- OCR Plus download
@@ -2026,6 +2073,536 @@ class Version13(Sandbox):
         self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claudekey"))), ["key", "me", "seen", "tone.txt", "usage.json"])
         self.assertEqual(self.run_tool("forget")[0], 0)
         self.assertFalse(os.path.exists(os.path.join(self.home, ".claudekey")))
+
+
+class RawServer:
+    """Answers with exact bytes, for replies an ordinary web server never sends."""
+
+    def __init__(self, answer):
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(8)
+        self.root = "http://127.0.0.1:%d" % self.sock.getsockname()[1]
+        self.answer = answer
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def _loop(self):
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            with conn:
+                try:
+                    conn.settimeout(5)
+                    data = conn.recv(65536)
+                    while b"\r\n\r\n" not in data:
+                        data += conn.recv(65536)
+                    head, _, rest = data.partition(b"\r\n\r\n")
+                    want = re.search(rb"content-length: (\d+)", head, re.I)
+                    while want and len(rest) < int(want.group(1)):
+                        rest += conn.recv(65536)
+                    conn.sendall(self.answer(head))
+                except OSError:
+                    pass
+
+    def close(self):
+        self.sock.close()
+
+
+class Version14(Sandbox):
+    """Faults found by checking 1.3.0 against Claude's current documentation and bad conditions."""
+
+    def ready(self):
+        ck.save_key(GOOD)
+        ck.profile_set(GOOD)
+
+    def sent(self, model, facts, reply=None, plan=None, call=None):
+        """What one paid request really contains, for a model described by facts."""
+        Recorder.hits = []
+        Recorder.plan = plan or [(200, {}, reply or {"content": [{"type": "text", "text": "ok"}], "usage": {}}, 0)]
+        server, root = serve(Recorder)
+        ck._model_facts.clear()
+        ck._model_facts.update({model: facts})
+        try:
+            result = (call or (lambda r: ck.read_pictures(GOOD, model, [self.png()], root=r)))(root)
+        finally:
+            ck._model_facts.clear()
+            server.shutdown()
+            server.server_close()
+        return [json.loads(hit["body"]) for hit in Recorder.hits], result
+
+    YES, NO = {"supported": True}, {"supported": False}
+
+    # ---- thinking must not use up the answer
+
+    def test_thinking_is_off_where_the_model_allows_it(self):
+        facts = {"capabilities": {"thinking": {"types": {"disabled": self.YES}}, "effort": {"low": self.YES}}}
+        bodies, result = self.sent("m", facts)
+        self.assertEqual(bodies[0]["thinking"], {"type": "disabled"})
+        self.assertNotIn("output_config", bodies[0])
+        self.assertEqual(result[0], "ok")
+
+    def test_thinking_is_kept_low_where_it_cannot_be_off(self):
+        facts = {"capabilities": {"thinking": {"types": {"disabled": self.NO}}, "effort": {"low": self.YES}}}
+        bodies, _ = self.sent("m", facts)
+        self.assertNotIn("thinking", bodies[0])
+        self.assertEqual(bodies[0]["output_config"], {"effort": "low"})
+
+    def test_nothing_extra_is_sent_when_the_list_does_not_say(self):
+        for facts in ({}, {"capabilities": None}, {"capabilities": [1]}, {"capabilities": {"thinking": True, "effort": 3}},
+                      {"capabilities": {"thinking": {"types": {"disabled": {"supported": "yes"}}}}}):
+            bodies, _ = self.sent("m", facts)
+            self.assertEqual(sorted(bodies[0]), ["max_tokens", "messages", "model"], facts)
+
+    def test_never_asks_for_more_than_the_model_can_write(self):
+        for most, want in ((5000, 5000), (64000, 8000), (None, 8000), (0, 8000), ("x", 8000), (True, 8000)):
+            self.assertEqual(self.sent("m", {"max_tokens": most})[0][0]["max_tokens"], want, most)
+
+    def test_no_setting_the_api_refuses_is_ever_sent(self):
+        facts = {"capabilities": {"thinking": {"types": {"disabled": self.YES}}}}
+        for body in self.sent("m", facts)[0]:
+            for name in ("temperature", "top_p", "top_k", "budget_tokens"):
+                self.assertNotIn(name, json.dumps(body))
+
+    def test_a_refused_setting_is_dropped_and_asked_again_once(self):
+        no = (400, {}, {"type": "error", "error": {"type": "invalid_request_error",
+                                                    "message": '"thinking.type.disabled" is not supported for this model.'}}, 0)
+        ok = (200, {}, {"content": [{"type": "text", "text": "fine"}], "usage": {"input_tokens": 5, "output_tokens": 1}}, 0)
+        facts = {"capabilities": {"thinking": {"types": {"disabled": self.YES}}}}
+        bodies, result = self.sent("m", facts, plan=[no, ok])
+        self.assertEqual((len(bodies), "thinking" in bodies[0], "thinking" in bodies[1], result[0]), (2, True, False, "fine"))
+        self.assertEqual(ck.month_usage()["requests"], 1)  # only the answered one is counted
+        other = (400, {}, {"type": "error", "error": {"type": "invalid_request_error", "message": "image too large"}}, 0)
+        self.assertEqual(len(self.sent("m", facts, plan=[other, ok])[0]), 1)  # any other refusal is not repeated
+
+    def test_real_commands_get_words_from_a_model_that_thinks(self):
+        self.ready()
+        self.png()
+        code, out = self.run_tool("test")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Claude answered: OK", out)
+        self.assertIn("Claude answered: OK", self.run_tool("test", extra={"CLAUDEKEY_MODEL": "claude-opus-practice"})[1])
+        for forced in ("claude-haiku-practice", "claude-opus-practice"):
+            code, out = self.run_tool("read", "shot.png", "--chat", "--no-save", extra={"CLAUDEKEY_MODEL": forced})
+            self.assertEqual(code, 0, out)
+            self.assertIn("THEM: Call me at (225) 555-0142", out)
+        ck.verify_key(GOOD)
+        for model in ("claude-haiku-practice", "claude-opus-practice"):
+            text, _, problem = ck.draft_replies(GOOD, model, "ME: Hi\nTHEM: Hello")
+            self.assertEqual((text.count("\n"), problem), (2, ""))
+
+    def test_practice_server_shows_the_fault_this_guards_against(self):
+        body = {"model": "claude-haiku-practice", "max_tokens": 500, "messages": [{"role": "user", "content": "x"}]}
+        reply = ck.api_call("POST", "/v1/messages", GOOD, body)
+        self.assertEqual((ck.reply_text(reply["data"]), reply["data"]["stop_reason"]), ("", "max_tokens"))
+        body.update(model="claude-opus-practice", thinking={"type": "disabled"})
+        self.assertEqual(ck.api_call("POST", "/v1/messages", GOOD, body)["status"], 400)
+
+    def test_a_reply_without_words_says_why(self):
+        thought = [{"type": "thinking", "thinking": "", "signature": "x"}]
+        for stop, words in (("refusal", "Claude declined this one"), ("max_tokens", "ran out of room"),
+                            ("model_context_window_exceeded", "ran out of room"), ("end_turn", "found no text")):
+            for content in (thought, []):
+                _, (text, _, problem) = self.sent("m", {}, {"content": content, "stop_reason": stop, "usage": {}})
+                self.assertEqual(text, "")
+                self.assertIn(words, problem)
+            _, (text, _, problem) = self.sent("m", {}, {"content": thought, "stop_reason": stop, "usage": {}},
+                                              call=lambda root: ck.draft_replies(GOOD, "m", "THEM: Hi", root=root))
+            self.assertIn(words if stop != "end_turn" else "returned nothing", problem)
+
+    def test_a_reply_that_stops_early_is_marked(self):
+        for stop, words in (("max_tokens", "CUT OFF"), ("model_context_window_exceeded", "CUT OFF"), ("refusal", "stopped before the end")):
+            _, (text, note, _) = self.sent("m", {}, {"content": [{"type": "text", "text": "half"}], "stop_reason": stop, "usage": {}})
+            self.assertEqual(text, "half")
+            self.assertIn(words, note)
+        self.assertNotIn("CUT OFF", self.sent("m", {}, {"content": [{"type": "text", "text": "all"}], "stop_reason": "end_turn"})[1][1])
+
+    # ---- keys and accounts
+
+    def test_whole_organization_key_is_named_and_not_saved(self):
+        key = GOOD[:-4] + "ORGWIDE"
+        self.set_clip(key)
+        code, out = self.run_tool()
+        self.assertEqual(code, 1)
+        self.assertIn("NOT USABLE HERE: this key is for the whole organization", out)
+        self.assertIn("under Scope pick one workspace, not Organization", out)
+        self.assertEqual(self.files_holding(key), [])
+        code, out = self.run_tool("--save-anyway")
+        self.assertEqual((code, self.files_holding(key)), (1, []))
+
+    def test_spend_limits_are_not_called_a_wait_a_minute_problem(self):
+        def verdict(status, message, code=""):
+            error = {"type": "x", "message": message}
+            if code:
+                error["details"] = {"error_code": code}
+            return ck.verdict_of(ck._parsed(status, json.dumps({"type": "error", "error": error}).encode()))
+        self.assertEqual(verdict(429, "You have reached your monthly spend cap."), "spend_limit")
+        self.assertEqual(verdict(400, "You have reached your specified API usage limits."), "spend_limit")
+        self.assertEqual(verdict(429, "no", "enforced_spend_limit_reached"), "spend_limit")
+        self.assertEqual(verdict(402, "no", "linked_organization_spend_limit_reached"), "spend_limit")
+        self.assertEqual(verdict(429, "This request would exceed your rate limit of 50 requests per minute"), "busy")
+        self.assertEqual(verdict(400, "Your credit balance is too low to access the API."), "billing")
+        self.assertEqual(verdict(400, "max_tokens is too large"), "rejected")
+        self.assertEqual(verdict(401, "spend limit"), "bad_key")
+        self.assertIn("spend_limit", ck.KEY_IS_REAL)
+        self.assertNotIn("needs_workspace", ck.KEY_IS_REAL)
+
+    def test_key_page_is_the_current_one(self):
+        self.assertEqual(ck.KEY_PAGE, "https://platform.claude.com/keys/api-keys")
+
+    def test_no_usable_model_is_a_problem(self):
+        self.ready()
+        server, root = serve(type("Blind", (Recorder,), {"hits": [], "plan": [(200, {}, {"data": [
+            {"id": "a", "capabilities": {"image_input": self.NO}}]}, 0)]}))
+        try:
+            code, out = self.run_tool("check", root=root)
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(code, 1)
+        self.assertIn("for screenshots: none", out)
+        self.assertIn("RESULT: 1 PROBLEM(S)", out)
+
+    # ---- bad networks and odd replies
+
+    def test_broken_connections_never_crash(self):
+        self.ready()
+        self.png()
+        models = json.dumps({"data": [{"id": "claude-haiku-x"}]}).encode()
+        good = b"HTTP/1.1 200 OK\r\ncontent-length: %d\r\n\r\n%s" % (len(models), models)
+        cut = b"HTTP/1.1 200 OK\r\ncontent-length: 500\r\n\r\n{\"data\": ["
+        for raw in (b"\x00\x01 garbage\r\n\r\n", cut, b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n400\r\n{", b"HTTP/1.1 abc\r\n\r\n"):
+            server = RawServer(lambda head, raw=raw: raw)
+            code, out = self.run_tool("check", root=server.root)
+            server.close()
+            self.assertEqual(code, 1)
+            self.assertIn("live check: COULD NOT CHECK: the connection broke off before the whole answer arrived. Try again", out)
+        server = RawServer(lambda head: good if head.startswith(b"GET") else cut)
+        code, out = self.run_tool("read", "shot.png", root=server.root)
+        server.close()
+        self.assertEqual(code, 1)
+        self.assertIn("the connection broke off", out)
+        server = RawServer(lambda head: b"")
+        code, out = self.run_tool("check", root=server.root)
+        server.close()
+        self.assertEqual(code, 1)
+
+    def test_odd_reply_bodies_never_crash(self):
+        for data in ({"content": 5}, {"content": "OK"}, {"content": {"a": 1}}, {"content": [1, None, {"type": "text", "text": 5}]},
+                     {"usage": [1]}, {"usage": 7}, {"usage": {"input_tokens": "a", "output_tokens": None}}, {}):
+            self.assertIsInstance(ck.reply_text(data), str)
+            self.assertRegex(ck.usage_line(data), r"^\? tokens in, \? out$")
+            before = ck.month_usage()["requests"]
+            ck.record_usage(data)
+            self.assertEqual(ck.month_usage()["requests"], before + 1)
+
+    def test_odd_capabilities_never_crash(self):
+        for caps in (None, [1], 3, {"image_input": None}, {"image_input": True}, {"image_input": self.YES}, {"image_input": {"supported": None}}):
+            self.assertEqual(ck.pick_model([{"id": "a", "capabilities": caps}]), "a", caps)
+        for caps in ({"image_input": False}, {"image_input": self.NO}):
+            self.assertEqual(ck.pick_model([{"id": "a", "capabilities": caps}]), "", caps)
+            self.assertEqual(ck.pick_model([{"id": "a", "capabilities": caps}], need_images=False), "a", caps)
+        self.assertEqual(ck.pick_model([{"id": "a", "capabilities": {"pdf_input": self.NO}}], need_pdf=True), "")
+
+    # ---- the start-up file
+
+    def test_no_line_of_yours_is_lost_when_a_marker_is_missing(self):
+        mine = ["alias ll='ls -l'", "export PATH=$PATH:~/bin", "alias gs='git status'"]
+        start, end, line = ck.BLOCK_START, ck.BLOCK_END, "export %s=%s" % (ck.ENV_NAME, GOOD2)
+        shapes = {"no end": [mine[0], start, line, mine[1], mine[2]], "no start": [mine[0], line and end, mine[1], mine[2]],
+                  "no key line": [mine[0], start, mine[1], mine[2]], "yours inside": [mine[0], start, line, mine[1], end, mine[2]],
+                  "two starts": [start, line, mine[0], start, line, end, mine[1], mine[2]]}
+        for name, lines in shapes.items():
+            with open(ck.profile_path(), "w") as stream:
+                stream.write("\n".join(lines) + "\n")
+            ck.profile_set(GOOD)
+            with open(ck.profile_path()) as stream:
+                text = stream.read()
+            for wanted in mine:
+                self.assertEqual(text.count(wanted), 1, (name, wanted))
+            self.assertNotIn(GOOD2, text, name)
+            self.assertEqual((text.count(start), text.count(end), text.count(GOOD)), (1, 1, 1), name)
+            self.assertEqual(ck.profile_status(GOOD), ("ok", 0), name)
+            ck.profile_remove()
+            with open(ck.profile_path()) as stream:
+                self.assertEqual(stream.read(), "\n".join(mine) + "\n", name)
+
+    def test_your_own_key_line_after_a_cut_block_is_not_taken(self):
+        with open(ck.profile_path(), "w") as stream:
+            stream.write("\n".join([ck.BLOCK_START, "export %s=old" % ck.ENV_NAME, "alias a=b", "export %s=mine" % ck.ENV_NAME]) + "\n")
+        ck.profile_set(GOOD)
+        with open(ck.profile_path()) as stream:
+            text = stream.read()
+        self.assertIn("export %s=mine" % ck.ENV_NAME, text)
+        self.assertNotIn("=old", text)
+        self.assertEqual(ck.profile_status(GOOD), ("ok", 1))
+
+    def test_forget_says_what_it_leaves(self):
+        with open(ck.profile_path(), "w") as stream:
+            stream.write("export %s=%s\n" % (ck.ENV_NAME, GOOD2))
+        self.ready()
+        code, out = self.run_tool("forget")
+        self.assertEqual(code, 0)
+        self.assertIn("Your own line(s) in .profile still set %s" % ck.ENV_NAME, out)
+        self.assertIn("(.profile.before-claudekey) also holds a key", out)
+        self.assertNotIn("NOT REMOVED", out)
+        self.assert_key_never_shown()
+        os.remove(ck.profile_path())
+        os.remove(ck.profile_path() + ".before-claudekey")
+        self.ready()
+        out = self.run_tool("forget")[1]
+        self.assertNotIn("Your own line", out)
+        self.assertNotIn("before-claudekey", out)
+
+    def test_forget_admits_when_a_file_will_not_go(self):
+        self.ready()
+        os.remove(ck.key_path())
+        os.makedirs(ck.key_path())
+        with mock.patch.object(ck, "profile_remove", side_effect=OSError(1, "no")), mock.patch.object(ck, "load_saved_key", return_value=GOOD):
+            out = self.inside("forget")[1]
+        self.assertIn("NOT REMOVED: a saved key file is still on this device", out)
+        self.assertIn("NOT REMOVED: this tool's line in .profile", out)
+
+    def test_forget_counts_only_the_named_keys_that_went(self):
+        self.ready()
+        os.makedirs(os.path.join(ck.keys_dir(), "stuck"))  # a folder in place of a key file cannot be removed
+        ck.write_private(ck._named_key_path("work"), GOOD2 + "\n")
+        out = self.inside("forget")[1]
+        self.assertIn("1 named key(s)", out)
+        self.assertIn("NOT REMOVED: a saved key file", out)
+
+    # ---- a full or locked device
+
+    def inside(self, *args, stdin=""):
+        """Run a command in this process, so a full device can be imitated."""
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdin", io.StringIO(stdin)), contextlib.redirect_stdout(out):
+            code = ck.main(list(args))
+        self.outputs.append(out.getvalue())
+        return code, out.getvalue()
+
+    def test_a_full_device_is_named_and_never_crashes(self):
+        self.ready()
+        os.makedirs(ck.keys_dir())
+        ck.write_private(ck._named_key_path("work"), GOOD2 + "\n")
+        ck.write_private(ck.rates_path(), '{"in": 1, "out": 5}\n')
+        full = OSError(28, "No space left on device")
+        for args in (["me", "2255550199"], ["tone", "warm"], ["cap", "5"], ["cap", "--dollars", "5"], ["rates", "1", "5"],
+                     ["save-as", "x"], ["use", "work"]):
+            with mock.patch.object(ck, "write_private", side_effect=full):
+                code, out = self.inside(*args)
+            self.assertEqual(code, 1, args)
+            self.assertIn("STOPPED: this device could not write or read a file (No space left on device)", out)
+        with mock.patch.object(ck, "write_private", side_effect=full):
+            code, out = self.inside("check", "--offline")
+        self.assertIn("This report could not be saved as a file (No space left on device)", out)
+        self.assertNotIn("Saved as claudekey_report.txt", out)
+        self.assert_key_never_shown()
+
+    def test_only_a_full_device_is_told_to_free_space(self):
+        for number, words in ((28, "Free some space"), (13, "Close other a-Shell windows"), (21, "Close other a-Shell windows")):
+            with mock.patch.object(ck, "write_private", side_effect=OSError(number, "reason")):
+                out = self.inside("cap", "5")[1]
+                self.assertIn(words, out, number)
+                self.assertIn(words, self.inside("--stdin", stdin=GOOD + "\n")[1], number)
+            self.assertEqual("Free some space" in out, number == 28)
+
+    def test_piping_into_something_that_stops_is_quiet(self):
+        with mock.patch.dict(ck.COMMANDS, {"usage": mock.Mock(side_effect=BrokenPipeError(32, "Broken pipe"))}):
+            self.assertEqual(self.inside("usage"), (1, ""))
+
+    def test_the_wait_fits_the_reply_that_is_allowed(self):
+        waits = []
+
+        def answer(method, path, key, body, timeout, root):
+            waits.append((body["max_tokens"], timeout))
+            return {"status": 200, "data": {"content": [{"type": "text", "text": "x"}], "usage": {}}, "kind": "", "note": ""}
+        paper = os.path.join(self.home, "p.pdf")
+        with open(paper, "wb") as stream:
+            stream.write(b"%PDF-1.7\n")
+        with mock.patch.object(ck, "api_call_patiently", side_effect=answer):
+            ck.read_pictures(GOOD, "m", [self.png()])
+            ck.read_pictures(GOOD, "m", [paper])
+            ck.draft_replies(GOOD, "m", "THEM: hi")
+        self.assertEqual([room for room, _ in waits], [8000, 16000, 4000])
+        for room, wait in waits:
+            self.assertGreaterEqual(wait, room / 40)  # a slow 40 tokens a second still arrives in time
+            self.assertLess(wait, 600)
+
+    def test_a_lost_paid_reply_says_it_may_be_billed(self):
+        for kind in ("timeout", "cut_off"):
+            lost = {"status": 0, "data": None, "kind": kind, "note": "x"}
+            self.assertIn("may have been billed", ck.paid_problem(lost))
+        for kind in ("offline", "tls"):
+            self.assertNotIn("billed", ck.paid_problem({"status": 0, "data": None, "kind": kind, "note": "x"}))
+
+    def test_words_are_only_put_in_claudes_mouth_when_it_answered(self):
+        self.ready()
+        models = json.dumps({"data": [{"id": "claude-haiku-x"}]}).encode()
+        good = b"HTTP/1.1 200 OK\r\ncontent-length: %d\r\n\r\n%s" % (len(models), models)
+        no = b'{"type": "error", "error": {"type": "invalid_request_error", "message": "bad thing"}}'
+        for raw, words, never in ((b"HTTP/1.1 200 OK\r\ncontent-length: 500\r\n\r\n{", "Detail: IncompleteRead\nIt may have been billed all the same.", "servers said"),
+                                  (b"HTTP/1.1 400 X\r\ncontent-length: %d\r\n\r\n%s" % (len(no), no), "Claude's servers said: bad thing", "billed all the same")):
+            server = RawServer(lambda head, raw=raw: good if head.startswith(b"GET") else raw)
+            code, out = self.run_tool("test", root=server.root)
+            server.close()
+            self.assertEqual(code, 1)
+            self.assertIn(words, out)
+            self.assertNotIn(never, out)
+
+    def test_setup_says_exactly_what_was_saved(self):
+        full = OSError(28, "No space left on device")
+        with mock.patch.object(ck, "write_private", side_effect=full):
+            code, out = self.inside("--stdin", stdin=GOOD + "\n")
+        self.assertEqual(code, 1)
+        self.assertIn("3. NOT SAVED", out)
+        self.assertNotIn("3. Saved", out)
+        with mock.patch.object(ck, "profile_set", side_effect=full):
+            code, out = self.inside("--stdin", stdin=GOOD + "\n")
+        self.assertEqual((code, ck.load_saved_key()), (1, GOOD))
+        self.assertIn("The key is saved for this tool, but the start-up file (.profile) could not be written", out)
+        self.assertNotIn("3. Saved", out)
+        ck.write_private(ck._named_key_path("b"), GOOD2 + "\n")
+        with mock.patch.object(ck, "profile_set", side_effect=full):
+            code, out = self.inside("use", "b")
+        self.assertEqual(code, 1)
+        self.assertIn("Now using b in this tool, but the start-up file", out)
+
+    def test_odd_saved_numbers_never_crash(self):
+        month = time.strftime("%Y-%m")
+        ck.write_private(ck.usage_path(), '{"%s": {"requests": 1e400, "in": 5, "out": -2}}' % month)
+        self.assertEqual(ck.month_usage(), {"requests": 0, "in": 5, "out": 0})
+        for text in ('{"in": Infinity, "out": 1}', '{"in": NaN, "out": 1}', '{"in": 1, "out": -1}', "[1]", "{}"):
+            ck.write_private(ck.rates_path(), text)
+            self.assertIsNone(ck.load_rates(), text)
+        for text in ("nan", "inf", "-3", "x", ""):
+            ck.write_private(ck.dollar_cap_path(), text)
+            self.assertEqual(ck.load_dollar_cap(), 0.0, text)
+        ck.write_private(ck.dollar_cap_path(), "2.50\n")
+        self.assertEqual(ck.load_dollar_cap(), 2.5)
+
+    # ---- what is said about the clipboard and the screen
+
+    def test_clipboard_claims_are_true(self):
+        for name, body in (("pbcopy", "cat > /dev/null; exit 0"),):  # says yes, does nothing
+            with open(os.path.join(self.bin, name), "w") as stream:
+                stream.write("#!/bin/sh\n%s\n" % body)
+        self.set_clip(GOOD)
+        code, out = self.run_tool()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("Clipboard cleared", out)
+        self.assertIn("The key may still be on the clipboard", out)
+        with open(os.path.join(self.bin, "pbcopy"), "w") as stream:
+            stream.write("#!/bin/sh\nexit 1\n")
+        out = self.run_tool("check", "--copy")[1]
+        self.assertIn("It could not be copied on this device", out)
+        self.assertNotIn("Copied. Paste it", out)
+        self.assertNotIn("could not be copied", self.run_tool("check")[1])
+
+    def test_empty_clipboard_is_not_called_blocked(self):
+        code, out = self.run_tool()
+        self.assertEqual(code, 1)
+        self.assertIn("No key on the clipboard.", out)
+        self.assertNotIn("did not let the tool read", out)
+        self.assertIn("clipboard tools: ok", self.run_tool("check", "--offline")[1])
+
+    def test_a_refused_paste_says_so(self):
+        self.stand_in("pbpaste", 'echo "(null)"')
+        code, out = self.run_tool()
+        self.assertEqual(code, 1)
+        self.assertIn("did not let the tool read the clipboard", out)
+        self.assertIn("tap Allow Paste", out)
+        self.assertIn("  pbpaste | python3 ~/Documents/claudekey.py --stdin\n", out)
+        self.assertNotIn("No key on the clipboard", out)
+
+    def test_clearing_is_not_claimed_when_the_clipboard_cannot_be_read_back(self):
+        self.set_clip(GOOD)
+        once = pbpaste_script(self.clip) + '\nprintf "#!/bin/sh\\necho \\"(null)\\"\\n" > "$0"'
+        self.stand_in("pbpaste", once)
+        code, out = self.run_tool()
+        self.assertEqual(code, 0, out)
+        self.assertIn("The key may still be on the clipboard", out)
+        self.assertNotIn("Clipboard cleared", out)
+
+    def test_only_setup_ever_reads_the_clipboard(self):
+        """A read makes iOS ask for permission to paste, so nothing else may do it."""
+        self.set_clip("something private")
+        for args in (("check",), ("check", "--offline"), ("selftest",), ("usage",), ("keys",), ("--help",), ("forget",)):
+            self.run_tool(*args)
+            self.assertEqual(self.clipboard_reads(), 0, args)
+        self.run_tool()
+        self.assertEqual(self.clipboard_reads(), 1)
+
+    def test_a_wrong_exit_code_from_the_clipboard_does_not_matter(self):
+        """Older a-Shell versions share one exit code between commands running at once."""
+        self.stand_in("pbpaste", pbpaste_script(self.clip) + "\nexit 1")
+        self.stand_in("pbcopy", 'cat > "%s"\nexit 1' % self.clip)
+        self.set_clip(GOOD)
+        code, out = self.run_tool()
+        self.assertEqual(code, 0, out)
+        self.assertIn("3. Saved on this device", out)
+        self.assertIn("Clipboard cleared", out)
+        self.assertEqual(self.get_clip(), "")
+        out = self.run_tool("check", "--copy")[1]
+        self.assertIn("Copied. Paste it to Claude.", out)
+        self.assertIn("claudekey %s report" % ck.VERSION, self.get_clip())
+        self.assert_key_never_shown()
+
+    def test_every_command_the_tool_prints_has_its_full_path(self):
+        """A tapped link leaves a-Shell in another folder, where the short name is not found."""
+        with open(TOOL, encoding="utf-8") as stream:
+            source = stream.read()
+        self.assertEqual(re.findall(r"python3 (?!~/Documents/claudekey\.py|this)[^\s\"]*claudekey[^\s\"]*", source), [])
+        self.assertGreater(source.count("python3 ~/Documents/claudekey.py"), 50)
+        docs, group = os.path.join(self.home, "Documents"), os.path.join(self.home, "group")
+        os.mkdir(docs)
+        os.mkdir(group)
+        shutil.copy(TOOL, os.path.join(docs, "claudekey.py"))
+        self.stand_in("python3", 'exec "%s" "$@"' % sys.executable)
+        os.chmod(os.path.join(self.bin, "python3"), 0o755)  # noqa: S103
+        env = {"HOME": self.home, "PATH": self.bin + ":/usr/bin:/bin", "CLAUDEKEY_BASE_URL": self.root}
+        self.set_clip(GOOD)
+
+        def typed(line):
+            done = subprocess.run(["sh", "-c", line], cwd=group, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, universal_newlines=True, timeout=60, check=False)
+            self.outputs.append(done.stdout)
+            return done.returncode, done.stdout
+
+        code, out = typed("python3 ~/Documents/claudekey.py")
+        self.assertEqual(code, 0, out)
+        following = out.split("Next: open a NEW a-Shell window, then run\n")[1].split("\n")[0].strip()
+        code, out = typed(following)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(os.listdir(group), [], "nothing is written where Files cannot show it")
+        self.assert_key_never_shown()
+
+    def test_an_emoji_never_stops_a_paid_read(self):
+        ck._model_facts.clear()
+        code = ("import sys, importlib.util as u; s=u.spec_from_file_location('c', %r); c=u.module_from_spec(s); s.loader.exec_module(c); "
+                "c.say('caf\\u00e9 \\U0001F600 ok'); c.say('half \\ud83d ok')" % TOOL)
+        for coding in ("ascii", "latin-1", "utf-8"):
+            done = subprocess.run([sys.executable, "-c", code], env=dict(os.environ, PYTHONIOENCODING=coding, PYTHONUTF8="0"),
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+            self.assertEqual((done.returncode, done.stderr), (0, b""), coding)
+            self.assertEqual(done.stdout.count(b"ok"), 2, coding)
+
+    def test_no_room_for_ocr_plus_is_a_message(self):
+        os.makedirs(os.path.join(self.home, "ocrplus"))
+        open(os.path.join(self.home, "ocrplus", "ocr_plus.py"), "w").close()
+        with mock.patch.object(ck.tempfile, "mkstemp", side_effect=OSError(28, "No space left on device")):
+            self.assertEqual(ck.run_plus("THEM: hi"), ("", "no room to work in the a-Shell folder (No space left on device)"))
+
+    def test_ocr_plus_has_room_to_grow(self):
+        self.assertGreaterEqual(ck.MAX_PLUS_BYTES, 8 * 1024 * 1024)
+        Recorder.hits, Recorder.plan = [], [(200, {}, b"x" * (3 * 1024 * 1024), 0)]
+        server, root = serve(Recorder)
+        try:
+            self.assertEqual(len(ck.fetch_public(root + "/ocr_plus.py")), 3 * 1024 * 1024)
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
 // Phone-size browser check of the claudekey website (the five-tab version with live viewers).
 // Usage: node browser_check.mjs /full/path/to/index.html [screenshot-prefix]
 import { chromium, webkit, devices } from 'playwright';
+import http from 'node:http';
+import fs from 'node:fs';
 const [,, file, shotBase] = process.argv;
 // ENGINE=webkit runs the same checks in the Safari engine. It has no clipboard permission to grant,
 // so there the clipboard is a stand-in that keeps what the page writes; Chromium uses the real one.
@@ -247,8 +249,8 @@ for (const junk of ['', 'hello there', 'a: b\nc: d\ne: f\ng: h']) {
 await page.fill('#rep-in', samples.report.replace(/\n/g, '\r\n')); await page.click('#rep-go');
 check('report with Windows line ends', (await text('rep-verdict')) === 'All good.');
 // every message a failed live check can print gets its own fix from the Help tab
-const liveMessages = await page.evaluate(() => [...document.querySelectorAll('#fixes > li')].map(li => [li.querySelector('b').textContent, li.querySelector('span').textContent]).filter(f => /^(NOT ACCEPTED|ACCEPTED, but|COULD NOT CHECK|NOT SENT)/.test(f[0])));
-check('eleven live-check messages have a fix', liveMessages.length === 11, String(liveMessages.length));
+const liveMessages = await page.evaluate(() => [...document.querySelectorAll('#fixes > li')].map(li => [li.querySelector('b').textContent, li.querySelector('span').textContent]).filter(f => /^(NOT ACCEPTED|ACCEPTED, but|COULD NOT CHECK|NOT SENT|NOT USABLE HERE)/.test(f[0])));
+check('every live-check message has a fix', liveMessages.length === 14, String(liveMessages.length));
 for (const [message, fix] of liveMessages) {
   await page.fill('#rep-in', samples.report.replace('live check: VALID', 'live check: ' + message + ' (more words)').replace(/\nmodels this key can use[^\n]*/, '\n  HTTP 500 api_error detail').replace('RESULT: ALL GOOD', 'RESULT: 1 PROBLEM(S)'));
   await page.click('#rep-go');
@@ -360,6 +362,7 @@ if (shotBase) await page.screenshot({ path: `${shotBase}-tool-usage.png`, fullPa
 
 // ---- Tools: cost estimate, chart and table
 await page.click('#tool-pick .chip[data-tool="cost"]');
+await page.fill('#c-in', '1600');  // the sums below use this number
 check('asks for prices', (await text('c-sum')) === 'Enter your two prices to see dollars.' && await hidden('c-set'));
 await page.fill('#c-pin', '3'); await page.fill('#c-pout', '15');
 check('estimate', (await text('c-sum')) === 'About $1.62 a month', await text('c-sum'));
@@ -573,12 +576,118 @@ check('only font requests leave the page', asked.every(a => /^GET https:\/\/font
 check('nothing is sent anywhere', asked.every(a => a.startsWith('GET ')));
 await quiet.close();
 
+// ---- a key pasted into a box here is removed before anything reads it
+{
+  const ctxK = await browser.newContext({ ...devices['iPhone 14'] });
+  const k = await ctxK.newPage();
+  // served over http here, because the engines treat a page opened from a file more loosely
+  const site = http.createServer((q, r) => { r.writeHead(q.url === '/' ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }); r.end(q.url === '/' ? fs.readFileSync(file) : ''); });
+  await new Promise(done => site.listen(0, '127.0.0.1', done));
+  await k.goto(`http://127.0.0.1:${site.address().port}/`); await k.waitForTimeout(200);
+  const KEY = 'sk-ant-' + 'api03-' + 'CHECKcheck0123456789abcdefghijklmnopqrstuvwxyz_-ZZZZ';
+  const guard = () => k.evaluate(() => { const g = document.getElementById('key-guard'); return g.hidden ? '' : g.textContent; });
+  check('key guard starts hidden', (await guard()) === '');
+  const boxes = await k.evaluate(() => [...document.querySelectorAll('textarea:not([readonly]), input[type="text"], input[type="search"]')].map(b => b.id));
+  check('key guard has boxes to look at', boxes.length >= 8 && ['rep-in', 'chat-in', 'use-in', 'site-q', 'cmd-q', 'fix-q'].every(b => boxes.includes(b)), boxes.join(','));
+  const put = (id, value) => k.evaluate(([i, v]) => { const b = document.getElementById(i); b.value = v; b.dispatchEvent(new Event('input', { bubbles: true })); return b.value; }, [id, value]);
+  for (const id of boxes) {
+    check('key is taken out of ' + id, (await put(id, 'here it is: ' + KEY)) === '' && /^That was an API key, so the box was emptied\. It was not sent or kept\./.test(await guard()));
+    check('ordinary words stay in ' + id, (await put(id, 'drafts')) === 'drafts' && (await guard()) === '');
+    await put(id, '');
+  }
+  check('a key broken over two lines is taken out', (await put('rep-in', KEY.slice(0, 14) + '\n' + KEY.slice(14))) === '');
+  check('the short safe form of a key stays', (await put('rep-in', 'key: sk-ant-...QQQQ, 66 characters')).includes('QQQQ') && (await guard()) === '');
+  check('words after the prefix are not a key', (await put('rep-in', 'a Claude API key starts with sk-ant-\nNothing was saved.')).includes('Nothing') && (await guard()) === '');
+  await k.click('nav.tabs a[href="#tools"]');
+  await k.fill('#rep-in', KEY);
+  check('typing or pasting a key by hand is caught too', (await k.inputValue('#rep-in')) === '' && await k.locator('#key-guard').isVisible());
+  check('no trace of the key in the page or its storage', !(await k.evaluate(v => document.documentElement.innerHTML.includes(v) || JSON.stringify({ ...localStorage }).includes(v) || JSON.stringify({ ...sessionStorage }).includes(v) || location.href.includes(v), KEY)));
+  if (shotBase) await k.screenshot({ path: `${shotBase}-keyguard.png` });
+
+  await k.click('#key-guard');
+  check('a tap puts the key notice away', (await guard()) === '');
+
+  // the browser itself refuses to send anything from this page
+  const tried = await k.evaluate(async () => {
+    const seen = []; document.addEventListener('securitypolicyviolation', e => seen.push(e.effectiveDirective));
+    let sent = 0;
+    try { await fetch('https://example.com/?x=1'); sent += 1; } catch { /* refused */ }
+    try { const x = new XMLHttpRequest(); x.open('POST', 'https://example.com/', false); x.send('x'); sent += 1; } catch { /* refused */ }
+    const img = new Image(); img.src = 'https://example.com/x.png';
+    const s = document.createElement('script'); s.src = 'https://example.com/x.js'; document.head.appendChild(s);
+    await new Promise(r => setTimeout(r, 800));
+    return { sent, seen, picture: img.naturalWidth };
+  });
+  check('the page cannot send anything', tried.sent === 0 && tried.seen.includes('connect-src') && tried.seen.includes('img-src') && tried.seen.some(d => d.startsWith('script-src')), JSON.stringify(tried));
+  await ctxK.close(); site.closeAllConnections(); site.close();
+}
+{
+  const ctxF = await browser.newContext({ ...devices['iPhone 14'] });
+  const f = await ctxF.newPage(), broke = [];
+  await f.addInitScript(() => document.addEventListener('securitypolicyviolation', e => { window.broke = (window.broke || []).concat(e.effectiveDirective + ' ' + e.blockedURI); }));
+  watch(f, broke);
+  await f.goto(URL0); await f.waitForTimeout(500);
+  check('the page itself breaks none of its own rules', (await f.evaluate(() => window.broke || [])).length === 0 && !broke.some(b => /Content.Security/i.test(b)), JSON.stringify(await f.evaluate(() => window.broke || [])) + broke.join('|'));
+  const step = await f.textContent('#step-3');
+  check('step 3 covers Scope, Expires and the one-time copy', /Scope:.*one workspace/s.test(step) && /With Organization the tool cannot use the key/.test(step) && /Expires:/.test(step) && /shown only once/.test(step)
+    && await f.locator('#step-3 a.go').getAttribute('href') === 'https://platform.claude.com/keys/api-keys');
+  check('cost guess fits a full screenshot', await f.inputValue('#c-in') === '4000');
+  // the contact card really downloads under the right name
+  await f.click('nav.tabs a[href="#tools"]'); await f.click('#tool-pick .chip[data-tool="chat"]'); await f.click('#chat-sample');
+  await f.fill('#card-name', 'Anna'); await f.fill('#card-app', 'Hinge');
+  const [saved] = await Promise.all([f.waitForEvent('download', { timeout: 8000 }).catch(() => null), f.click('#card-save')]);
+  let body = ''; if (saved) { const chunks = []; for await (const c of await saved.createReadStream()) chunks.push(c); body = Buffer.concat(chunks).toString(); }
+  check('the contact card downloads', saved && saved.suggestedFilename() === 'Anna Hinge.vcf' && /^BEGIN:VCARD\r\n/.test(body) && body.includes('FN:Anna Hinge\r\n') && /TEL;TYPE=CELL:\+1\d{10}\r\n/.test(body), saved ? saved.suggestedFilename() : 'no download');
+  // printing shows only the command sheet
+  await f.emulateMedia({ media: 'print' });
+  const printed = await f.evaluate(() => ({ tabs: [...document.querySelectorAll('section.tab')].filter(x => getComputedStyle(x).display !== 'none').map(x => x.id), nav: getComputedStyle(document.querySelector('nav.tabs')).display, rows: [...document.querySelectorAll('#all-commands > li')].filter(x => x.getBoundingClientRect().height > 0).length, all: document.querySelectorAll('#all-commands > li').length }));
+  check('print shows only the command sheet', JSON.stringify(printed.tabs) === '["commands"]' && printed.nav === 'none' && printed.rows === printed.all && printed.all > 20, JSON.stringify(printed));
+  await ctxF.close();
+}
+// ---- every width from a small phone to a tablet, at the smallest and largest text, with every tool open
+for (const width of [320, 360, 390, 430, 768, 1024]) {
+  const ctxW = await browser.newContext({ viewport: { width, height: 800 } });
+  const w = await ctxW.newPage();
+  const over = [];
+  for (const size of [0, 3]) {
+    await w.goto(URL0);
+    await w.evaluate(n => localStorage.setItem('claudekey-size', JSON.stringify(n)), size);
+    await w.reload(); await w.waitForTimeout(150);
+    for (const name of ['home', 'setup', 'commands', 'tools', 'help']) {
+      await w.click(`nav.tabs a[href="#${name}"]`); await w.waitForFunction(n => document.body.getAttribute('data-tab') === n, name);
+      const tools = name === 'tools' ? ['report', 'chat', 'usage', 'cost'] : [''];
+      for (const tool of tools) {
+        if (tool) { await w.click(`#tool-pick .chip[data-tool="${tool}"]`); const sample = { report: '#rep-sample', chat: '#chat-sample', usage: '#use-sample' }[tool]; if (sample) await w.click(sample); else { await w.fill('#c-pin', '1'); await w.fill('#c-pout', '5'); } }
+        if (name === 'help') await w.evaluate(() => document.querySelectorAll('#help details').forEach(d => { d.open = true; }));
+        if (name === 'home') await w.evaluate(() => document.querySelectorAll('#home details').forEach(d => { d.open = true; }));
+        const cut = await w.evaluate(() => [...document.querySelectorAll('section.tab.on *, nav.tabs a, header *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (r.right > window.innerWidth + 1 || r.left < -1) && !e.closest('svg') && !e.closest('pre'); }).map(e => e.id || e.className || e.nodeName).slice(0, 3));
+        if (await sideways(w) || cut.length) over.push(`${size}/${name}/${tool}:${cut.join(',')}`);
+      }
+    }
+  }
+  check(`nothing runs off the side at ${width}`, over.length === 0, over.join(' | '));
+  await ctxW.close();
+}
+// ---- keyboard: every stop shows where it is
+{
+  const ctxT = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const t = await ctxT.newPage(); await t.goto(URL0); await t.waitForTimeout(200);
+  const bare = []; let stops = 0;
+  for (let n = 0; n < 14; n += 1) {
+    await t.keyboard.press(SAFARI ? 'Alt+Tab' : 'Tab');
+    const at = await t.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return null; const c = getComputedStyle(e); return { name: e.id || e.textContent.trim().slice(0, 20), ok: c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 2 }; });
+    if (at) { stops += 1; if (!at.ok) bare.push(at.name); }
+  }
+  check('keyboard focus is always visible', stops >= 8 && bare.length === 0, stops + ' stops; ' + bare.join(', '));
+  await ctxT.close();
+}
+
 // ---- scripts off: every section is readable and the install links still work
 const plain = await browser.newContext({ ...devices['iPhone 14'], javaScriptEnabled: false });
 const page4 = await plain.newPage();
 await page4.goto(URL0);
 await page4.waitForTimeout(300);
-check('scripts off shows every section', (await visibleTabsOf(page4).catch(() => null)) === null || true);
+for (const name of ['home', 'setup', 'commands', 'tools', 'help']) check('scripts off shows ' + name, await page4.locator('#' + name).isVisible() && await page4.locator('#' + name + ' > h2, #' + name + ' .panel, #' + name + ' p').first().isVisible());
 const offHtml = await page4.content();
 check('scripts off keeps the install links', offHtml.includes('href="' + run(`curl -fsSL ${SITE}/install-all.sh | sh`).replace(/&/g, '&amp;') + '"') && offHtml.includes('id="all-commands"'));
 if (shotBase) await page4.screenshot({ path: `${shotBase}-noscript.png` });  // the whole page is too tall for one picture in some engines

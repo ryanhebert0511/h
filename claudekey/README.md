@@ -15,7 +15,7 @@ Install claudekey and OCR Plus together:
 
     curl -fsSL https://ryanhebert0511.github.io/h/claudekey/install-all.sh | sh
 
-Status: tool version 1.3.0, website 2.1. Tested on Linux with Python 3.9 to 3.14, and in phone-size Chromium and WebKit (the Safari engine). Not yet run on an iPhone.
+Status: tool version 1.4.0, website 2.2. Tested on Linux with Python 3.9 to 3.14, and in phone-size Chromium and WebKit (the Safari engine). Not yet run on an iPhone.
 
 ## The website
 
@@ -25,7 +25,7 @@ Status: tool version 1.3.0, website 2.1. Tested on Linux with Python 3.9 to 3.14
 - Tools: a check-report reader, a chat view of a read (bubbles, number alert, contact card, drafts), usage meters, and a monthly cost estimate with a chart
 - Help: problem finder that quotes the tool's own messages, questions, word list, privacy, and how it was tested
 
-The page never asks for the key and sends nothing you type or paste. Its only outside requests are its fonts, from Google Fonts.
+The page never asks for the key and sends nothing you type or paste: a content security policy in the page blocks every request except its fonts, and a key pasted into any box is removed at once. Its only outside requests are its fonts, from Google Fonts.
 
 ## Files
 
@@ -39,7 +39,7 @@ The page never asks for the key and sends nothing you type or paste. Its only ou
 - `build_page.py`: rebuilds `index.html`, both installers and the icon from `claudekey.py`; the previews and samples on the site are recorded by running the tool against its own practice server during the build
 - `tests/test_claudekey.py`: tool tests, all against practice servers on 127.0.0.1
 - `tests/test_page.py`: website tests, including each tap link, both installers run under `sh`, and every command the builder can produce
-- `tests/browser_check.mjs`: phone-size browser check of every tab and tool: setup ticks, preview panel, command builder, My buttons, report reader, chat view, usage meters, cost chart, search, text size, theme, copy, and the page with the clipboard, storage or scripts turned off (needs Playwright)
+- `tests/browser_check.mjs`: phone-size browser check of every tab and tool: setup ticks, preview panel, command builder, My buttons, report reader, chat view, usage meters, cost chart, search, text size, theme, copy, the key guard, blocked sending, the contact card download, printing, keyboard focus, six screen widths at two text sizes, and the page with the clipboard, storage or scripts turned off (needs Playwright)
 - `tests/planted_bugs.py`: plants one bug at a time in the tool and checks the tests notice
 - `tests/planted_site_bugs.py`: plants one bug at a time in the website's script and checks the browser check notices
 - `tests/fuzz_site.mjs`: throws thousands of odd pastes at the website's report reader, chat view, usage meters, cost form and command builder
@@ -61,27 +61,27 @@ screen recording tests need ffmpeg and are skipped without it.
 
 ## Commands
 
-    python3 claudekey.py                 set up from the clipboard
-    python3 claudekey.py check           report, key never shown
-    python3 claudekey.py test            one tiny paid message
-    python3 claudekey.py read shot.png --chat
-    python3 claudekey.py read --latest --chat --drafts
-    python3 claudekey.py read --new --chat      every picture saved since the last --new run
-    python3 claudekey.py read a.png b.png --join --chat --plus --app Hinge
-    python3 claudekey.py read letter.pdf
-    python3 claudekey.py read clip.mov --chat   a screen recording, as up to 8 pictures
-    python3 claudekey.py me 2255550100   your own number, kept on the device
-    python3 claudekey.py tone "short, warm"     notes the drafts follow
-    python3 claudekey.py get-plus        download and install OCR Plus
-    python3 claudekey.py usage
-    python3 claudekey.py cap 100         stop after 100 requests a month
-    python3 claudekey.py rates 1 5       your prices per million tokens, in and out
-    python3 claudekey.py cap --dollars 5 stop at about $5 a month
-    python3 claudekey.py save-as work    keep the key in use under a name
-    python3 claudekey.py use work        switch to a named key
-    python3 claudekey.py keys            list named keys, never shown in full
-    python3 claudekey.py selftest        practice run, no key or internet
-    python3 claudekey.py forget          remove every key, your number and your notes
+    python3 ~/Documents/claudekey.py                 set up from the clipboard
+    python3 ~/Documents/claudekey.py check           report, key never shown
+    python3 ~/Documents/claudekey.py test            one tiny paid message
+    python3 ~/Documents/claudekey.py read shot.png --chat
+    python3 ~/Documents/claudekey.py read --latest --chat --drafts
+    python3 ~/Documents/claudekey.py read --new --chat      every picture saved since the last --new run
+    python3 ~/Documents/claudekey.py read a.png b.png --join --chat --plus --app Hinge
+    python3 ~/Documents/claudekey.py read letter.pdf
+    python3 ~/Documents/claudekey.py read clip.mov --chat   a screen recording, as up to 8 pictures
+    python3 ~/Documents/claudekey.py me 2255550100   your own number, kept on the device
+    python3 ~/Documents/claudekey.py tone "short, warm"     notes the drafts follow
+    python3 ~/Documents/claudekey.py get-plus        download and install OCR Plus
+    python3 ~/Documents/claudekey.py usage
+    python3 ~/Documents/claudekey.py cap 100         stop after 100 requests a month
+    python3 ~/Documents/claudekey.py rates 1 5       your prices per million tokens, in and out
+    python3 ~/Documents/claudekey.py cap --dollars 5 stop at about $5 a month
+    python3 ~/Documents/claudekey.py save-as work    keep the key in use under a name
+    python3 ~/Documents/claudekey.py use work        switch to a named key
+    python3 ~/Documents/claudekey.py keys            list named keys, never shown in full
+    python3 ~/Documents/claudekey.py selftest        practice run, no key or internet
+    python3 ~/Documents/claudekey.py forget          remove every key, your number and your notes
 
 `--drafts` writes three reply drafts and sends nothing. It writes none when the
 other person's phone number is in the picture. While your own number is saved

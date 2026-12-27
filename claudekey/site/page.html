@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claude key setup</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Claude key">
 <meta name="claude:search" content="App-style site for claudekey, a one-file tool that puts a Claude API key into the a-Shell app on iPhone and reads screenshots with Claude. Home with setup progress, one-tap buttons and a preview of what each prints; setup steps with Install all; a command builder with saved buttons; a report reader, chat view, usage meter and cost estimate; a problem finder, questions and a glossary. Also called an API key installer or ANTHROPIC_API_KEY setup.">
@@ -76,6 +77,8 @@ __CSS__
 <details>
 <summary>What is new</summary>
 <ol class="log">
+<li><b>Site 2.2</b><span>Step 3 now covers Scope and Expires, which Claude's key page asks for. A key pasted into any box is removed at once. The browser itself blocks this page from sending anything. The cost guess matches today's models. More messages have a fix under Help. The installer judges a download by the file that arrived.</span></li>
+<li><b>Tool 1.4.0</b><span>Thinking can no longer use up a reply before any words come back. Names a whole-organization key, a used-up spend limit, a dropped connection and a full iPhone in plain words. Never loses a line of your start-up file. The commands it prints work from any folder, and it tells an empty clipboard from a refused paste.</span></li>
 <li><b>Site 2.1</b><span>Checked in the Safari engine too. Help now has a fix for every live-check message. The report reader says when a report is cut off or was made offline. Search results open even when a list is filtered.</span></li>
 <li><b>Site 2.0</b><span>Home with setup progress, one-tap buttons and the preview panel. Report reader, chat view and usage meter. Saved buttons, whole-site search, text size and a printable command sheet.</span></li>
 <li><b>Tool 1.3.0</b><span>Your own number and tone notes for drafts, read everything new, HEIC photos, screen recordings, OCR Plus install and Install all.</span></li>
@@ -119,16 +122,22 @@ __CSS__
 <button class="go quiet" id="copy" type="button">Copy installer</button>
 <p class="said" id="copied" role="status"></p>
 <textarea id="source" readonly hidden aria-label="Installer code"></textarea>
-<p><code>pbpaste &gt; claudekey.py</code></p>
-<p><code>python3 claudekey.py selftest</code></p>
+<p><code>pbpaste &gt; ~/Documents/claudekey.py</code></p>
+<p><code>python3 ~/Documents/claudekey.py selftest</code></p>
 </div>
 <label class="tick"><input type="checkbox" data-step="2">Done</label>
 </li>
 
 <li id="step-3">
 <h3>Copy your key</h3>
-<p>Sign in, tap <b>Create key</b>, then tap Copy. Leave the key on the clipboard and come back here. API use is billed apart from a Claude app plan.</p>
-<a class="go quiet" href="https://platform.claude.com/settings/keys">Open the API keys page</a>
+<p>Sign in and tap <b>Create key</b>. If it first offers other ways to connect, tap <b>Somewhere else</b>. Then:</p>
+<ul class="short">
+<li><b>Scope:</b> pick one workspace. With Organization the tool cannot use the key.</li>
+<li><b>Expires:</b> pick how long the key lasts. It cannot be changed later, and an expired key stops working.</li>
+<li>Tap Copy right away. The full key is shown only once.</li>
+</ul>
+<p>Leave the key on the clipboard and come back here. API use is billed apart from a Claude app plan.</p>
+<a class="go quiet" href="https://platform.claude.com/keys/api-keys">Open the API keys page</a>
 <label class="tick"><input type="checkbox" data-step="3">Done</label>
 </li>
 
@@ -138,8 +147,8 @@ __CSS__
 <a class="go" id="save" href="__SAVE_LINK__">Save my key in a-Shell</a>
 <div class="else">
 <p><b>If the button does nothing:</b> open a-Shell and type</p>
-<p><code>python3 claudekey.py</code></p>
-<p>If it says it cannot read the clipboard, type <code>pbpaste | python3 claudekey.py --stdin</code></p>
+<p><code>python3 ~/Documents/claudekey.py</code></p>
+<p>If it says it cannot read the clipboard, type <code>pbpaste | python3 ~/Documents/claudekey.py --stdin</code></p>
 </div>
 <label class="tick"><input type="checkbox" data-step="4">Done</label>
 </li>
@@ -150,7 +159,7 @@ __CSS__
 <a class="go" id="check" href="__CHECK_LINK__">Run the check</a>
 <div class="else">
 <p><b>If the button does nothing:</b> open a-Shell and type</p>
-<p><code>python3 claudekey.py check --copy</code></p>
+<p><code>python3 ~/Documents/claudekey.py check --copy</code></p>
 </div>
 <label class="tick"><input type="checkbox" data-step="5">Done</label>
 </li>
@@ -161,7 +170,7 @@ __CSS__
 <a class="go quiet" id="latest" href="__LATEST_LINK__">Read newest screenshot</a>
 <div class="else">
 <p><b>If the button does nothing:</b> open a-Shell and type</p>
-<p><code>python3 claudekey.py read --latest --chat</code></p>
+<p><code>python3 ~/Documents/claudekey.py read --latest --chat</code></p>
 </div>
 </li>
 
@@ -301,7 +310,7 @@ __COMMANDS_HTML__
 <label>Screenshots read each day<input type="number" id="c-shots" inputmode="numeric" min="0" value="5"></label>
 <label class="tick"><input type="checkbox" id="c-drafts">Ask for reply drafts each time</label>
 <div class="pair">
-<label>Tokens in, each screenshot<input type="number" id="c-in" inputmode="numeric" min="0" value="1600"></label>
+<label>Tokens in, each screenshot<input type="number" id="c-in" inputmode="numeric" min="0" value="4000"></label>
 <label>Tokens out, each screenshot<input type="number" id="c-out" inputmode="numeric" min="0" value="400"></label>
 </div>
 <div class="pair">
@@ -323,7 +332,7 @@ __COMMANDS_HTML__
 <div class="out" id="c-cap"></div>
 <a class="go quiet" id="c-cap-run" href="#tools">Set this limit in a-Shell</a>
 </div>
-<p class="lead">The token numbers are starting guesses. After a few reads, <code>python3 claudekey.py usage</code> shows your real numbers. Put those here.</p>
+<p class="lead">4,000 tokens in is what a full iPhone screenshot comes to on Claude Haiku 5.5, by Claude's own size rule. The other number is a guess. After a few reads, <code>python3 ~/Documents/claudekey.py usage</code> shows your real numbers. Put those here.</p>
 </div>
 </section>
 
@@ -352,9 +361,9 @@ __GLOSS_HTML__
 
 <div class="panel">
 <h3>What is kept, and where</h3>
-<p>The key, your own number, your tone notes and your limits are kept only in a-Shell's own folder on this iPhone. The key is sent only to api.anthropic.com. Pictures you read go to Claude's servers and nowhere else. Install all and <code>python3 claudekey.py get-plus</code> download OCR Plus from this site and send nothing.</p>
-<p>Nothing you type or paste on this page is sent anywhere. The only thing the page loads from outside is its fonts, from Google Fonts. Your ticks, saved buttons, theme and text size are kept in this browser only.</p>
-<p><code>python3 claudekey.py forget</code> removes every key, your number, your notes and your limits from this iPhone.</p>
+<p>The key, your own number, your tone notes and your limits are kept only in a-Shell's own folder on this iPhone. The key is sent only to api.anthropic.com. Pictures you read go to Claude's servers and nowhere else. Install all and <code>python3 ~/Documents/claudekey.py get-plus</code> download OCR Plus from this site and send nothing.</p>
+<p>Nothing you type or paste on this page is sent anywhere, and a rule in the page tells the browser to block any attempt. A key pasted here by mistake is removed at once. The only thing the page loads from outside is its fonts, from Google Fonts. Your ticks, saved buttons, theme and text size are kept in this browser only.</p>
+<p><code>python3 ~/Documents/claudekey.py forget</code> removes every key, your number, your notes and your limits from this iPhone.</p>
 </div>
 
 <div class="panel">
@@ -367,6 +376,8 @@ __REPORT_HTML__
 </section>
 
 </main>
+
+<p id="key-guard" role="alert" hidden></p>
 
 <nav class="tabs" aria-label="Sections">
 <a href="#home" class="on">Home</a>

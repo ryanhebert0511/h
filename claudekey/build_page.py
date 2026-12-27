@@ -38,20 +38,25 @@ INSTALL_SH = """#!/bin/sh
 #   __LINE__
 # It downloads one Python file into Documents. That file checks itself against
 # the fingerprint below, swaps itself in and runs a practice run. An older copy
-# stays in place until the new one has passed. Run it again at any time to update.
+# stays in place unless the fingerprint matches. Run it again at any time to update.
 CK_BASE="${CK_BASE:-__SITE__}"
 CK_SHA="__SHA__"
 CK_DIR="$HOME/Documents"
-ck_ok=1
+ck_ok=0
 if [ ! -d "$CK_DIR" ]; then
   CK_DIR="$HOME"
 fi
 echo "Downloading claudekey __VERSION__ ..."
 rm -f "$CK_DIR/claudekey.new"
-if ! curl -fsSL "$CK_BASE/claudekey.py" -o "$CK_DIR/claudekey.new"; then
+# What counts is that the file arrived, not curl's exit code: older a-Shell versions
+# share one exit code between commands that run at the same time, as these do.
+curl -fsSL --connect-timeout 20 --max-time 120 --retry 2 "$CK_BASE/claudekey.py" -o "$CK_DIR/claudekey.new"
+if [ -s "$CK_DIR/claudekey.new" ]; then
+  ck_ok=1
+  echo "Checking it. If the next line does not say Installed, tap Install again."
+else
   echo "The download failed. Check the internet connection, then tap Install again."
   rm -f "$CK_DIR/claudekey.new"
-  ck_ok=0
 fi
 if [ "$ck_ok" = 1 ]; then python3 "$CK_DIR/claudekey.new" finish-install "$CK_SHA"__ALL__; fi
 """
@@ -94,35 +99,46 @@ TASKS = [
 # What the tool prints, and what to do about it. "says" is checked against the
 # tool's own source by the page tests, so these cannot drift from the tool.
 FIXES = [
-    ("This device did not let the tool read the clipboard.", "Type the key in instead. The tool asks for it and never shows it.", "python3 claudekey.py --type"),
+    ("This device did not let the tool read the clipboard.", "Type the key in instead. The tool asks for it and never shows it.", "python3 ~/Documents/claudekey.py --type"),
     ("No key on the clipboard.", "Go back to the API keys page, tap Copy beside the key, then tap Save my key again.", ""),
     ("That does not look like a Claude API key", "Part of the key was missed. Copy the whole key again. It starts with sk-ant-.", ""),
     ("NOT ACCEPTED: Claude's servers do not know this key", "The key was mistyped, deleted or has expired. Create a new key and save that one.", ""),
     ("ACCEPTED, but the account has a billing problem", "Add credit under Billing in the Claude Console. API use is billed apart from a Claude app plan.", ""),
-    ("COULD NOT CHECK: the request was turned down", "This is often a spend limit or no credit. Look at Billing and Limits in the Claude Console, then run the check again.", "python3 claudekey.py check"),
-    ("COULD NOT CHECK: no connection to api.anthropic.com", "The phone is offline or a filter blocks the address. Check Wi-Fi or cellular, then run the check again.", "python3 claudekey.py check"),
-    ("COULD NOT CHECK: the secure connection failed", "Set the date and time to automatic in Settings, then run the check again.", "python3 claudekey.py check"),
+    ("COULD NOT CHECK: the request was turned down", "The line under it in the report says why. Look at Billing and Limits in the Claude Console, then run the check again.", "python3 ~/Documents/claudekey.py check"),
+    ("COULD NOT CHECK: no connection to api.anthropic.com", "The phone is offline or a filter blocks the address. Check Wi-Fi or cellular, then run the check again.", "python3 ~/Documents/claudekey.py check"),
+    ("COULD NOT CHECK: the secure connection failed", "Set the date and time to automatic in Settings, then run the check again.", "python3 ~/Documents/claudekey.py check"),
     ("ACCEPTED, but this key is not allowed to list models", "The key is real, but its workspace or organization blocks this request. In the Claude Console, look at the key's workspace and what it may use, or create a key in another workspace.", ""),
-    ("COULD NOT CHECK: Claude's servers are busy or down", "Nothing is wrong on your side. Wait a few minutes, then run the check again.", "python3 claudekey.py check"),
-    ("COULD NOT CHECK: the connection timed out", "The connection is slow or blocked. Move to a better signal or another Wi-Fi, then run the check again.", "python3 claudekey.py check"),
-    ("COULD NOT CHECK: unexpected reply", "Claude's servers sent something the tool did not expect. The line under it in the report has the HTTP code. Run the check again. If it repeats, paste the report to Claude.", "python3 claudekey.py check"),
+    ("COULD NOT CHECK: Claude's servers are busy or down", "Nothing is wrong on your side. Wait a few minutes, then run the check again.", "python3 ~/Documents/claudekey.py check"),
+    ("COULD NOT CHECK: the connection timed out", "The connection is slow or blocked. Move to a better signal or another Wi-Fi, then run the check again.", "python3 ~/Documents/claudekey.py check"),
+    ("COULD NOT CHECK: unexpected reply", "Claude's servers sent something the tool did not expect. The line under it in the report has the HTTP code. Run the check again. If it repeats, paste the report to Claude.", "python3 ~/Documents/claudekey.py check"),
     ("ACCEPTED, but you are being rate limited right now", "Wait a minute and try again. Nothing is wrong with the key.", ""),
-    ("NOT SENT: your own monthly limit is used up", "Your own limit stopped it. See the count, then raise the limit or switch it off.", "python3 claudekey.py usage"),
+    ("ACCEPTED, but a spend limit is used up", "The key is fine. A spending limit on the account was reached. Raise it under Limits in the Claude Console, or wait until it starts over.", ""),
+    ("NOT USABLE HERE: this key is for the whole organization", "Make another key. Under Scope pick one workspace, not Organization. Then copy it and tap Save my key.", ""),
+    ("COULD NOT CHECK: the connection broke off before the whole answer arrived", "The signal dropped half way. Run it again. If it repeats, try another Wi-Fi or switch a VPN off.", "python3 ~/Documents/claudekey.py check"),
+    ("NOT SENT: your own monthly limit is used up", "Your own limit stopped it. See the count, then raise the limit or switch it off.", "python3 ~/Documents/claudekey.py usage"),
     ("This key cannot use any model that fits.", "The key's workspace does not allow a model that reads pictures. Check the workspace in the Claude Console.", ""),
     ("No key on this device yet.", "Do steps 3 and 4 on the Setup tab.", ""),
-    ("Do not put the key on the command line", "a-Shell keeps typed commands in its history. Copy the key, then run the tool with nothing after it.", "python3 claudekey.py"),
+    ("Do not put the key on the command line", "a-Shell keeps typed commands in its history. Copy the key, then run the tool with nothing after it.", "python3 ~/Documents/claudekey.py"),
     ("The download does not match this page yet", "The site was still updating. Wait a few minutes and tap Install again. Your old copy is untouched.", ""),
-    ("The OCR Plus download does not match its fingerprint", "The OCR Plus page was still updating. Try again in a few minutes.", "python3 claudekey.py get-plus"),
-    ("it is not installed; its page is", "OCR Plus is not on this phone yet. Install it, then read with --plus again.", "python3 claudekey.py get-plus"),
+    ("The OCR Plus download does not match its fingerprint", "The OCR Plus page was still updating. Try again in a few minutes.", "python3 ~/Documents/claudekey.py get-plus"),
+    ("it is not installed; its page is", "OCR Plus is not on this phone yet. Install it, then read with --plus again.", "python3 ~/Documents/claudekey.py get-plus"),
     ("it is a HEIC photo and it could not be converted on this device", "Take a screenshot of the photo and read that. Screenshots are PNG and always work.", ""),
     ("only part of it converted on this device", "This phone's converter cannot open the whole photo. Take a screenshot of it and read that.", ""),
-    ("no pictures could be taken from this video on this device", "The recording could not be opened here. Take screenshots while you scroll and read them together.", "python3 claudekey.py read a.png b.png --join --chat"),
+    ("no pictures could be taken from this video on this device", "The recording could not be opened here. Take screenshots while you scroll and read them together.", "python3 ~/Documents/claudekey.py read a.png b.png --join --chat"),
+    ("the reply ran out of room before any words came back", "Run the same read again. If it repeats, crop the picture in two and read each half.", ""),
+    ("Claude declined this one", "Claude chose not to read this picture. Try a crop that shows only the text you need.", ""),
+    ("STOPPED: this device could not write or read a file", "The iPhone is out of storage or the file is locked. Free some space under Settings, General, iPhone Storage, then run it again.", ""),
+    ("NOT SAVED: this device could not write the key", "Nothing was stored. Free some space under Settings, General, iPhone Storage, then tap Save my key again.", ""),
+    ("The key may still be on the clipboard.", "Copy any other word so it takes the place of the key.", ""),
+    ("It could not be copied on this device.", "Press and hold the report in a-Shell, tap Copy, and paste it to Claude.", ""),
     ("There is no picture in the a-Shell folder yet.", "In Photos, tap Share, then Save to Files, then a-Shell.", ""),
     ("They sent a phone number, so no reply was drafted.", "That is on purpose. Text or call her. Add her name and app to save a contact card.", ""),
-    ("Stopped here. Run it again to carry on from this picture.", "A request was turned down part way. Fix the cause shown above it, then run the same command. Nothing is read twice.", "python3 claudekey.py read --new --chat"),
+    ("Stopped here. Run it again to carry on from this picture.", "A request was turned down part way. Fix the cause shown above it, then run the same command. Nothing is read twice.", "python3 ~/Documents/claudekey.py read --new --chat"),
 ]
 OTHER_FIXES = [
     ("A button on this page does nothing", "Open this page in Safari itself, not inside another app, and check a-Shell is installed. Every button also has a typed command under it."),
+    ("can't open file 'claudekey.py'", "The buttons on this page leave a-Shell in another folder, where the short name is not found. Type the whole path: python3 ~/Documents/claudekey.py"),
+    ("Not an actual shell", "This copy of a-Shell is too old for the install line. Update a-Shell in the App Store, or use the button that installs without a download."),
     ("The practice run shows FAIL on a line", "Copy the lines marked FAIL and paste them to Claude. Nothing on the phone is harmed by a failed practice run."),
 ]
 
@@ -234,13 +250,13 @@ FAQ = [
     ("Do I need Developer Mode or a beta iOS?", "No. a-Shell is an ordinary App Store app and nothing in the tool uses Developer Mode. It has not been tried on an iPhone yet, so your first practice run is the real test."),
     ("Is the API key part of my Claude app plan?", "No. API use is billed by itself in the Claude Console. A Claude app plan does not pay for it."),
     ("Where is my key kept?", "Only in a-Shell's own folder on this iPhone. The tool prints just the last 4 characters and never writes the key into a report."),
-    ("Can this website see my key?", "No. No box on this site takes a key, and nothing you type or paste here is sent anywhere. The tool reads the key from the clipboard inside a-Shell."),
+    ("Can this website see my key?", "No. No box on this site takes a key, and nothing you type or paste here is sent anywhere. If a key is pasted into a box by mistake, the page empties the box at once."),
     ("What does one read cost?", "It depends on your prices and the size of the picture. The Cost tool gives a monthly estimate, and the usage command shows the real count."),
     ("What happens when she sends her number?", "The tool prints it on a line by itself, makes a contact card when you gave her name and app, and writes no reply."),
     ("Does it send messages for me?", "No. It writes drafts and you paste the one you pick."),
     ("What is OCR Plus, and do I need it?", "It is your other tool on this site. It reads screenshots on the phone with no paid requests. It is optional, and Install all adds it."),
     ("How do I update?", "Tap Install again. The new copy replaces the old one only after it passes its fingerprint check, and your saved key stays."),
-    ("How do I remove everything?", "Run the forget command, then delete claudekey.py in the Files app under a-Shell."),
+    ("How do I remove everything?", "Run the forget command, then delete claudekey.py in the Files app under a-Shell. Forget also tells you if a line you wrote yourself still holds a key."),
     ("Why did a button do nothing?", "The buttons open a-Shell. Open this page in Safari itself and check a-Shell is installed. Every button also has a typed command under it."),
     ("Can it read a photo or a screen recording?", "It tries, using a-Shell's ffmpeg. A photo that only partly converts is refused, and a screenshot always works."),
 ]

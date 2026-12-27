@@ -141,7 +141,7 @@ class PageShape(unittest.TestCase):
             shutil.rmtree(home, ignore_errors=True)
         line = re.search(r"PRACTICE RUN: \d+ of \d+ passed", done.stdout).group(0)
         self.assertIn(line, visible)
-        typed_commands = [html_unescape(found) for found in re.findall(r"<code>(python3 claudekey\.py[^<]*)</code>", HTML)]
+        typed_commands = [html_unescape(found) for found in re.findall(r"<code>(python3 ~/Documents/claudekey\.py[^<]*)</code>", HTML)]
         self.assertGreater(len(typed_commands), 30)
         for typed in typed_commands:
             words = typed.split()[2:]
@@ -181,6 +181,13 @@ FAKE_PLUS = ("import os, sys\nhere = os.path.abspath(__file__)\n"
              "    print('FAKE PLUS INSTALLED')\nelse:\n    print('FAKE PLUS REPORT')\n")
 
 
+def pbpaste_script(clip):
+    """sh lines that act like a-Shell's own pbpaste: code 1 and no output when there is no
+    text, a line end added, help text (and no look at the clipboard) when given anything."""
+    return ('if [ $# -gt 0 ]; then echo "Usage: pbpaste" >&2; exit 1; fi\necho read >> "%s.log"\n'
+            'if [ ! -s "%s" ]; then exit 1; fi\ncat "%s"\n[ -z "$(tail -c 1 "%s")" ] || echo' % (clip, clip, clip, clip))
+
+
 class Phone(unittest.TestCase):
     """A stand-in iPhone: a home folder with Documents, another current folder, fake clipboard tools."""
 
@@ -192,7 +199,7 @@ class Phone(unittest.TestCase):
         self.bin = tempfile.mkdtemp(prefix="ck-bin-")
         self.clip = os.path.join(self.bin, "clipboard.txt")
         open(self.clip, "w").close()
-        for name, body in (("pbpaste", 'cat "%s"' % self.clip), ("pbcopy", 'cat > "%s"' % self.clip),
+        for name, body in (("pbpaste", pbpaste_script(self.clip)), ("pbcopy", 'cat > "%s"' % self.clip),
                            ("python3", 'exec "%s" "$@"' % sys.executable)):
             path = os.path.join(self.bin, name)
             with open(path, "w") as out:
@@ -346,6 +353,7 @@ class InstallScript(Phone):
                 self.assertIn('CK_SHA="%s"' % hashlib.sha256(stream.read()).hexdigest(), text)
             self.assertIn('CK_BASE="${CK_BASE:-%s}"' % SITE, text)
             self.assertEqual(subprocess.run(["sh", "-n", os.path.join(DIST, name)], check=False).returncode, 0)
+            self.assertNotRegex(body, r"(if|&&|\|\|)[^\n]*curl|\$\?", "the file is what counts, not curl's exit code")
         self.assertTrue(INSTALL_SH.rstrip().endswith('finish-install "$CK_SHA"; fi'))
         self.assertTrue(INSTALL_ALL_SH.rstrip().endswith('finish-install "$CK_SHA" all; fi'))
 
@@ -423,6 +431,68 @@ class InstallScript(Phone):
         self.assertNotIn("Installed", out)
         self.assertEqual(os.listdir(self.docs), [])
 
+    def curl_that_says(self, code):
+        """A curl that does its work and then always ends with this exit code."""
+        real = shutil.which("curl", path="/usr/local/bin:/usr/bin:/bin")
+        path = os.path.join(self.bin, "curl")
+        with open(path, "w") as stream:
+            stream.write('#!/bin/sh\n"%s" "$@"\nexit %d\n' % (real, code))
+        os.chmod(path, 0o755)  # noqa: S103
+
+    def test_wrong_failure_code_from_curl_does_not_stop_a_good_install(self):
+        self.curl_that_says(1)
+        base = self.serve(DIST)
+        _, out, _ = self.shell("curl -fsSL %s/install.sh | sh" % base, extra={"CK_BASE": base})
+        self.assertRegex(out, r"PRACTICE RUN: (\d+) of \1 passed")
+        self.assertNotIn("The download failed", out)
+        self.assertEqual(sorted(os.listdir(self.docs)), ["claudekey.py"])
+
+    def test_wrong_success_code_from_curl_does_not_hide_a_failure(self):
+        self.curl_that_says(0)
+        for name in ("claudekey.py", "claudekey.new"):
+            with open(os.path.join(self.docs, name), "w") as stream:
+                stream.write("print('old copy ran')\n")
+        _, out, _ = self.shell("sh %s" % shlex.quote(os.path.join(DIST, "install.sh")), extra={"CK_BASE": "http://127.0.0.1:9"})
+        self.assertIn("The download failed", out)
+        self.assertNotIn("old copy ran", out)
+        self.assertEqual(sorted(os.listdir(self.docs)), ["claudekey.py"])
+        with open(os.path.join(self.docs, "claudekey.py")) as stream:
+            self.assertEqual(stream.read(), "print('old copy ran')\n")
+
+    def test_download_cut_short_anywhere_never_harms_the_old_copy(self):
+        with open(TOOL, "rb") as stream:
+            whole = stream.read()
+        new, tool = os.path.join(self.docs, "claudekey.new"), os.path.join(self.docs, "claudekey.py")
+        with open(tool, "wb") as stream:
+            stream.write(b"OLD COPY\n")
+        ends = [found.end() for found in re.finditer(b"\n(?=\\S)", whole)]
+        cuts = ends[::max(1, len(ends) // 40)] + ends[-6:-1] + [len(whole) - n for n in (1, 3, 9)] + list(range(1, len(whole), 9001))
+        sha = hashlib.sha256(whole).hexdigest()
+        for cut in cuts:
+            with open(new, "wb") as stream:
+                stream.write(whole[:cut])
+            _, out, _ = self.shell('python3 "%s" finish-install %s' % (new, sha))
+            self.assertNotIn("Installed", out, cut)
+            with open(tool, "rb") as stream:
+                self.assertEqual(stream.read(), b"OLD COPY\n", cut)
+
+    def test_typed_install_lines_work_from_another_folder(self):
+        with open(TOOL) as source, open(self.clip, "w") as clip:
+            clip.write(source.read())
+        typed = [html_unescape(line) for line in re.findall(r"<code>([^<]*)</code>", HTML.split('id="source"')[1].split("</div>")[0])]
+        self.assertEqual(typed, ["pbpaste > ~/Documents/claudekey.py", "python3 ~/Documents/claudekey.py selftest"])
+        self.assertEqual(self.shell(typed[0])[0], 0)
+        code, out, err = self.shell(typed[1])
+        self.assertEqual((code, err), (0, ""), out[-300:])
+        self.assertRegex(out, r"PRACTICE RUN: (\d+) of \1 passed")
+        self.assertEqual((os.listdir(self.elsewhere), os.listdir(self.docs)), ([], ["claudekey.py"]))
+
+    def test_no_short_command_anywhere_on_the_page(self):
+        words = html_unescape(re.sub(r"<[^>]+>", "", HTML.split('id="packed"')[0]))
+        self.assertEqual(re.findall(r"python3 (?!~/Documents/)\S*claudekey\S*", words), [])
+        with open(os.path.join(os.path.dirname(os.path.abspath(bp.__file__)), "README.md"), encoding="utf-8") as stream:
+            self.assertEqual(re.findall(r"python3 claudekey\.py.*", stream.read()), [])
+
     def test_home_without_documents(self):
         os.rmdir(self.docs)
         base = self.serve(DIST)
@@ -488,7 +558,7 @@ class Website(Phone):
                 code, out, err = self.shell(command, extra={"CLAUDEKEY_PLUS_URL": "http://127.0.0.1:9/"})
                 self.assertEqual(err, "", command)
                 self.assertIn(code, (0, 1), command + "\n" + out[-300:])
-                for wrong in ("Unknown command", "is not an option here", "needs a value after it", "See: python3 claudekey.py --help"):
+                for wrong in ("Unknown command", "is not an option here", "needs a value after it", "See: python3 ~/Documents/claudekey.py --help"):
                     self.assertNotIn(wrong, out, command)
                 if task["id"] in ("latest", "file", "join") or (task["id"] == "new" and not full):
                     self.assertEqual(code, 0, command + "\n" + out[-300:])
@@ -506,7 +576,7 @@ class Website(Phone):
             self.assertTrue(do.endswith("."))
             if command:
                 words = command.split()
-                self.assertEqual(words[:2], ["python3", "claudekey.py"])
+                self.assertEqual(words[:2], ["python3", "~/Documents/claudekey.py"])
                 if len(words) > 2 and not words[2].startswith("-"):
                     self.assertIn(words[2], ck.COMMANDS, command)
                 for flag in [w for w in words if w.startswith("--")]:
@@ -526,13 +596,13 @@ class Website(Phone):
             words = command.split()
             paid = ("paid", "paid request") in bp.command_badges(command)
             self.assertEqual(paid, (len(words) > 2 and words[2] in ("read", "test")) or words[0] == "--drafts", command)
-        self.assertEqual(bp.command_group("python3 claudekey.py read --new --chat"), "reading")
+        self.assertEqual(bp.command_group("python3 ~/Documents/claudekey.py read --new --chat"), "reading")
         self.assertEqual(bp.command_group("--drafts"), "reading")
-        self.assertEqual(bp.command_group("python3 claudekey.py cap --dollars 5"), "money")
-        self.assertEqual(bp.command_group("python3 claudekey.py use work"), "keys")
-        self.assertEqual(bp.command_group("python3 claudekey.py get-plus"), "extras")
-        self.assertEqual(bp.command_group("pbpaste | python3 claudekey.py --stdin"), "setup")
-        self.assertEqual(bp.command_group("python3 claudekey.py"), "setup")
+        self.assertEqual(bp.command_group("python3 ~/Documents/claudekey.py cap --dollars 5"), "money")
+        self.assertEqual(bp.command_group("python3 ~/Documents/claudekey.py use work"), "keys")
+        self.assertEqual(bp.command_group("python3 ~/Documents/claudekey.py get-plus"), "extras")
+        self.assertEqual(bp.command_group("pbpaste | python3 ~/Documents/claudekey.py --stdin"), "setup")
+        self.assertEqual(bp.command_group("python3 ~/Documents/claudekey.py"), "setup")
         lines = [line for line in ck.HELP.split("\n")[2:] if line.startswith(("  python3", "  pbpaste", "      --"))]
         self.assertEqual(len(rows), len(lines), "every help line is on the page")
         for command, does in rows:
@@ -615,6 +685,22 @@ class Website(Phone):
         ids = re.findall(r'\sid="([^"]+)"', HTML)
         self.assertEqual(len(ids), len(set(ids)), "every id on the page is used once")
         self.assertEqual(sorted(re.findall(r'data-step="(\d)"', HTML)), sorted(list("12345") * 2), "each setup tick is on Home and on its step")
+
+    def test_the_page_may_send_nothing(self):
+        policy = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)">', HTML)
+        self.assertTrue(policy)
+        rules = dict(part.strip().split(" ", 1) for part in policy.group(1).split(";"))
+        for name in ("default-src", "connect-src", "form-action", "base-uri"):
+            self.assertEqual(rules[name], "'none'", name)
+        self.assertEqual((rules["script-src"], rules["img-src"]), ("'unsafe-inline'", "'self'"))
+        self.assertLess(HTML.index("Content-Security-Policy"), HTML.index("<link"))  # it must come before anything loads
+        self.assertLess(HTML.index("Content-Security-Policy"), HTML.index("<script"))
+
+    def test_key_page_link_is_the_one_the_tool_prints(self):
+        with open(TOOL, encoding="utf-8") as stream:
+            printed = re.search(r'^KEY_PAGE = "([^"]+)"', stream.read(), re.M).group(1)
+        self.assertIn('href="%s"' % printed, HTML)
+        self.assertNotIn("platform.claude.com/settings/keys", HTML)
 
     def test_every_live_check_message_has_a_fix(self):
         # The report reader looks a failed live check up on the Help tab, so each one must be there.

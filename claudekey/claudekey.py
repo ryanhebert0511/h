@@ -4,23 +4,26 @@
 One file, standard library only. Runs in a-Shell on iPhone and on any
 computer with Python 3.8 or newer.
 
-    python3 claudekey.py            take the key from the clipboard, check it, save it
-    python3 claudekey.py check      report on the setup (the key is never shown)
-    python3 claudekey.py test       send one tiny message to prove the key can be used
-    python3 claudekey.py read X.png read the text in a screenshot (add --chat for chats)
-    python3 claudekey.py usage      paid requests this month, and the monthly limit
-    python3 claudekey.py selftest   practice run on this device, no key or network needed
-    python3 claudekey.py forget     remove the key from this device
+    python3 ~/Documents/claudekey.py            take the key from the clipboard, check it, save it
+    python3 ~/Documents/claudekey.py check      report on the setup (the key is never shown)
+    python3 ~/Documents/claudekey.py test       send one tiny message to prove the key can be used
+    python3 ~/Documents/claudekey.py read X.png read the text in a screenshot (add --chat for chats)
+    python3 ~/Documents/claudekey.py usage      paid requests this month, and the monthly limit
+    python3 ~/Documents/claudekey.py selftest   practice run on this device, no key or network needed
+    python3 ~/Documents/claudekey.py forget     remove the key from this device
 
 The key is typed or pasted on the device only. It is never printed in full,
 never put in a report, and never sent anywhere except api.anthropic.com.
 """
 import base64
 import contextlib
+import errno
 import getpass
 import hashlib
+import http.client
 import io
 import json
+import math
 import os
 import re
 import runpy
@@ -39,11 +42,11 @@ import warnings
 import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 ENV_NAME = "ANTHROPIC_API_KEY"
 API_HOST = "https://api.anthropic.com"
 API_VERSION = "2026-10-21"
-KEY_PAGE = "https://platform.claude.com/settings/keys"
+KEY_PAGE = "https://platform.claude.com/keys/api-keys"
 PLUS_PAGE = "https://ryanhebert0511.github.io/h/ocr/"
 BLOCK_START = "# >>> claudekey (managed block, edit with claudekey.py) >>>"
 BLOCK_END = "# <<< claudekey <<<"
@@ -55,6 +58,7 @@ OLD_KEY_DAYS = 90
 PICTURE_ENDINGS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".heif")
 VIDEO_ENDINGS = (".mov", ".mp4", ".m4v")
 MAX_TONE_CHARS = 600
+MAX_PLUS_BYTES = 8 * 1024 * 1024
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 _KEY_CHARS = re.compile(r"^[A-Za-z0-9_\-]+$")
 _KEY_FINDER = re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}")
@@ -85,8 +89,25 @@ def scrub(text):
 
 
 def say(text=""):
-    sys.stdout.write(scrub(text) + "\n")
+    line = scrub(text) + "\n"
+    try:
+        sys.stdout.write(line)
+    except UnicodeEncodeError:  # an emoji on a screen that cannot show it must not stop a paid read
+        plain = getattr(sys.stdout, "encoding", None) or "ascii"
+        sys.stdout.write(line.encode(plain, "replace").decode(plain, "replace"))
     sys.stdout.flush()
+
+
+def why(error):
+    """A short reason for a file problem, without any path or key in it."""
+    return getattr(error, "strerror", None) or type(error).__name__
+
+
+def next_step(error):
+    """What to do about a file problem: only a full device is helped by freeing space."""
+    if getattr(error, "errno", None) in (errno.ENOSPC, errno.EDQUOT):
+        return "Free some space, then try again."
+    return "Close other a-Shell windows and try again. If it repeats, send this line to Claude."
 
 
 def remember_secret(key):
@@ -261,16 +282,18 @@ def _read_profile():
 
 
 def _strip_block(lines):
+    """Take out this tool's two marker lines and the one key line between them. Every
+    other line is yours and stays, even when a marker was deleted or cut off."""
     kept, inside = [], False
     for line in lines:
         bare = line.strip()
         if bare == BLOCK_START:
             inside = True
-            continue
-        if bare == BLOCK_END:
+        elif bare == BLOCK_END:
             inside = False
-            continue
-        if not inside:
+        elif inside and _SETS_ENV.match(line):
+            inside = False
+        else:
             kept.append(line)
     return kept
 
@@ -349,18 +372,36 @@ def _run_raw(args, text=None, patience=12):
     return box[0] if box else None
 
 
-def _run_tool(args, text=None, patience=12):
-    """Output of a helper command, or None if it is missing, fails or is too slow."""
-    done = _run_raw(args, text=text, patience=patience)
-    return done[1] if done and done[0] == 0 else None
+# Older a-Shell versions share one exit code between commands that run at the same time,
+# so below a command is judged by what it did, and its exit code is only a hint.
+
+def _missing(done):
+    """True when _run_raw's answer means there is no such command, or it got stuck."""
+    return done is None or (done[0] in (126, 127) and not done[1])
+
+
+def clip_tools():
+    """True when this device has the clipboard commands. Asks for pbpaste's help text only:
+    really reading the clipboard would make iOS ask for permission to paste."""
+    return not _missing(_run_raw(["pbpaste", "-h"]))
 
 
 def clip_read():
-    return _run_tool(["pbpaste"])
+    """The clipboard's text, '' when it holds none, or None when it cannot be read here."""
+    done = _run_raw(["pbpaste"])
+    if _missing(done):
+        return None
+    # a-Shell's pbpaste ends with code 1 and no output when there is no text to paste,
+    # and prints (null) when iOS was told not to allow the paste.
+    return None if done[1].strip() == "(null)" else done[1]
 
 
 def clip_write(text):
-    return _run_tool(["pbcopy"], text=text) is not None
+    """True when the text is on the clipboard."""
+    done = _run_raw(["pbcopy"], text=text)
+    if _missing(done):
+        return False
+    return done[0] == 0 or (clip_read() or "").split() == text.split()
 
 
 # ---------------------------------------------------------------- network
@@ -439,6 +480,8 @@ def api_call(method, path, key, body=None, timeout=45, root=None):
                 return {"status": 0, "data": None, "kind": "tls",
                         "note": "the secure connection could not be checked"}
             return {"status": 0, "data": None, "kind": "offline", "note": str(reason)[:120]}
+        except http.client.HTTPException as error:
+            return {"status": 0, "data": None, "kind": "cut_off", "note": type(error).__name__}
         except (OSError, ValueError) as error:
             return {"status": 0, "data": None, "kind": "offline", "note": str(error)[:120]}
     return {"status": 0, "data": None, "kind": "tls", "note": "the secure connection could not be checked"}
@@ -452,7 +495,7 @@ def plus_base():
     return PLUS_PAGE
 
 
-def fetch_public(url, limit=2 * 1024 * 1024, timeout=60):
+def fetch_public(url, limit=MAX_PLUS_BYTES, timeout=60):
     """Download one public file from the OCR Plus page. The key and its header are never
     sent on this path. Returns the bytes, or None."""
     if not (url.startswith(PLUS_PAGE) or _is_local(url)):
@@ -488,15 +531,18 @@ def _parsed(status, raw):
         data = json.loads(raw.decode("utf-8")) if raw else None
     except (ValueError, UnicodeDecodeError):
         data = None
-    kind, note = "", ""
+    kind, note, code = "", "", ""
     if isinstance(data, dict) and isinstance(data.get("error"), dict):
+        details = data["error"].get("details")
+        code = str(details.get("error_code") or "") if isinstance(details, dict) else ""
         kind = str(data["error"].get("type") or "")
         note = str(data["error"].get("message") or "")[:200]
     if 200 <= status < 300 and not isinstance(data, dict):
         kind, note = "garbled", "the reply was not what Claude's servers send"
     if 300 <= status < 400:
         kind, note = "redirect", "the server tried to send the request elsewhere; refused"
-    return {"status": status, "data": data if isinstance(data, dict) else None, "kind": kind, "note": note}
+    return {"status": status, "data": data if isinstance(data, dict) else None, "kind": kind, "note": note,
+            "code": code}
 
 
 def api_call_patiently(method, path, key, body=None, timeout=45, root=None, waits=(1.5, 4.0)):
@@ -517,18 +563,29 @@ VERDICTS = {
     "billing": "ACCEPTED, but the account has a billing problem: check Billing in the Claude Console",
     "rejected": "COULD NOT CHECK: the request was turned down (often a spend limit or no credit)",
     "busy": "ACCEPTED, but you are being rate limited right now; try again in a minute",
+    "spend_limit": "ACCEPTED, but a spend limit is used up: check Limits in the Claude Console",
+    "needs_workspace": "NOT USABLE HERE: this key is for the whole organization. Make one with Scope set to a workspace",
     "service_down": "COULD NOT CHECK: Claude's servers are busy or down. Try again shortly",
     "offline": "COULD NOT CHECK: no connection to api.anthropic.com",
     "timeout": "COULD NOT CHECK: the connection timed out",
+    "cut_off": "COULD NOT CHECK: the connection broke off before the whole answer arrived. Try again",
     "tls": "COULD NOT CHECK: the secure connection failed (check the date and time on this device)",
     "unexpected": "COULD NOT CHECK: unexpected reply",
     "capped": "NOT SENT: your own monthly limit is used up",
 }
-KEY_IS_REAL = ("valid", "no_permission", "billing", "busy")
+KEY_IS_REAL = ("valid", "no_permission", "billing", "busy", "spend_limit")
 
 
 def verdict_of(reply):
     status, kind = reply["status"], reply["kind"]
+    words = reply.get("note", "").lower()
+    if status == 400 and ("anthropic-workspace-id" in words or "not scoped to a workspace" in words):
+        return "needs_workspace"
+    if status in (400, 402, 429) and ("spend_limit" in reply.get("code", "") or re.search(
+            r"\bspend(?:ing)?\b.{0,20}\b(?:limit|cap)\b|\bapi usage limits?\b", words)):
+        return "spend_limit"
+    if status == 400 and "credit balance" in words:
+        return "billing"
     if status == 200 and kind == "":
         return "valid"
     if status == 401:
@@ -543,7 +600,7 @@ def verdict_of(reply):
         return "rejected"
     if status in (500, 502, 503, 504, 529):
         return "service_down"
-    if status == 0 and kind in ("offline", "timeout", "tls", "capped"):
+    if status == 0 and kind in ("offline", "timeout", "tls", "cut_off", "capped"):
         return kind
     return "unexpected"
 
@@ -554,9 +611,48 @@ def verify_key(key, root=None):
     verdict = verdict_of(reply)
     models = []
     if verdict == "valid":
-        models = [m for m in (reply["data"].get("data") or []) if isinstance(m, dict) and m.get("id")]
+        listed = reply["data"].get("data")
+        if isinstance(listed, list):
+            models = [m for m in listed if isinstance(m, dict) and m.get("id") and isinstance(m["id"], str)]
+            _model_facts.update((m["id"], m) for m in models)
+        else:  # a Wi-Fi sign-in page or a proxy answered, not Claude
+            verdict = "unexpected"
+            reply["note"] = "the reply was not what Claude's servers send"
     return {"verdict": verdict, "status": reply["status"], "kind": reply["kind"],
             "note": reply["note"], "models": models}
+
+
+_model_facts = {}  # what Claude's own list said about each model, by id
+
+
+def _can(model, *names):
+    """Whether Claude's own list says a model supports something: True, False, or None
+    when the list does not say."""
+    entry = model.get("capabilities")
+    for name in names:
+        entry = entry.get(name) if isinstance(entry, dict) else None
+    if isinstance(entry, dict):
+        entry = entry.get("supported")
+    return entry if isinstance(entry, bool) else None
+
+
+def request_body(model, room, content):
+    """One request, set up so that thinking cannot use up the answer.
+
+    Current models think before they answer unless told not to, and that thinking
+    counts against max_tokens and is billed. Copying text needs none, so it is
+    switched off where the model allows that and kept low where it does not.
+    """
+    facts = _model_facts.get(model, {})
+    most = facts.get("max_tokens")
+    if isinstance(most, int) and not isinstance(most, bool) and most > 0:
+        room = min(room, most)
+    body = {"model": model, "max_tokens": room, "messages": [{"role": "user", "content": content}]}
+    if _can(facts, "thinking", "types", "disabled"):
+        body["thinking"] = {"type": "disabled"}
+    elif _can(facts, "effort", "low"):
+        body["output_config"] = {"effort": "low"}
+    return body
 
 
 def pick_model(models, need_images=True, need_pdf=False):
@@ -568,12 +664,8 @@ def pick_model(models, need_images=True, need_pdf=False):
     for model in models:
         if model.get("lifecycle") not in (None, "", "active"):
             continue
-        caps = model.get("capabilities")
-        if isinstance(caps, dict):
-            if need_images and not (caps.get("image_input") or {}).get("supported", True):
-                continue
-            if need_pdf and not (caps.get("pdf_input") or {}).get("supported", True):
-                continue
+        if (need_images and _can(model, "image_input") is False) or (need_pdf and _can(model, "pdf_input") is False):
+            continue
         usable.append(model)
 
     def family(model):
@@ -587,16 +679,32 @@ def pick_model(models, need_images=True, need_pdf=False):
 
 
 def reply_text(data):
-    parts = []
-    for block in (data or {}).get("content") or []:
+    parts, blocks = [], (data or {}).get("content")
+    for block in blocks if isinstance(blocks, list) else []:
         if isinstance(block, dict) and block.get("type") == "text":
             parts.append(str(block.get("text") or ""))
     return "".join(parts)
 
 
+def no_text_reason(data, otherwise):
+    """Why a paid reply came back without words."""
+    stop = (data or {}).get("stop_reason")
+    if stop == "refusal":
+        return "Claude declined this one"
+    if stop in ("max_tokens", "model_context_window_exceeded"):
+        return "the reply ran out of room before any words came back; try again"
+    return otherwise
+
+
+def _usage(data):
+    usage = (data or {}).get("usage")
+    return usage if isinstance(usage, dict) else {}
+
+
 def usage_line(data):
-    usage = (data or {}).get("usage") or {}
-    return "%s tokens in, %s out" % (usage.get("input_tokens", "?"), usage.get("output_tokens", "?"))
+    usage = _usage(data)
+    counts = [usage.get(name) for name in ("input_tokens", "output_tokens")]
+    return "%s tokens in, %s out" % tuple(count if isinstance(count, int) else "?" for count in counts)
 
 
 # ---------------------------------------------------------------- usage and limit
@@ -604,7 +712,7 @@ def usage_line(data):
 def _whole(value):
     try:
         return max(0, int(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0
 
 
@@ -629,7 +737,7 @@ def month_usage():
 
 def record_usage(data):
     """Count one paid request and its tokens for this month (kept on this device only)."""
-    used = (data or {}).get("usage") or {}
+    used = _usage(data)
     table = load_usage()
     row = month_usage()
     row["requests"] += 1
@@ -659,7 +767,7 @@ def load_rates():
         pair = (float(row["in"]), float(row["out"]))
     except (OSError, ValueError, TypeError, KeyError):
         return None
-    return pair if pair[0] >= 0 and pair[1] >= 0 else None
+    return pair if all(math.isfinite(price) and price >= 0 for price in pair) else None
 
 
 def month_dollars():
@@ -674,20 +782,21 @@ def month_dollars():
 def load_dollar_cap():
     try:
         with open(dollar_cap_path(), "r", encoding="utf-8") as stream:
-            return max(0.0, float(stream.read().strip()))
+            amount = float(stream.read().strip())
     except (OSError, ValueError):
         return 0.0
+    return amount if math.isfinite(amount) and amount > 0 else 0.0
 
 
 def cap_problem():
     cap = load_cap()
     if cap and month_usage()["requests"] >= cap:
         return ("this month's limit of %d paid requests is used up. "
-                "Raise it with: python3 claudekey.py cap %d" % (cap, cap * 2))
+                "Raise it with: python3 ~/Documents/claudekey.py cap %d" % (cap, cap * 2))
     dollars, limit = month_dollars(), load_dollar_cap()
     if limit and dollars is not None and dollars >= limit:
         return ("this month's limit of $%.2f is used up (about $%.2f so far). "
-                "Raise it with: python3 claudekey.py cap --dollars %g" % (limit, dollars, limit * 2))
+                "Raise it with: python3 ~/Documents/claudekey.py cap --dollars %g" % (limit, dollars, limit * 2))
     return ""
 
 
@@ -701,15 +810,36 @@ def cap_warning():
     return ""
 
 
-def paid_call(key, body, timeout=120, root=None):
-    """A request that costs money: checked against the monthly limit, then counted."""
+def paid_call(key, body, root=None):
+    """A request that costs money: checked against the monthly limit, then counted.
+
+    Nothing comes back until the whole reply is written, so the wait grows with the
+    room given. Giving up early would lose a reply that is billed all the same.
+    """
+    timeout = 60 + body["max_tokens"] // 40
     problem = cap_problem()
     if problem:
         return {"status": 0, "data": None, "kind": "capped", "note": problem}
     reply = api_call_patiently("POST", "/v1/messages", key, body, timeout=timeout, root=root)
+    extras = [name for name in ("thinking", "output_config") if name in body]
+    if reply["status"] == 400 and extras and re.search(r"thinking|output_config|effort", reply["note"], re.I):
+        # The model turned the setting down (not billed), so ask once more without it.
+        plain = {name: value for name, value in body.items() if name not in extras}
+        reply = api_call_patiently("POST", "/v1/messages", key, plain, timeout=timeout, root=root)
     if reply["status"] == 200 and reply["data"]:
         record_usage(reply["data"])
     return reply
+
+
+def paid_problem(reply):
+    """What went wrong with a paid request, in words."""
+    verdict = verdict_of(reply)
+    detail = VERDICTS.get(verdict, verdict)
+    if verdict in ("unexpected", "rejected", "capped", "spend_limit") and reply["note"]:
+        detail = "%s (%s)" % (detail, reply["note"])
+    if verdict in ("timeout", "cut_off"):
+        detail += " (it may have been billed all the same)"
+    return detail
 
 
 # ---------------------------------------------------------------- images
@@ -804,7 +934,7 @@ def convert_heic(path, data):
     except OSError:
         return b"", "it is a HEIC photo; %s" % HEIC_HELP
     try:
-        done = _run_tool(["ffmpeg", "-y", "-loglevel", "error", "-i", path, "-frames:v", "1", "-q:v", "3", out], patience=60)
+        done = _run_raw(["ffmpeg", "-y", "-loglevel", "error", "-i", path, "-frames:v", "1", "-q:v", "3", out], patience=60)
         try:
             with open(out, "rb") as stream:
                 jpeg = stream.read(MAX_IMAGE_BYTES + 1)
@@ -815,7 +945,8 @@ def convert_heic(path, data):
             os.remove(out)
         except OSError:
             pass
-    if done is None or image_type(jpeg[:16]) != "image/jpeg":
+    if done is None or image_type(jpeg[:16]) != "image/jpeg" or (
+            len(jpeg) <= MAX_IMAGE_BYTES and not jpeg.endswith(b"\xff\xd9")):  # cut short
         return b"", "it is a HEIC photo and it could not be converted on this device; %s" % HEIC_HELP
     want, got = heic_size(data), jpeg_size(jpeg)
     if want[0] and got[0] * got[1] < 0.9 * want[0] * want[1]:
@@ -852,11 +983,11 @@ def video_frames(path):
         last = max(0.0, seconds - 0.3)
         for number in range(count):
             moment = last * number / (count - 1) if count > 1 else 0.0
-            _run_tool(["ffmpeg", "-y", "-loglevel", "error", "-ss", "%.2f" % moment, "-i", path, "-frames:v", "1",
-                       "-vf", "scale=1080:-2", "-q:v", "4", os.path.join(folder, "frame-%02d.jpg" % (number + 1))], patience=60)
+            _run_raw(["ffmpeg", "-y", "-loglevel", "error", "-ss", "%.2f" % moment, "-i", path, "-frames:v", "1",
+                      "-vf", "scale=1080:-2", "-q:v", "4", os.path.join(folder, "frame-%02d.jpg" % (number + 1))], patience=60)
     else:
-        _run_tool(["ffmpeg", "-y", "-loglevel", "error", "-i", path, "-vf", "fps=1/2,scale=1080:-2",
-                   "-frames:v", str(MAX_JOIN_PICTURES), "-q:v", "4", os.path.join(folder, "frame-%02d.jpg")], patience=180)
+        _run_raw(["ffmpeg", "-y", "-loglevel", "error", "-i", path, "-vf", "fps=1/2,scale=1080:-2",
+                  "-frames:v", str(MAX_JOIN_PICTURES), "-q:v", "4", os.path.join(folder, "frame-%02d.jpg")], patience=180)
     frames = []
     for name in sorted(os.listdir(folder)):
         full = os.path.join(folder, name)
@@ -1004,21 +1135,18 @@ def read_pictures(key, model, paths, chat=False, root=None):
         return "", "", "together they are %.0f MB; the limit is 20 MB, so join fewer at a time" % (total / 1048576.0)
     prompt = (CHAT_PROMPT if chat else PLAIN_PROMPT) + (JOIN_NOTE if len(paths) > 1 else "")
     long_job = len(paths) > 1 or any(block["type"] == "document" for block in blocks)
-    body = {"model": model, "max_tokens": 4000 if long_job else 2000,
-            "messages": [{"role": "user", "content": blocks + [{"type": "text", "text": prompt}]}]}
-    reply = paid_call(key, body, timeout=120 if len(paths) == 1 else 240, root=root)
+    body = request_body(model, 16000 if long_job else 8000, blocks + [{"type": "text", "text": prompt}])
+    reply = paid_call(key, body, root=root)
     if reply["status"] != 200 or not reply["data"]:
-        verdict = verdict_of(reply)
-        detail = VERDICTS.get(verdict, verdict)
-        if verdict in ("unexpected", "rejected", "capped") and reply["note"]:
-            detail = "%s (%s)" % (detail, reply["note"])
-        return "", "", detail
+        return "", "", paid_problem(reply)
     text = reply_text(reply["data"]).strip()
     note = usage_line(reply["data"])
-    if reply["data"].get("stop_reason") == "max_tokens":
-        note += "; CUT OFF: the picture has more text than one reply holds, so crop it in two"
     if not text:
-        return "", note, "Claude found no text in it"
+        return "", note, no_text_reason(reply["data"], "Claude found no text in it")
+    if reply["data"].get("stop_reason") in ("max_tokens", "model_context_window_exceeded"):
+        note += "; CUT OFF: the picture has more text than one reply holds, so crop it in two"
+    elif reply["data"].get("stop_reason") == "refusal":
+        note += "; CUT OFF: Claude stopped before the end"
     return text, note, ""
 
 
@@ -1138,17 +1266,12 @@ def has_sides(text):
 
 def draft_replies(key, model, transcript, root=None):
     """Ask Claude for three replies to pick from. Nothing is ever sent for you."""
-    body = {"model": model, "max_tokens": 500,
-            "messages": [{"role": "user", "content": draft_prompt(transcript, load_my_number(), load_tone())}]}
-    reply = paid_call(key, body, timeout=90, root=root)
+    body = request_body(model, 4000, draft_prompt(transcript, load_my_number(), load_tone()))
+    reply = paid_call(key, body, root=root)
     if reply["status"] != 200 or not reply["data"]:
-        verdict = verdict_of(reply)
-        detail = VERDICTS.get(verdict, verdict)
-        if verdict in ("unexpected", "rejected", "capped") and reply["note"]:
-            detail = "%s (%s)" % (detail, reply["note"])
-        return "", "", detail
+        return "", "", paid_problem(reply)
     text = reply_text(reply["data"]).strip()
-    return text, usage_line(reply["data"]), "" if text else "Claude returned nothing"
+    return text, usage_line(reply["data"]), "" if text else no_text_reason(reply["data"], "Claude returned nothing")
 
 
 def plus_path():
@@ -1187,7 +1310,10 @@ def run_plus(text, app="", my_number=""):
     script = plus_path()
     if not script:
         return "", "it is not installed; its page is %s" % PLUS_PAGE
-    handle, temp = tempfile.mkstemp(prefix=".tmp-claudekey-", suffix=".json" if has_sides(text) else ".txt", dir=docs_dir())
+    try:
+        handle, temp = tempfile.mkstemp(prefix=".tmp-claudekey-", suffix=".json" if has_sides(text) else ".txt", dir=docs_dir())
+    except OSError as error:
+        return "", "no room to work in the a-Shell folder (%s)" % why(error)
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as stream:
             if has_sides(text):
@@ -1283,7 +1409,7 @@ def cmd_get_plus(args):
         say("OCR Plus did not finish installing%s. Its own page: %s" % (" (%s)" % problem if problem else "", PLUS_PAGE))
         return 1
     say("")
-    say("OCR Plus is installed. Use it from here with: python3 claudekey.py read --latest --chat --plus")
+    say("OCR Plus is installed. Use it from here with: python3 ~/Documents/claudekey.py read --latest --chat --plus")
     return 0
 
 
@@ -1292,9 +1418,9 @@ def cmd_me(args):
     if not args:
         mine = load_my_number()
         if mine:
-            say("Your number on this device: %s. Remove it with: python3 claudekey.py me off" % mine)
+            say("Your number on this device: %s. Remove it with: python3 ~/Documents/claudekey.py me off" % mine)
         else:
-            say("No number saved. Save yours with: python3 claudekey.py me 2255550100")
+            say("No number saved. Save yours with: python3 ~/Documents/claudekey.py me 2255550100")
         return 0
     if args == ["off"]:
         try:
@@ -1305,7 +1431,7 @@ def cmd_me(args):
         return 0
     mine = tidy_number(" ".join(args))
     if not mine:
-        say("Give a ten digit number. Example: python3 claudekey.py me 2255550100")
+        say("Give a ten digit number. Example: python3 ~/Documents/claudekey.py me 2255550100")
         return 2
     write_private(me_path(), mine + "\n")
     say("Saved on this device only: %s." % mine)
@@ -1319,9 +1445,9 @@ def cmd_tone(args):
         tone = load_tone()
         if tone:
             say("Your tone notes: %s" % tone)
-            say("Remove them with: python3 claudekey.py tone off")
+            say("Remove them with: python3 ~/Documents/claudekey.py tone off")
         else:
-            say('No tone notes. Save some with: python3 claudekey.py tone "short, warm, a little playful"')
+            say('No tone notes. Save some with: python3 ~/Documents/claudekey.py tone "short, warm, a little playful"')
         return 0
     if args == ["off"]:
         try:
@@ -1383,7 +1509,9 @@ def cmd_setup(args):
         else:
             if not ask and pasted is None:
                 say("This device did not let the tool read the clipboard.")
-                say("Copy the key, then run:  pbpaste | python3 claudekey.py --stdin")
+                say("If iPhone asked about pasting, run this again and tap Allow Paste. If it never asked, copy the key and run")
+                say("  pbpaste | python3 ~/Documents/claudekey.py --stdin")
+                say("Or enter it now:")
             elif not ask:
                 say("No key on the clipboard.")
                 say("Make one at %s (Create key), copy it, and run this again." % KEY_PAGE)
@@ -1399,8 +1527,12 @@ def cmd_setup(args):
     result = verify_key(key)
     verdict = result["verdict"]
     say("2. Check with Claude's servers: %s" % VERDICTS[verdict])
-    if verdict in ("unexpected", "rejected"):
+    if verdict in ("unexpected", "rejected", "spend_limit"):
         say("   (HTTP %s %s %s)" % (result["status"], result["kind"], result["note"]))
+    if verdict == "needs_workspace":
+        say("Nothing was saved. At %s make a new key," % KEY_PAGE)
+        say("and under Scope pick one workspace, not Organization. Copy it and run this again.")
+        return 1
     if verdict == "bad_key":
         say("Nothing was saved. Copy the whole key again from %s" % KEY_PAGE)
         return 1
@@ -1408,21 +1540,31 @@ def cmd_setup(args):
         say("Nothing was saved, because the key could not be checked.")
         say("Run this again when you are online, or add --save-anyway to save it unchecked.")
         return 1
-    save_key(key)
-    profile_set(key)
+    try:
+        save_key(key)
+    except OSError as error:
+        say("3. NOT SAVED: this device could not write the key (%s). %s" % (why(error), next_step(error)))
+        return 1
+    try:
+        profile_set(key)
+    except OSError as error:
+        say("3. The key is saved for this tool, but the start-up file (.profile) could not be written (%s)," % why(error))
+        say("   so new a-Shell windows will not have %s set. %s" % (ENV_NAME, next_step(error)))
+        return 1
     say("3. Saved on this device. Every new a-Shell window will have %s set." % ENV_NAME)
     _, others = profile_status(key)
     if others:
         say("Note: %d older line(s) in .profile also set %s. This one runs last, so it wins." % (others, ENV_NAME))
     say("")
     say("Next: open a NEW a-Shell window, then run")
-    say("  python3 claudekey.py test")
+    say("  python3 ~/Documents/claudekey.py test")
     if source == "typed":
         say("")
         say("If the key is visible above, type: clear")
     if source in ("clipboard", "typed"):
         say("")
-        if clip_write(""):
+        left = clip_read() if clip_write("") else None
+        if left is not None and key not in clean_key(left):
             say("Clipboard cleared, so the key is not left there.")
         else:
             say("The key may still be on the clipboard. Copy something else over it.")
@@ -1447,7 +1589,7 @@ def cmd_check(args):
     remember_secret(env_key)
     problems = 0
     if not key:
-        lines.append("key: NONE on this device. Run: python3 claudekey.py")
+        lines.append("key: NONE on this device. Run: python3 ~/Documents/claudekey.py")
         problems += 1
     else:
         ok, reason = check_shape(key)
@@ -1462,8 +1604,8 @@ def cmd_check(args):
         problems += 0 if ok else 1
         state, others = profile_status(key)
         lines.append("start-up file (.profile): %s%s" % (
-            {"ok": "ok", "missing": "MISSING, run: python3 claudekey.py",
-             "different": "HOLDS A DIFFERENT KEY, run: python3 claudekey.py"}[state],
+            {"ok": "ok", "missing": "MISSING, run: python3 ~/Documents/claudekey.py",
+             "different": "HOLDS A DIFFERENT KEY, run: python3 ~/Documents/claudekey.py"}[state],
             ", plus %d other line(s) that set it" % others if others else ""))
         problems += 0 if state == "ok" else 1
         if not env_key:
@@ -1483,16 +1625,17 @@ def cmd_check(args):
     lines.append("your number: %s" % ("saved (ends %s)" % load_my_number()[-4:] if load_my_number() else "not saved"))
     lines.append("tone notes: %s" % ("saved" if load_tone() else "none"))
     lines.append("ffmpeg (HEIC photos, screen recordings): %s" % (
-        "found" if _run_tool(["ffmpeg", "-version"], patience=20) is not None else "not available here"))
-    lines.append("clipboard tools: %s" % ("ok" if clip_read() is not None else "not available here"))
+        "found" if "ffmpeg version" in "".join((_run_raw(["ffmpeg", "-version"], patience=20) or (0, "", ""))[1:]) else "not available here"))
+    lines.append("clipboard tools: %s" % ("ok" if clip_tools() else "not available here"))
     if key and "--offline" not in args:
         result = verify_key(key)
         lines.append("live check: %s" % VERDICTS[result["verdict"]])
-        if result["verdict"] in ("unexpected", "rejected"):
+        if result["verdict"] in ("unexpected", "rejected", "spend_limit"):
             lines.append("  HTTP %s %s %s" % (result["status"], result["kind"], result["note"]))
         if result["verdict"] == "valid":
-            lines.append("models this key can use: %d; for screenshots: %s" % (
-                len(result["models"]), pick_model(result["models"]) or "none"))
+            chosen = pick_model(result["models"])
+            lines.append("models this key can use: %d; for screenshots: %s" % (len(result["models"]), chosen or "none"))
+            problems += 0 if chosen else 1
         else:
             problems += 1
     lines.append("RESULT: %s" % ("ALL GOOD" if problems == 0 else "%d PROBLEM(S)" % problems))
@@ -1502,10 +1645,12 @@ def cmd_check(args):
         write_private(report_path(), text + "\n")
         say("")
         say("Saved as claudekey_report.txt (the key is not in it).")
-    except OSError:
-        pass
-    if "--copy" in args and clip_write(text):
-        say("Copied. Paste it to Claude.")
+    except OSError as error:
+        say("")
+        say("This report could not be saved as a file (%s)." % why(error))
+    if "--copy" in args:
+        say("Copied. Paste it to Claude." if clip_write(text) else
+            "It could not be copied on this device. Press and hold the report above, copy it, and paste it to Claude.")
     return 0 if problems == 0 else 1
 
 
@@ -1513,11 +1658,11 @@ def _key_or_complain():
     key, _ = find_key()
     remember_secret(key)
     if not key:
-        say("No key on this device yet. Run: python3 claudekey.py")
+        say("No key on this device yet. Run: python3 ~/Documents/claudekey.py")
         return ""
     ok, reason = check_shape(key)
     if not ok:
-        say("The saved key has a problem: %s. Run: python3 claudekey.py" % reason)
+        say("The saved key has a problem: %s. Run: python3 ~/Documents/claudekey.py" % reason)
         return ""
     return key
 
@@ -1541,11 +1686,11 @@ def cmd_test(args):
     if not model:
         return 1
     say("Sending one tiny message to %s ..." % model)
-    body = {"model": model, "max_tokens": 16,
-            "messages": [{"role": "user", "content": "Reply with the single word OK."}]}
-    reply = paid_call(key, body, timeout=60)
+    body = request_body(model, 1000, "Reply with the single word OK.")
+    reply = paid_call(key, body)
     if reply["status"] == 200 and reply["data"]:
-        say("Claude answered: %s" % (reply_text(reply["data"]).strip()[:60] or "(empty)"))
+        say("Claude answered: %s" % (reply_text(reply["data"]).strip()[:60] or "(no words: %s)" % no_text_reason(
+            reply["data"], "an empty reply")))
         say("Used %s. The key works for real requests." % usage_line(reply["data"]))
         if cap_warning():
             say(cap_warning())
@@ -1555,8 +1700,10 @@ def cmd_test(args):
     if verdict == "capped":
         say("Reason: %s" % reply["note"])
     elif reply["note"]:
-        say("Claude's servers said: %s" % reply["note"])
-    if verdict in ("billing", "rejected"):
+        say(("Claude's servers said: %s" if reply["status"] else "Detail: %s") % reply["note"])
+    if verdict in ("timeout", "cut_off"):
+        say("It may have been billed all the same.")
+    if verdict in ("billing", "rejected", "spend_limit"):
         say("API use is paid separately from a Claude app plan. Add credit under Billing in the Claude Console.")
     return 1
 
@@ -1625,7 +1772,7 @@ def _show_reading(text, note, out_path, options, values, key="", model=""):
         say("(%s)" % note)
     else:
         try:
-            with open(out_path, "w", encoding="utf-8") as stream:
+            with open(out_path, "w", encoding="utf-8", errors="replace") as stream:
                 stream.write(text + "\n")
             say("(saved as %s; %s)" % (os.path.basename(out_path), note))
         except OSError:
@@ -1643,7 +1790,7 @@ def _show_reading(text, note, out_path, options, values, key="", model=""):
 def cmd_read(args):
     options, values, paths, problem = split_args(args, READ_FLAGS, READ_VALUES)
     if problem:
-        say("%s. See: python3 claudekey.py --help" % problem)
+        say("%s. See: python3 ~/Documents/claudekey.py --help" % problem)
         return 2
     marks = {}
     if "--new" in options:
@@ -1669,7 +1816,7 @@ def cmd_read(args):
         paths = [newest]
     paths = [find_picture(path) for path in paths]
     if not paths:
-        say("Name a picture: python3 claudekey.py read screenshot.png --chat")
+        say("Name a picture: python3 ~/Documents/claudekey.py read screenshot.png --chat")
         return 2
     if "--join" in options and len(paths) < 2:
         say("--join needs two or more pictures, in order.")
@@ -1693,8 +1840,9 @@ def cmd_read(args):
     else:
         for path in paths:
             say("== %s" % os.path.basename(path))
-            if path in marks and load_image(path)[2]:
-                say("Skipped: %s" % load_image(path)[2])  # a file that can never be read must not block the rest
+            unusable = load_image(path)[2] if path in marks else ""
+            if unusable:
+                say("Skipped: %s" % unusable)  # a file that can never be read must not block the rest
                 mark_seen(*marks[path])
                 failures += 1
                 continue
@@ -1730,16 +1878,16 @@ def cmd_usage(args):
     say("This month (%s): %d paid requests, %d tokens in, %d out." % (month_now(), used["requests"], used["in"], used["out"]))
     dollars, limit = month_dollars(), load_dollar_cap()
     if dollars is None:
-        say("No prices set, so no dollar estimate. Set yours with: python3 claudekey.py rates IN OUT")
+        say("No prices set, so no dollar estimate. Set yours with: python3 ~/Documents/claudekey.py rates IN OUT")
     else:
         rates = load_rates()
         say("About $%.4f at your rates ($%g in, $%g out per million tokens)." % (dollars, rates[0], rates[1]))
     if cap:
-        say("Your limit: %d paid requests a month. Change it with: python3 claudekey.py cap NUMBER" % cap)
+        say("Your limit: %d paid requests a month. Change it with: python3 ~/Documents/claudekey.py cap NUMBER" % cap)
     if limit:
-        say("Your limit: $%.2f a month. Change it with: python3 claudekey.py cap --dollars NUMBER" % limit)
+        say("Your limit: $%.2f a month. Change it with: python3 ~/Documents/claudekey.py cap --dollars NUMBER" % limit)
     if not cap and not limit:
-        say("No monthly limit set. Set one with: python3 claudekey.py cap 100")
+        say("No monthly limit set. Set one with: python3 ~/Documents/claudekey.py cap 100")
     say("This counts only requests made with this tool. The bill itself is in the Claude Console.")
     return 0
 
@@ -1766,10 +1914,10 @@ def cmd_cap(args):
             return 0
         amount = _number(word)
         if amount is None or amount <= 0:
-            say("Give an amount, or off. Example: python3 claudekey.py cap --dollars 5")
+            say("Give an amount, or off. Example: python3 ~/Documents/claudekey.py cap --dollars 5")
             return 2
         if not load_rates():
-            say("Set your prices first, so dollars can be worked out: python3 claudekey.py rates IN OUT")
+            say("Set your prices first, so dollars can be worked out: python3 ~/Documents/claudekey.py rates IN OUT")
             return 1
         write_private(dollar_cap_path(), "%.2f\n" % amount)
         say("Monthly limit set: $%.2f. This tool stops sending when its estimate reaches it." % amount)
@@ -1783,7 +1931,7 @@ def cmd_cap(args):
         say("Monthly limit removed.")
         return 0
     if not word.isdigit() or len(args) != 1:
-        say("Give a number of paid requests a month, or off. Example: python3 claudekey.py cap 100")
+        say("Give a number of paid requests a month, or off. Example: python3 ~/Documents/claudekey.py cap 100")
         return 2
     write_private(cap_path(), "%d\n" % int(word))
     say("Monthly limit set: %d paid requests. This tool stops sending when it is reached." % int(word))
@@ -1798,7 +1946,7 @@ def cmd_rates(args):
             say("Your rates: $%g in, $%g out, per million tokens." % rates)
         else:
             say("No rates set. Copy the two prices for your model from Claude's pricing page, then:")
-            say("  python3 claudekey.py rates IN OUT")
+            say("  python3 ~/Documents/claudekey.py rates IN OUT")
         return 0
     if args[0].lower() in ("off", "none"):
         for path in (rates_path(), dollar_cap_path()):
@@ -1811,7 +1959,7 @@ def cmd_rates(args):
     pair = [_number(word) for word in args]
     if len(pair) != 2 or None in pair:
         say("Give two prices in dollars per million tokens: input first, then output.")
-        say("Example: python3 claudekey.py rates 1 5")
+        say("Example: python3 ~/Documents/claudekey.py rates 1 5")
         return 2
     write_private(rates_path(), json.dumps({"in": pair[0], "out": pair[1]}) + "\n")
     say("Rates saved: $%g in, $%g out, per million tokens." % (pair[0], pair[1]))
@@ -1835,7 +1983,7 @@ def cmd_keys(args):
     names = _saved_names()
     say("In use now: %s" % (redact(active) if active else "no key"))
     if not names:
-        say("No extra keys saved. Keep the current one under a name with: python3 claudekey.py save-as NAME")
+        say("No extra keys saved. Keep the current one under a name with: python3 ~/Documents/claudekey.py save-as NAME")
         return 0
     for name in names:
         try:
@@ -1845,14 +1993,14 @@ def cmd_keys(args):
             key = ""
         remember_secret(key)
         say("  %s: %s%s" % (name, redact(key), "  (in use)" if key and key == active else ""))
-    say("Switch with: python3 claudekey.py use NAME")
+    say("Switch with: python3 ~/Documents/claudekey.py use NAME")
     return 0
 
 
 def cmd_save_as(args):
     path = _named_key_path(args[0]) if len(args) == 1 else ""
     if not path:
-        say("Give one name made of letters, digits, - or _. Example: python3 claudekey.py save-as work")
+        say("Give one name made of letters, digits, - or _. Example: python3 ~/Documents/claudekey.py save-as work")
         return 2
     key = _key_or_complain()
     if not key:
@@ -1870,13 +2018,13 @@ def cmd_save_as(args):
 def cmd_use(args):
     path = _named_key_path(args[0]) if len(args) == 1 else ""
     if not path:
-        say("Give the name of a saved key. See them with: python3 claudekey.py keys")
+        say("Give the name of a saved key. See them with: python3 ~/Documents/claudekey.py keys")
         return 2
     try:
         with open(path, "r", encoding="utf-8") as stream:
             key = clean_key(stream.read())
     except OSError:
-        say("There is no saved key named %s. See them with: python3 claudekey.py keys" % args[0])
+        say("There is no saved key named %s. See them with: python3 ~/Documents/claudekey.py keys" % args[0])
         return 1
     remember_secret(key)
     ok, reason = check_shape(key)
@@ -1884,8 +2032,12 @@ def cmd_use(args):
         say("The key saved as %s has a problem: %s." % (args[0], reason))
         return 1
     save_key(key)
-    profile_set(key)
-    say("Now using %s (%s). Open a NEW a-Shell window, then run: python3 claudekey.py check" % (args[0], redact(key)))
+    try:
+        profile_set(key)
+    except OSError as error:
+        say("Now using %s in this tool, but the start-up file (.profile) could not be written (%s)." % (args[0], why(error)))
+        return 1
+    say("Now using %s (%s). Open a NEW a-Shell window, then run: python3 ~/Documents/claudekey.py check" % (args[0], redact(key)))
     return 0
 
 
@@ -1938,8 +2090,9 @@ def forget_everything():
             os.remove(_named_key_path(name))
         except OSError:
             pass
-    if names:
-        removed.append("%d named key(s)" % len(names))
+    gone = len(names) - len(_saved_names())
+    if gone:
+        removed.append("%d named key(s)" % gone)
     for extra in (usage_path(), cap_path(), dollar_cap_path(), rates_path(), me_path(), tone_path(), seen_path()):
         try:
             os.remove(extra)
@@ -1950,8 +2103,11 @@ def forget_everything():
             os.rmdir(folder)
         except OSError:
             pass
-    if profile_remove():
-        removed.append("line in .profile")
+    try:
+        if profile_remove():
+            removed.append("line in .profile")
+    except OSError:
+        pass  # cmd_forget says so
     if os.environ.pop(ENV_NAME, None) is not None:
         removed.append("%s in this window" % ENV_NAME)
     try:
@@ -1965,27 +2121,45 @@ def forget_everything():
 def cmd_forget(args):
     removed = forget_everything()
     say("Removed: %s." % ", ".join(removed) if removed else "There was nothing to remove.")
+    if load_saved_key() or _saved_names():
+        say("NOT REMOVED: a saved key file is still on this device. Delete the .claudekey folder in Files.")
+    if BLOCK_START in _read_profile():
+        say("NOT REMOVED: this tool's line in .profile could not be taken out. Remove it by hand.")
+    if profile_status("")[1]:
+        say("Your own line(s) in .profile still set %s. This tool never edits those, so remove them yourself." % ENV_NAME)
+    try:
+        with open(profile_path() + ".before-claudekey", encoding="utf-8", errors="replace") as stream:
+            if _KEY_FINDER.search(stream.read()):
+                say("The copy of your old start-up file (.profile.before-claudekey) also holds a key. Delete it in Files.")
+    except OSError:
+        pass
     say("To switch the key off everywhere, also delete it at %s" % KEY_PAGE)
     return 0
 
 
 # ---------------------------------------------------------------- practice server
 
+_YES, _NO = {"supported": True}, {"supported": False}
 PRACTICE_MODELS = [
-    {"id": "claude-opus-practice", "line": "opus", "lifecycle": "active", "type": "model",
-     "capabilities": {"image_input": {"supported": True}, "pdf_input": {"supported": True}}},
+    {"id": "claude-opus-practice", "line": "opus", "lifecycle": "active", "type": "model", "max_tokens": 128000,
+     "capabilities": {"image_input": _YES, "pdf_input": _YES, "effort": {"supported": True, "low": _YES},
+                      "thinking": {"supported": True, "types": {"adaptive": _YES, "disabled": _NO}}}},
     {"id": "claude-haiku-nopdf", "line": "haiku", "lifecycle": "active", "type": "model",
      "capabilities": {"image_input": {"supported": False}, "pdf_input": {"supported": False}}},
     {"id": "claude-haiku-retired", "line": "haiku", "lifecycle": "retired", "type": "model",
      "capabilities": {"image_input": {"supported": True}}},
-    {"id": "claude-haiku-practice", "line": "haiku", "lifecycle": "active", "type": "model",
-     "capabilities": {"image_input": {"supported": True}, "pdf_input": {"supported": True}}},
+    {"id": "claude-haiku-practice", "line": "haiku", "lifecycle": "active", "type": "model", "max_tokens": 64000,
+     "capabilities": {"image_input": _YES, "pdf_input": _YES, "effort": {"supported": True, "low": _YES},
+                      "thinking": {"supported": True, "types": {"adaptive": _YES, "disabled": _YES}}}},
 ]
 PRACTICE_CHAT = "[Today 9:41 AM]\nME: Hey there\nTHEM: Call me at (225) 555-0142"
 PRACTICE_JOINED = "[Today 9:41 AM]\nME: Hey there, text me at 225-555-0199\nTHEM: Mine is (225) 555-0142\nTHEM: See you at 8"
 _PRACTICE_FAILS = {"BADKEY": (401, "authentication_error"), "NOPERM": (403, "permission_error"),
                    "BILLING": (402, "billing_error"), "RATELIM": (429, "rate_limit_error"),
-                   "DOWNNOW": (529, "overloaded_error"), "SPENT": (400, "invalid_request_error")}
+                   "DOWNNOW": (529, "overloaded_error"), "SPENT": (400, "invalid_request_error"),
+                   "ORGWIDE": (400, "invalid_request_error")}
+_PRACTICE_WORDS = {"ORGWIDE": "This API key is not scoped to a workspace, so this request must include the "
+                              "anthropic-workspace-id header with the ID of the workspace to use."}
 
 
 class PracticeHandler(BaseHTTPRequestHandler):
@@ -2013,8 +2187,15 @@ class PracticeHandler(BaseHTTPRequestHandler):
             return False
         for marker, (status, kind) in _PRACTICE_FAILS.items():
             if marker in key:
-                self._send(status, {"type": "error", "error": {"type": kind, "message": "practice " + kind}})
+                self._send(status, {"type": "error", "error": {
+                    "type": kind, "message": _PRACTICE_WORDS.get(marker, "practice " + kind)}})
                 return False
+        if "BROKEN" in key:  # the connection drops half way through the answer
+            self.send_response(200)
+            self.send_header("content-length", "500")
+            self.end_headers()
+            self.wfile.write(b'{"data": [')
+            return False
         if not key.startswith("sk-ant-"):
             self._send(401, {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}})
             return False
@@ -2042,6 +2223,22 @@ class PracticeHandler(BaseHTTPRequestHandler):
             assert body["model"] and int(body["max_tokens"]) > 0
         except Exception:
             self._send(400, {"type": "error", "error": {"type": "invalid_request_error", "message": "bad body"}})
+            return
+        # Today's models think before they answer unless told not to, and the thinking
+        # comes out of max_tokens, so a small limit can leave no words at all.
+        able = [m for m in PRACTICE_MODELS if m["id"] == body["model"]]
+        thinks = bool(able and _can(able[0], "thinking"))
+        if (body.get("thinking") or {}).get("type") == "disabled":
+            if thinks and not _can(able[0], "thinking", "types", "disabled"):
+                self._send(400, {"type": "error", "error": {"type": "invalid_request_error", "message":
+                                                           '"thinking.type.disabled" is not supported for this model.'}})
+                return
+            thinks = False
+        thought = (600 if (body.get("output_config") or {}).get("effort") == "low" else 3000) if thinks else 0
+        if thought and int(body["max_tokens"]) <= thought:
+            self._send(200, {"type": "message", "role": "assistant", "model": body["model"], "stop_reason": "max_tokens",
+                             "content": [{"type": "thinking", "thinking": "", "signature": "practice"}],
+                             "usage": {"input_tokens": 12, "output_tokens": int(body["max_tokens"])}})
             return
         text, stop = "OK", "end_turn"
         if isinstance(content, str) and "three different short replies" in content:
@@ -2085,8 +2282,9 @@ class PracticeHandler(BaseHTTPRequestHandler):
             elif image:
                 text = PRACTICE_CHAT if "THEM:" in words else "Hey there\nCall me at (225) 555-0142"
         self._send(200, {"type": "message", "role": "assistant", "model": body["model"],
-                         "content": [{"type": "text", "text": text}], "stop_reason": stop,
-                         "usage": {"input_tokens": 12, "output_tokens": 3}})
+                         "content": ([{"type": "thinking", "thinking": "", "signature": "practice"}] if thinks else [])
+                         + [{"type": "text", "text": text}], "stop_reason": stop,
+                         "usage": {"input_tokens": 12, "output_tokens": 3 + thought}})
 
 
 def start_practice_server(handler=PracticeHandler):
@@ -2139,7 +2337,11 @@ def cmd_selftest(args):
         check("billing problem is named", verify_key(good + "BILLING")["verdict"] == "billing")
         check("rate limit is named", verify_key(good + "RATELIM")["verdict"] == "busy")
         check("busy servers are named", api_call("GET", "/v1/models", good + "DOWNNOW")["status"] == 529)
+        check("a key for the whole organization is named", verify_key(good + "ORGWIDE")["verdict"] == "needs_workspace")
+        check("a broken connection is named", verify_key(good + "BROKEN")["verdict"] == "cut_off")
         check("picks the cheapest live model", pick_model(verify_key(good)["models"]) == "claude-haiku-practice")
+        check("thinking cannot use up a reply", all(reply_text(api_call("POST", "/v1/messages", good, request_body(
+            model, 1000, "Say OK"))["data"]) == "OK" for model in ("claude-haiku-practice", "claude-opus-practice")))
 
         with open(profile_path(), "w", encoding="utf-8") as stream:
             stream.write("alias ll='ls -l'\n")
@@ -2233,7 +2435,7 @@ def cmd_selftest(args):
     passed = sum(1 for _, ok in results if ok)
     say("")
     say("PRACTICE RUN: %d of %d passed%s" % (passed, len(results), "" if passed == len(results) else "  <-- send this to Claude"))
-    say("clipboard tools on this device: %s" % ("found" if clip_read() is not None else "not found (you will type the key instead)"))
+    say("clipboard tools on this device: %s" % ("found" if clip_tools() else "not found (you will type the key instead)"))
     return 0 if passed == len(results) else 1
 
 
@@ -2257,31 +2459,31 @@ def _remove_tree(path):
 
 HELP = """claudekey %s: Claude API key for iPhone (a-Shell)
 
-  python3 claudekey.py              set up: takes the key from the clipboard, checks it, saves it
-  python3 claudekey.py --type       set up by typing or pasting the key instead
-  pbpaste | python3 claudekey.py --stdin    set up when the clipboard cannot be read directly
-  python3 claudekey.py check        report on the setup; add --copy to copy it for Claude
-  python3 claudekey.py test         send one tiny message (costs a fraction of a cent)
-  python3 claudekey.py read A.png   read the text in a picture; add --chat for chat screenshots
-      --latest                      read the newest picture in the a-Shell folder
-      --new                         read every picture saved since the last --new run
-      --join A.png B.png            read several pictures as one text, overlaps written once
-      --name Anna --app Hinge       save a contact card when her number is in the picture
-      --skip 2255550100             a number to ignore (your own)
-      --drafts                      three reply drafts to pick from (nothing is sent for you)
-      --plus                        also pass the chat to OCR Plus for its full report
-  python3 claudekey.py read letter.pdf      read a PDF the same way
-  python3 claudekey.py read clip.mov --chat    read a screen recording as up to 8 pictures (needs ffmpeg)
-  python3 claudekey.py me 2255550100        your own number, kept on this device for --drafts
-  python3 claudekey.py tone "short, warm"   notes the drafts follow; tone off removes them
-  python3 claudekey.py get-plus     download and install OCR Plus for --plus
-  python3 claudekey.py usage        paid requests this month
-  python3 claudekey.py cap 100      stop after 100 paid requests a month (cap off removes it)
-  python3 claudekey.py rates 1 5    your prices per million tokens, for a dollar estimate
-  python3 claudekey.py cap --dollars 5      stop at about $5 a month (needs rates)
-  python3 claudekey.py keys         saved keys; save-as NAME keeps one, use NAME switches
-  python3 claudekey.py selftest     practice run, no key or internet needed
-  python3 claudekey.py forget       remove the key from this device
+  python3 ~/Documents/claudekey.py              set up: takes the key from the clipboard, checks it, saves it
+  python3 ~/Documents/claudekey.py --type       set up by typing or pasting the key instead
+  pbpaste | python3 ~/Documents/claudekey.py --stdin    set up when the clipboard cannot be read directly
+  python3 ~/Documents/claudekey.py check        report on the setup; add --copy to copy it for Claude
+  python3 ~/Documents/claudekey.py test         send one tiny message (costs a fraction of a cent)
+  python3 ~/Documents/claudekey.py read A.png   read the text in a picture; add --chat for chat screenshots
+      --latest                                  read the newest picture in the a-Shell folder
+      --new                                     read every picture saved since the last --new run
+      --join A.png B.png                        read several pictures as one text, overlaps written once
+      --name Anna --app Hinge                   save a contact card when her number is in the picture
+      --skip 2255550100                         a number to ignore (your own)
+      --drafts                                  three reply drafts to pick from (nothing is sent for you)
+      --plus                                    also pass the chat to OCR Plus for its full report
+  python3 ~/Documents/claudekey.py read letter.pdf      read a PDF the same way
+  python3 ~/Documents/claudekey.py read clip.mov --chat    read a screen recording as up to 8 pictures (needs ffmpeg)
+  python3 ~/Documents/claudekey.py me 2255550100        your own number, kept on this device for --drafts
+  python3 ~/Documents/claudekey.py tone "short, warm"   notes the drafts follow; tone off removes them
+  python3 ~/Documents/claudekey.py get-plus     download and install OCR Plus for --plus
+  python3 ~/Documents/claudekey.py usage        paid requests this month
+  python3 ~/Documents/claudekey.py cap 100      stop after 100 paid requests a month (cap off removes it)
+  python3 ~/Documents/claudekey.py rates 1 5    your prices per million tokens, for a dollar estimate
+  python3 ~/Documents/claudekey.py cap --dollars 5      stop at about $5 a month (needs rates)
+  python3 ~/Documents/claudekey.py keys         saved keys; save-as NAME keeps one, use NAME switches
+  python3 ~/Documents/claudekey.py selftest     practice run, no key or internet needed
+  python3 ~/Documents/claudekey.py forget       remove the key from this device
 
 Get a key: %s
 The key is never shown in full and never put in a report.""" % (VERSION, KEY_PAGE)
@@ -2299,7 +2501,7 @@ def main(argv=None):
         if "sk-ant-" in arg:
             remember_secret(clean_key(arg))
             say("Do not put the key on the command line: a-Shell keeps typed commands in its history.")
-            say("Copy the key, then run: python3 claudekey.py")
+            say("Copy the key, then run: python3 ~/Documents/claudekey.py")
             return 2
     if any(a in ("-h", "--help", "help") for a in args):
         say(HELP)
@@ -2321,6 +2523,12 @@ def main(argv=None):
         say("")
         say("Stopped.")
         return 130
+    except BrokenPipeError:  # the output was piped into something that stopped reading
+        return 1
+    except OSError as error:
+        say("")
+        say("STOPPED: this device could not write or read a file (%s). %s" % (why(error), next_step(error)))
+        return 1
 
 
 if __name__ == "__main__":
