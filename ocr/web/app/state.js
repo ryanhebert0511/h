@@ -2,6 +2,7 @@
 import * as db from "./db.js";
 import { python, getReady, readVideo, readPicture, isVideo, isChatFile, isPaper, isSound, hear, readPaper, stopped, freshStart } from "./engine.js";
 import { local, low, today, dayDiff, plural, toast } from "./core.js";
+import { facts } from "./papers.js";
 
 export const S = { files: [], last: null, mine: null, demo: false, busy: false, problems: [], ready: "" };
 const fresh = () => ({ meta: {}, done: {}, fixes: [], aliases: {}, carried: [], plans: [], prefs: {}, known: null, news: {} });
@@ -12,6 +13,7 @@ export const on = (f) => hearers.add(f);
 export const changed = (what = "") => hearers.forEach((f) => f(what));
 const save = async (name, v) => { if (S.demo) return; try { await db.set(name, v); } catch (e) { toast(/quota/i.test(e.name + e.message) ? "This phone is out of room, so that wasn't kept" : "That wasn't kept: " + e.message); } };
 export const saveMine = () => save("mine", S.mine);
+export const saveFiles = () => save("files", S.files.map(({ text, ...f }) => f));
 
 export async function load() {
   S.mine = { ...fresh(), ...(await db.get("mine", {})) };
@@ -64,26 +66,37 @@ export function redo(say = "") {                       // after a change by hand
 }
 
 // ---------------------------------------------------------------- reading files
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+async function print_(f) {                             // SHA-256 of the file, so a record can say exactly which file it was read from
+  try { if (!(f instanceof Blob) || !f.size) return ""; if (f.size <= 64e6) return hex(await crypto.subtle.digest("SHA-256", await f.arrayBuffer())); return await python("print", [f]); } catch { return ""; }
+}
+async function small(f) {                              // a light copy of a screenshot, only when the setting asks for it
+  try { const im = new Image(), url = URL.createObjectURL(f); im.src = url; await im.decode(); const k = Math.min(1, 720 / im.naturalWidth), c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); const d = c.toDataURL("image/jpeg", 0.68); c.width = c.height = 0; return d; } catch { return ""; }
+}
+export const isPic = (f) => !!f && (f.type?.startsWith("image/") || /\.(png|jpe?g|heic|webp)$/i.test(f.name || ""));
+export async function pictureOf(rec) { const f = held.get(rec.id); if (f instanceof Blob && isPic(f)) return URL.createObjectURL(f); return S.demo ? "" : await db.get("pic:" + rec.id, "").catch(() => ""); }
 const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const held = new Map();                         // the files themselves, only until the page is closed
 export async function read(files, words = "", show = {}) {
   if (S.busy || !(files.length || words)) return null;
   if (S.demo) await leaveDemo();
   S.busy = true; freshStart(); S.problems = []; changed("busy");
-  const line = show.line || (() => {}), bar = show.bar || (() => {}); let awake, kept = 0, words_ = 0;
+  const line = show.line || (() => {}), bar = show.bar || (() => {}); let awake, kept = 0, words_ = 0, sum = !!words || !S.last;
   try { awake = await navigator.wakeLock?.request("screen"); } catch { /* the phone may dim: fine */ }
   try {
     const slow = files.some((f) => !isSound(f)) || words;
     if (slow) { line(S.ready ? "Getting ready" : "Getting the reader ready. The first time downloads about 20 MB; after that it works offline."); await handOver(); }
     bar(0, files.length || 1);
     const keep = async (f, kind, data, more = {}) => {
-      const rec = { id: id(), kind, name: f.name || "pasted", size: f.size || 0, added: local(), taken: local(f.lastModified || Date.now()), ...more };
-      if (kind === "chat" || kind === "video") await python("keep", [rec.id, JSON.stringify(data)]);
+      const sha = await print_(f), pic = kind === "chat" && isPic(f) && LOOK.get().pics ? await small(f) : "";
+      const rec = { id: id(), ...(sha ? { sha } : {}), ...(pic ? { pic: 1 } : {}), kind, name: f.name || "pasted", size: f.size || 0, added: local(), taken: local(f.lastModified || Date.now()), ...more };
+      if (kind === "chat" || kind === "video") { sum = true; await python("keep", [rec.id, JSON.stringify(data)]); }
+      if (pic) await save("pic:" + rec.id, pic);
       await save("file:" + rec.id, data); S.files.unshift(rec); held.set(rec.id, f); kept++; await save("files", S.files);
     };
     const file = async (f, name) => {
       if (isSound(f)) { const parts = await hear(f, (t) => line(t)); words_++; return keep(f, "voice", { parts }, { lines: parts.length }); }
-      if (isPaper(f) || f.asPaper) { const lines = await readPaper(f, line); const got = JSON.parse(await python("paper", [JSON.stringify(lines), ""])); if (!got.lines.length) throw new Error("no words were found in it"); return keep(f, "paper", { lines, ...got }, { lines: got.lines.length }); }
+      if (isPaper(f) || f.asPaper) { const lines = await readPaper(f, line); const got = JSON.parse(await python("paper", [JSON.stringify(lines), ""])); if (!got.lines.length) throw new Error("no words were found in it"); return keep(f, "paper", { lines, ...got }, { lines: got.lines.length, facts: facts(got) }); }
       await python("begin");
       if (f.folder) { line(`Reading the messages in ${name}`); await python("folder", [name, f.folder, S.mine.prefs.number || "", local()]); }
       else if (isChatFile(f)) { line(`Reading the messages in ${name}`); await python("source", [f, S.mine.prefs.number || "", local()]); }
@@ -108,16 +121,19 @@ export async function read(files, words = "", show = {}) {
       try { await file(f, name); } catch (e) { S.problems.push({ file: name, why: e.message || "could not be opened" }); }
       bar(i + 1, files.length);
     }
-    if (S.ready || slow) { line("Adding it all up"); await work(true); } else changed("last");
+    if (sum && (S.ready || slow)) { line("Adding it all up"); await work(true); } else changed("last");          // a page of paper or a voice message changes nothing about the chats
     await save("problems", S.problems);
     return { kept, tried: files.length || 1 };
   } finally { awake?.release?.().catch(() => {}); S.busy = false; changed("busy"); }
 }
 export async function remove(rid, quiet) {
+  const at = S.files.findIndex((f) => f.id === rid), rec = S.files[at], data = quiet || !rec ? null : await fileData(rec).catch(() => null), pic = rec?.pic && !quiet ? await db.get("pic:" + rid, "").catch(() => "") : "", chat = rec && (rec.kind === "chat" || rec.kind === "video");
   S.files = S.files.filter((f) => f.id !== rid); held.delete(rid);
-  if (!S.demo) { await db.del("file:" + rid); await save("files", S.files); }
+  if (!S.demo) { await db.del("file:" + rid); if (rec?.pic) await db.del("pic:" + rid); await save("files", S.files); }
   if (handed) await python("drop", [rid]);
-  if (!quiet) { await redo("Removed"); }
+  if (quiet) return;
+  if (chat) await redo(); else changed("files");
+  toast("Removed", data && "Undo", async () => { if (!S.demo) { await save("file:" + rid, data); if (pic) await save("pic:" + rid, pic); } S.files.splice(Math.min(at, S.files.length), 0, rec); await saveFiles(); if (handed && chat) await python("keep", [rid, JSON.stringify(data)]); if (chat) await redo("It's back"); else { changed("files"); toast("It's back"); } });
 }
 
 // ---------------------------------------------------------------- people: notes, tags, pins, later, answered
@@ -189,15 +205,15 @@ export async function leaveDemo() {
 }
 
 // ---------------------------------------------------------------- backup
-export async function everything() { const files = {}; for (const f of S.files) files[f.id] = await fileData(f); return { ocrplus: "backup", version: 1, made: local(), list: S.files, files, mine: S.mine, look: LOOK.get() }; }
+export async function everything() { const files = {}, pics = {}; for (const f of S.files) { files[f.id] = await fileData(f); if (f.pic) pics[f.id] = await db.get("pic:" + f.id, ""); } return { ocrplus: "backup", version: 1, made: local(), list: S.files, files, pics, mine: S.mine, look: LOOK.get() }; }
 export async function restore(b) {
   if (b?.ocrplus !== "backup" || !Array.isArray(b.list) || typeof b.files !== "object") throw new Error("That file isn't a backup from this page.");
   if (S.demo) await leaveDemo();
   const have = new Set(S.files.map((f) => f.id)); let n = 0;
-  for (const f of b.list) if (!have.has(f.id) && b.files[f.id] && ["chat", "video", "voice", "paper"].includes(f.kind)) { await save("file:" + f.id, b.files[f.id]); S.files.push(f); n++; }
+  for (const f of b.list) if (!have.has(f.id) && b.files[f.id] && ["chat", "video", "voice", "paper"].includes(f.kind)) { await save("file:" + f.id, b.files[f.id]); if (b.pics?.[f.id]) await save("pic:" + f.id, b.pics[f.id]); S.files.push(f); n++; }
   S.files.sort((x, y) => String(y.added).localeCompare(String(x.added))); await save("files", S.files);
   const m = b.mine || {}, o = S.mine;
-  S.mine = { ...fresh(), ...m, ...o, meta: { ...m.meta, ...o.meta }, done: { ...m.done, ...o.done }, aliases: { ...m.aliases, ...o.aliases }, prefs: { ...m.prefs, ...Object.fromEntries(Object.entries(o.prefs).filter(([, v]) => v)) },
+  S.mine = { ...fresh(), ...m, ...o, meta: { ...m.meta, ...o.meta }, done: { ...m.done, ...o.done }, aliases: { ...m.aliases, ...o.aliases }, papers: { ...m.papers, ...o.papers }, lines: [...new Set([...(m.lines || []), ...(o.lines || [])])], hidden: [...new Set([...(m.hidden || []), ...(o.hidden || [])])], prefs: { ...m.prefs, ...Object.fromEntries(Object.entries(o.prefs).filter(([, v]) => v)) },
     fixes: [...(m.fixes || []), ...o.fixes.filter((x) => !(m.fixes || []).some((y) => JSON.stringify(x) === JSON.stringify(y)))], plans: [...(m.plans || []), ...o.plans.filter((x) => !(m.plans || []).some((y) => y.id === x.id))], carried: [...(o.carried || []), ...(m.carried || []).filter((x) => !(o.carried || []).some((y) => y.name === x.name && y.app === x.app))], known: o.known || m.known, news: o.news || {} };
   await saveMine(); handed = false; S.adding = true; changed("busy");
   try { await work(false); } finally { S.adding = false; changed("busy"); }

@@ -33,7 +33,8 @@ export async function ocrPlus() {
     const s = b.transaction("kv", "readonly").objectStore("kv"), [ks, vs] = await Promise.all([done(s.getAllKeys()), done(s.getAll())]); b.close();
     const chats = [], locked = ks.includes("lock");
     const strings = (o, out, deep = 0) => { if (deep > 7) return out; if (typeof o === "string") { if (o.length > 1 && o.length < 5000 && !/^data:/.test(o)) out.push(o); } else if (Array.isArray(o)) o.forEach((x) => strings(x, out, deep + 1)); else if (o && typeof o === "object") Object.values(o).forEach((x) => strings(x, out, deep + 1)); return out; };
-    if (!locked) ks.forEach((k, i) => { if (typeof vs[i] !== "string") return; let v; try { v = JSON.parse(vs[i]); } catch { return; } for (const c of Array.isArray(v) ? v : [v]) if (c && typeof c === "object" && typeof c.name === "string") { const lines = strings({ ...c, name: "" }, []); if (lines.length) chats.push({ name: c.name, lines, from: String(k) }); } });
+    const read = (k) => { const v = vs[ks.indexOf(k)]; try { return typeof v === "string" ? JSON.parse(v) : null; } catch { return null; } }; // one entry per file it read, one chat per screen in it
+    if (!locked) for (const f of read("files") || []) { const d = read("file:" + f.id); if (!d) continue; const screens = Array.isArray(d.screens) && d.screens.length ? d.screens : [d]; for (const s of screens) { const who = s.title || s.name || f.name || "OCR Plus", said = Array.isArray(s.messages) ? s.messages.map((m) => m?.text).filter((t) => t && typeof t === "string") : [], lines = said.length ? said : strings(s, []).filter((t) => t !== who); if (lines.length) { const same = chats.find((c) => c.name === who); if (same) same.lines.push(...lines); else chats.push({ name: String(who), lines }); } } }
     return { chats, locked };
   } catch { return { chats: [], locked: false }; }
 }

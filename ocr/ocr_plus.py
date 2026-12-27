@@ -22,6 +22,7 @@ import hashlib
 import html
 import html.parser
 import io
+import itertools
 import json
 import math
 import operator
@@ -34,9 +35,10 @@ import tempfile
 import unicodedata
 import zipfile
 import zlib
+from collections import Counter
 from difflib import SequenceMatcher
 
-VERSION = "4.0.0"
+VERSION = "4.1.0"
 BASE = os.path.dirname(os.path.abspath(globals().get("__file__", "ocr_plus.py")))
 APP_DEFAULT = "Facebook Dating"
 ME, HER, UNK, SYS = "ME", "HER", "?", "SYSTEM"
@@ -7289,7 +7291,9 @@ def box_ink(im):
 
 def _tidy(s):
     """The usual misreadings: a bar for I, two words run together, a stray mark. A typed command is left as it is."""
-    return s if re.match(r"[$#>%] ", s) else clean_text(s, split=False, guess=False)[0]
+    if re.match(r"[$#>%] ", s):
+        return re.sub(r"^(. )1s(?= |$)", r"\1ls", s)
+    return clean_text(s, split=False, guess=False)[0]
 
 
 def _mend(s):
@@ -7353,6 +7357,40 @@ def better_rows(a, b):
     return a
 
 
+def _strip(g, w, h, t):
+    """One word with what stands next to it, as clean dark lettering on white."""
+    m, side = max(3, int(0.4 * t["h"])), 3 * t["h"]
+    x0, x1, y0, y1 = max(0, t["x"] - side), min(w, t["x"] + t["w"] + side), max(0, t["y"] - m), min(h, t["y"] + t["h"] + m)
+    d = b"".join(g[y * w + x0:y * w + x1] for y in range(y0, y1))
+    tones = sorted(d[::5])
+    paper, low, high = tones[len(tones) // 2], tones[len(tones) // 50], tones[-1 - len(tones) // 50]
+    ink = low if paper - low >= high - paper else high
+    if abs(paper - ink) < 25:
+        return None
+    return Piece("word", x1 - x0, y1 - y0, d.translate(bytes(max(0, min(255, 255 * (v - ink) // (paper - ink))) for v in range(256))), x0=x0, y0=y0, tok=t)
+
+
+def second_look(toks, w, h, g):
+    """Reads the few words the reader only half believes once more at twice the size: in a small video one letter easily turns into another.
+    Over a moving picture most words are doubtful; those are left to the caption readings."""
+    word = [t for t in toks if len(re.findall(r"\w", t["text"])) >= 3 and 5 < t["h"] < 70]
+    odd = [t for t in word if 30 <= t["conf"] < 92]
+    if not odd or len(odd) > max(1, 0.25 * len(word)) or len(word) < 4:
+        return
+    ps = [p for p in (_strip(g, w, h, t) for t in sorted(odd, key=lambda t: t["conf"])[:12]) if p]
+    if not ps:
+        return
+    got = _spread((yield {"sheet": sheet(ps, 2), "psm": "6", "pieces": []}), ps, 2)
+    for p in ps:
+        t = p.info["tok"]
+        x = t["x"] - p.info["x0"]
+        for q in got[id(p)]:
+            if (min(q["x"] + q["w"], x + t["w"]) - max(q["x"], x) >= 0.7 * max(q["w"], t["w"]) and q["conf"] >= max(90, t["conf"] + 4)
+                    and len(re.findall(r"\w", q["text"])) >= 3):
+                t["text"], t["conf"] = q["text"], q["conf"]
+                break
+
+
 def frame_steps(im, mode):
     """Reads one frame of any video. A generator like read_steps: it asks for text and gets lines back in reading order."""
     w, h = im.size
@@ -7362,6 +7400,7 @@ def frame_steps(im, mode):
         got = [t.strip() for t in got[0] if len(re.findall(r"\w", t)) > 1]
         return got[1:] if got and h > 1.9 * w and BAR_CLOCK.match(got[0]) else got
     toks = yield {"sheet": (w, h, g), "psm": "11", "pieces": []}
+    yield from second_look(toks, w, h, g)
     rows = text_rows(toks)
     doubt = not rows or sum(t["conf"] < 60 for t in toks) >= 0.12 * len(toks)
     for way in (caption_ink, box_ink) if doubt else (caption_ink,):
@@ -7882,28 +7921,37 @@ def cross_check(res):
             for c in cs:
                 c["scam"] += 3
                 c["scam_why"].append("same number as " + ", ".join(o["label"] for o in cs if o is not c))
-    parts, pairs = {}, set()                # a letter that differs spoils at most one piece of five, so near-copies share nearly all their pieces
-    for j, (_, _, d) in enumerate(lines):
+    same, parts, near = {}, {}, set()       # each wording is compared once, however many people sent it
+    for i, (_, _, d) in enumerate(lines):
+        same.setdefault(d, []).append(i)
+    texts, tally = list(same), []
+    for j, d in enumerate(texts):           # a letter that differs spoils at most one piece of five, so near-copies share nearly all their pieces
         for k in range(0, len(d) - 4, 5):
-            at = parts.setdefault(d[k:k + 5], {})
-            at[j] = at.get(j, 0) + 1
-    for i, (c, _, d) in enumerate(lines):
-        hits = {}
-        for g in {d[k:k + 5] for k in range(len(d) - 4)}:
-            for j, n in parts.get(g, {}).items():
-                hits[j] = hits.get(j, 0) + n
+            parts.setdefault(d[k:k + 5], []).append(j)
+        bits = 0                            # how often each letter comes, as marks in a row, so two lines are held side by side at once
+        for ch in set(d) if len(d) < 400 else ():
+            bits |= ((1 << d.count(ch)) - 1) << (400 * "abcdefghijklmnopqrstuvwxyz0123456789".index(ch))
+        tally.append(bits)
+    for i, d in enumerate(texts):
+        hits = Counter(itertools.chain.from_iterable(parts.get(g, ()) for g in {d[k:k + 5] for k in range(len(d) - 4)}))
         for j, n in hits.items():
-            o, size = lines[j][0], len(lines[j][2])
-            if o is not c and size <= len(d) and n >= size // 5 - 0.07 * (size + len(d)) - 0.001 and 2 * size >= 0.93 * (size + len(d)):
-                pairs.add((min(i, j), max(i, j)))
+            size = len(texts[j])
+            both = 0.93 * (size + len(d))
+            if i != j and size <= len(d) and 2 * size >= both and n >= size // 5 - 0.07 * (size + len(d)) - 0.001 and (max(size, len(d)) >= 400 or 2 * bin(tally[i] & tally[j]).count("1") >= both - 0.001):
+                near.add((min(i, j), max(i, j)))
+    pairs = [(x, y) for at in same.values() for k, x in enumerate(at) for y in at[k + 1:] if lines[x][0] is not lines[y][0]]
+    for i, j in near:
+        if any(lines[x][0] is not lines[y][0] for x in same[texts[i]] for y in same[texts[j]]) and alike(texts[i], texts[j], 0.93):
+            pairs += [(min(x, y), max(x, y)) for x in same[texts[i]] for y in same[texts[j]] if lines[x][0] is not lines[y][0]]
+    said = {}
     for i, j in sorted(pairs):
-        (c, m, _), (o, n, _) = lines[i], lines[j]
-        if alike(m["text"], n["text"], 0.93):
-            for x, y in ((c, o), (o, c)):
-                why = "same long message as " + y["label"]
-                if why not in x["scam_why"]:
-                    x["scam"] += 2
-                    x["scam_why"].append(why)
+        c, o = lines[i][0], lines[j][0]
+        for x, y in ((c, o), (o, c)):
+            why, had = "same long message as " + y["label"], said.setdefault(id(x), set(x["scam_why"]))
+            if why not in had:
+                had.add(why)
+                x["scam"] += 2
+                x["scam_why"].append(why)
     for c in res["chats"]:
         c["scam_level"] = scam_level(c["scam"])
 
@@ -13746,7 +13794,7 @@ def any_video(T, td):
     for p, q in (("You can skip this step", "You can't skip this step"), ("Invoice 1041 is paid", "Invoice 1042 is paid"), ("Turn it to the left side", "Turn it to the right side"), ("You do like this one", "You do not like this one")):
         T(318, len(L((0, [p]), (1, [q]))) == 2, (p, q, L((0, [p]), (1, [q]))))
     T(318, len(L((0, ["Take the old washer out now"]), (1, ["Take the o1d washer out now"]))) == 1 and len(L((0, ["Take the old washer out now"]), (1, ["Take tbe old washer out now"]))) == 1)
-    T(318, _mend("Haul bags of soll to Soll and reader.soll") == "Haul bags of soil to Soll and reader.soll" and _tidy("$ ls build") == "$ ls build" and _tidy("Can | use it") == "Can I use it" and _tidy("Bring the wheelbarrow and cornbread") == "Bring the wheelbarrow and cornbread")
+    T(318, _mend("Haul bags of soll to Soll and reader.soll") == "Haul bags of soil to Soll and reader.soll" and _tidy("$ ls build") == "$ ls build" and _tidy("$ 1s build") == "$ ls build" and _tidy("$ make 1s") == "$ make 1s" and _tidy("Can | use it") == "Can I use it" and _tidy("Bring the wheelbarrow and cornbread") == "Bring the wheelbarrow and cornbread")
 
     pic = _Page((90, 60, 140), 400, 200)
     pic.box(40, 40, 60, 60, (250, 250, 250))
@@ -13779,6 +13827,20 @@ def any_video(T, td):
     T(320, got == ["Slide the old washer out"] and n == 3, (got, n))
     T(314, ask([_w("Left side", 10, 20) + _w("Right side", 330, 24) + _w("Under both", 10, 90)])[0] == ["Left side", "Right side", "Under both"])
     T(314, ask([[["Garden plan", "", ".", "Order the seeds"]]], mode="lines")[0] == ["Garden plan", "Order the seeds"])
+    line = _w("Haul the bags of sail over here now", 20, 40)
+    odd = next(t for t in line if t["text"] == "sail")
+    odd["conf"] = 55
+    lit = _Page((250, 250, 250), 900, 200)
+    for t in line:
+        lit.box(t["x"], t["y"], t["x"] + t["w"], t["y"] + t["h"], (30, 30, 30))
+    side = 3 * odd["h"]
+    at_ = min(odd["x"], side)
+    seen = dict(odd, text="soil", conf=95, x=30 + 2 * at_, y=30 + 2 * max(3, int(0.4 * odd["h"])), w=2 * odd["w"], h=2 * odd["h"])
+    got, n = ask([[dict(t) for t in line], [seen]], lit.pix())
+    T(318, got == ["Haul the bags of soil over here now"] and n == 2, (got, n))
+    for no in (dict(seen, conf=70), dict(seen, x=seen["x"] + 3 * odd["w"]), dict(seen, w=5 * odd["w"])):
+        T(318, ask([[dict(t) for t in line], [no]], lit.pix())[0] == ["Haul the bags of sail over here now"], no)
+    T(318, [ask([[dict(t, conf=c) for t in line], []], lit.pix())[1] for c in (75, 95)] == [1, 1], "how often it looks twice")
     phone = _Page((40, 40, 60), 200, 430).pix()
     T(326, ask([_w("9:41", 10, 4, 16) + _w("Garden plan", 10, 100, 16)], phone)[0] == ["Garden plan"] and ask([_w("9:41", 10, 200, 16) + _w("Garden plan", 10, 100, 16)], phone)[0] == ["Garden plan", "9:41"]
       and ask([[["9:41", "Garden plan"]]], phone, "lines")[0] == ["Garden plan"])

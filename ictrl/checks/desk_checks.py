@@ -644,7 +644,7 @@ def _():
         d.p.wait_for_selector("text=1 match.")
         assert "Bayou Hardware" in d.text()
     with desk() as d:
-        d.p.evaluate("""() => new Promise((yes) => { const r = indexedDB.open("ocrplus", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => { const t = r.result.transaction("kv", "readwrite"); t.objectStore("kv").put(JSON.stringify([{ name: "Zelda", messages: [{ who: "them", text: "the purple umbrella" }] }]), "chats"); t.oncomplete = () => { r.result.close(); yes(); }; }; })""")
+        d.p.evaluate("""() => new Promise((yes) => { const r = indexedDB.open("ocrplus", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => { const t = r.result.transaction("kv", "readwrite"); t.objectStore("kv").put(JSON.stringify([{ id: "f1", kind: "chat", name: "IMG_1.PNG" }]), "files"); t.objectStore("kv").put(JSON.stringify({ screens: [{ app: "Messages", title: "Zelda", messages: [{ me: false, text: "the purple umbrella" }] }] }), "file:f1"); t.oncomplete = () => { r.result.close(); yes(); }; }; })""")
         d.p.fill("#q", "purple umbrella")
         d.p.wait_for_selector("text=In OCR Plus")
         assert "Zelda" in d.text()

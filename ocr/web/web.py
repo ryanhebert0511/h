@@ -397,6 +397,16 @@ def word_file(path):
     return json.dumps([unescape(y).rstrip() for p in rows for y in p.split("\n") if y.strip()])
 
 
+def fingerprint(path):
+    """SHA-256 of a big file, a piece at a time."""
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for part in iter(lambda: f.read(1 << 20), b""):
+            h.update(part)
+    return h.hexdigest()
+
+
 def self_check():
     """The program's own test, run right here."""
     import contextlib

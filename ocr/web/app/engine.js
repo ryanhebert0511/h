@@ -132,6 +132,11 @@ export async function readVideo(file, name, say) {
 }
 
 
+export async function openVideoWords(file) {           // for the page's own check: one frame of a clip, as words
+  const v = document.createElement("video"), url = URL.createObjectURL(file); v.muted = v.playsInline = true; v.setAttribute("playsinline", ""); v.className = "peek"; v.setAttribute("aria-hidden", "true"); document.body.append(v);
+  try { const l = once(v, "loadeddata", 20000); v.src = url; v.play().catch(() => {}); await l; await new Promise((k) => setTimeout(k, 200)); v.pause(); const s = once(v, "seeked"); v.currentTime = Math.min(1, v.duration / 2); await s; await new Promise((k) => setTimeout(k, 80)); return (await wordsIn(v, v.videoWidth, v.videoHeight, "6")).flat().map((x) => x.text).join(" "); }
+  finally { v.remove(); URL.revokeObjectURL(url); }
+}
 export async function readPicture(f, name) {
   const [p, head] = await Promise.all([openPicture(f), f.slice(0, 262144).arrayBuffer()]);
   await readAll(await python("start", [p.rgb, p.w, p.h, name, new Uint8Array(head), local(f.lastModified)], [p.rgb.buffer]));
