@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' data: blob: https://huggingface.co https://*.hf.co; img-src 'self' blob: data:; media-src blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>OCR Plus</title>
+<meta name="description" content="Reads chat screenshots, screen recordings and message downloads on your phone and shows who is waiting on a reply.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OCR Plus">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#dfe8e2">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preload" href="franklin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css?v=@@BUILD@@">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<nav id="nav" aria-label="Sections"></nav>
+<div id="stage">
+  <div id="work" hidden role="status"><progress id="bar"></progress><span id="line"></span><button id="enough" type="button" hidden>Stop</button></div>
+  <aside id="demo" hidden aria-label="Tour"><span>These people are made up</span> <button id="demoout" type="button">Clear them</button></aside>
+  <p id="trouble" hidden role="alert"></p>
+  <main id="main" tabindex="-1"><noscript><p>This page needs JavaScript turned on.</p></noscript></main>
+</div>
+<div id="toast" hidden role="status"></div>
+<div class="unseen" aria-hidden="true">
+  <input type="file" id="files" tabindex="-1" accept="image/*,video/*,.mov,.mp4,.m4v,.webm" multiple>
+  <input type="file" id="sources" tabindex="-1" accept=".zip,.json,.jsonl,.html,.htm,.txt,.log,.db" multiple>
+  <input type="file" id="sound" tabindex="-1" accept="audio/*,video/*" multiple>
+  <input type="file" id="papers" tabindex="-1" accept="application/pdf,.pdf,.docx,image/*" multiple>
+  <input type="file" id="picture" tabindex="-1" accept="image/*">
+  <input type="file" id="backup" tabindex="-1" accept=".json,application/json">
+</div>
+<script src="lib/tesseract.min.js" defer></script>
+<script type="module" src="app/main.js?v=@@BUILD@@"></script>
+</body>
+</html>

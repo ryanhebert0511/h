@@ -48,3 +48,8 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP/venv/bin:$PATH" ICTRL_UPSTREAM="$RUNNER_TEMP/up" ICTRL_HEAVY=1
           python ictrl/checks/run_checks.py
+      - name: The one-tap install of all three tools, as published today
+        if: always()
+        run: |
+          export PATH="$RUNNER_TEMP/venv/bin:$PATH" LIVE=1
+          python ictrl/checks/all_checks.py

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My iPhone tools</title>
+<meta name="description" content="Three small tools for a-Shell on the iPhone, installed and tested in one tap.">
+<link rel="apple-touch-icon" href="https://ryanhebert0511.github.io/h/ictrl/apple-touch-icon.png">
+<style>
+  :root { color-scheme: light dark; --ink: #14171a; --soft: #5b6470; --line: #d9dee4; --paper: #f6f7f9; --card: #fff; --go: #0b6b4f; --go-ink: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #eef1f4; --soft: #9aa4b0; --line: #2c333b; --paper: #0f1215; --card: #171b20; --go: #2fbf8f; --go-ink: #04140e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+  h1 { font-size: 1.6rem; line-height: 1.2; margin: 0.5rem 0 0.25rem; text-wrap: balance; }
+  h2 { font-size: 1.05rem; margin: 0 0 0.4rem; }
+  p { margin: 0.5rem 0; }
+  .soft { color: var(--soft); font-size: 0.94rem; }
+  .go { display: block; margin: 1.25rem 0 0.5rem; padding: 1.1rem; border-radius: 14px; background: var(--go); color: var(--go-ink); text-align: center; text-decoration: none; font-weight: 650; font-size: 1.2rem; }
+  .alt { display: block; margin-top: 0.6rem; padding: 0.7rem; border-radius: 12px; border: 1px solid var(--line); text-align: center; text-decoration: none; font-weight: 600; }
+  .go:focus-visible, .alt:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.1rem; margin-top: 1.25rem; }
+  summary { font-weight: 650; cursor: pointer; }
+  a { color: inherit; }
+  ul { margin: 0.25rem 0 0; padding-left: 1.2rem; }
+  li { margin: 0.35rem 0; }
+  pre, code, textarea { font: 0.82rem/1.5 ui-monospace, Menlo, monospace; }
+  pre { margin: 0.5rem 0 0; padding: 0.7rem 0.8rem; border-radius: 10px; background: var(--paper); border: 1px solid var(--line); overflow-x: auto; }
+  textarea { width: 100%; margin-top: 0.5rem; padding: 0.6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); resize: none; }
+  button { margin-top: 0.5rem; padding: 0.6rem 0.9rem; min-height: 2.75rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 0.94rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>All your iPhone tools, one tap</h1>
+  <p class="soft">Needs <a href="https://apps.apple.com/app/id1473805438">a-Shell</a>, free on the App Store, opened once. No computer and no sign-in.</p>
+
+  <a class="go" id="install" href="#">Install everything</a>
+  <p class="soft">Safari asks to open a-Shell: tap Open. It downloads three tools, checks each download, installs it and tests it. Tap again any time to update.</p>
+
+  <div class="card">
+    <h2>It worked when the last part says</h2>
+    <pre>DONE: 3 of 3 installed and tested.</pre>
+    <p class="soft">If it says fewer than 3, the lines above it name the tool and the reason. Copy the result and paste it into your Claude chat.</p>
+    <a class="alt" id="report" href="#">Copy the result for Claude</a>
+  </div>
+
+  <div class="card">
+    <h2>What you get</h2>
+    <a class="alt" id="last" href="#">Read the newest picture</a>
+    <p class="soft"><b>ictrl-ocr</b> turns photos, screenshots, receipts and PDFs into text. First put a picture where a-Shell can see it: Share &rsaquo; Save to Files &rsaquo; On My iPhone &rsaquo; a-Shell. <a href="https://ryanhebert0511.github.io/h/ictrl/ocr.html">All 200 features</a></p>
+    <a class="alt" href="https://ryanhebert0511.github.io/h/ocr/">Who is waiting on a reply</a>
+    <p class="soft"><b>OCR Plus</b> reads your chat screenshots right on this page of its own. In a-Shell, type <code>ocrplus</code>.</p>
+    <a class="alt" href="https://ryanhebert0511.github.io/h/claudekey/">Add your Claude API key</a>
+    <p class="soft"><b>claudekey</b> is installed too, but only you can give it a key. Its page takes you through it. API use is billed apart from a Claude plan.</p>
+  </div>
+
+  <div class="card">
+    <h2>Phone control is a second button</h2>
+    <p class="soft">iCTRL lets an AI tap and type on this iPhone. It can't finish in one tap: Apple makes you type a pairing code, sign in, restart and approve. Its button carries on from wherever it stopped.</p>
+    <a class="alt" href="https://ryanhebert0511.github.io/h/ictrl/">Phone control: start or continue</a>
+  </div>
+
+  <details class="card">
+    <summary>If the button does nothing</summary>
+    <p class="soft">Copy this line, open a-Shell, paste it and press Return. It does the same thing.</p>
+    <textarea id="line" rows="2" readonly aria-label="The install line"></textarea>
+    <button id="copy" type="button">Copy the line</button>
+  </details>
+
+  <details class="card">
+    <summary>What it puts on the phone, and how to remove it</summary>
+    <ul>
+      <li>Everything goes into a-Shell's own folder: Files &rsaquo; On My iPhone &rsaquo; a-Shell. Nothing else on the iPhone is touched.</li>
+      <li>The installer only downloads from this site. It sends nothing, and it doesn't touch your clipboard unless you ask for the result.</li>
+      <li>An update keeps your settings.</li>
+      <li>To remove: delete the folders <code>mytools</code>, <code>ocrplus</code> and <code>ictrl-ocr</code>, the file <code>claudekey.py</code>, and in the folder <code>bin</code> the files <code>mytools</code>, <code>ocrplus</code> and <code>ictrl-ocr</code>. If you saved an API key, run <code>python3 claudekey.py forget</code> first.</li>
+    </ul>
+  </details>
+
+  <p class="soft">Tested in a stand-in of a-Shell on a computer, including with no connection and with broken downloads. None of this has run on an iPhone yet: your first tap is that test.</p>
+  <p class="soft">The code: <a href="https://github.com/ryanhebert0511/h/tree/main/ictrl/all">installer</a>, <a href="https://github.com/ryanhebert0511/h/blob/main/ictrl/checks/all_checks.py">its checks</a>.</p>
+</main>
+<script>
+  const run = {
+    "install": "curl -fsSL https://ryanhebert0511.github.io/h/install.sh | sh",
+    "report": "mytools report",
+    "last": "ictrl-ocr last"
+  };
+  for (const id of Object.keys(run)) document.getElementById(id).href = "ashell:" + encodeURIComponent(run[id]);
+  const box = document.getElementById("line");
+  box.value = run.install;
+  document.getElementById("copy").addEventListener("click", async (e) => {
+    box.select();
+    try { await navigator.clipboard.writeText(run.install); e.target.textContent = "Copied"; }
+    catch (err) { document.execCommand("copy"); e.target.textContent = "Copied"; }
+  });
+</script>
+</body>
+</html>
