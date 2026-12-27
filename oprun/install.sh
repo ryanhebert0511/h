@@ -1,0 +1,36 @@
+#!/bin/sh
+# One-paste install of oprun for a-Shell (free on the App Store).
+# Tap Install on https://ryanhebert0511.github.io/h/oprun/ or paste this line into a-Shell:
+#   curl -fsSL https://ryanhebert0511.github.io/h/oprun/install.sh | sh
+#
+# It downloads oprun.py and a small helper into Documents. The helper checks
+# oprun.py against the fingerprint below, tries it, and only then puts it in
+# place. An older copy stays until the new one has passed. The helper removes
+# itself. Run the line again at any time to update. No key is asked for here.
+#
+# a-Shell's sh runs inside the app, so: no exit (it could close the window), no
+# cd, no pipes, no heredocs, no python3 -c. Python is started on the last line,
+# once sh has read the whole script.
+OP_BASE="${OP_BASE:-https://ryanhebert0511.github.io/h/oprun}"
+OP_SHA="24fe299a0d2b4ce2dff65a897a3798ce8207847e3fcb314c1aa4c763642fcec3"
+OP_DIR="$HOME/Documents"
+op_ok=1
+if [ ! -d "$OP_DIR" ]; then
+  OP_DIR="$HOME"
+fi
+echo "Downloading oprun 2 ..."
+rm -f "$OP_DIR/oprun.new" "$OP_DIR/oprun-finish.py"
+if ! curl -fsSL --connect-timeout 20 "$OP_BASE/oprun.py" -o "$OP_DIR/oprun.new"; then
+  op_ok=0
+fi
+if [ "$op_ok" = 1 ]; then
+  if ! curl -fsSL --connect-timeout 20 "$OP_BASE/finish.py" -o "$OP_DIR/oprun-finish.py"; then
+    op_ok=0
+  fi
+fi
+if [ "$op_ok" = 0 ]; then
+  rm -f "$OP_DIR/oprun.new" "$OP_DIR/oprun-finish.py"
+  echo "The download failed, so nothing was changed."
+  echo "Check the internet connection, then paste the line again."
+fi
+if [ "$op_ok" = 1 ]; then python3 "$OP_DIR/oprun-finish.py" "$OP_SHA" "$OP_DIR"; fi

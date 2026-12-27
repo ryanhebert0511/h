@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oprun: use a 1Password key in a-Shell</title>
+<meta name="description" content="oprun runs one Python script in a-Shell on iPhone with a key you copy from 1Password. The key is not printed or saved. One-tap install.">
+<style>
+:root{color-scheme:light dark;--paper:#eef0ea;--card:#fbfcf9;--ink:#14222a;--muted:#53626a;--line:#cdd5cf;--brass:#8f6210;--on-brass:#fff;--steel:#1d5a88;--good:#1a6f49;--warn:#8f5200;--term:#101a20;--term-ink:#d9e5de;--code:#e3e8e2}
+@media (prefers-color-scheme:dark){:root{--paper:#0d1418;--card:#151e24;--ink:#e5ece7;--muted:#9aaaa6;--line:#28353c;--brass:#e2b65a;--on-brass:#1b1403;--steel:#86bce6;--good:#67d49e;--warn:#f1b55f;--term:#070c0f;--term-ink:#d9e5de;--code:#1c272e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:42rem;margin:0 auto;padding:1.25rem 1rem 3rem}
+h1{font-size:1.9rem;line-height:1.15;margin:.4rem 0 .5rem;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:1.2rem;margin:0 0 .5rem}
+p{margin:.5rem 0}
+a{color:var(--steel)}
+.tag{display:inline-block;font-size:.85rem;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:.15rem .7rem}
+.lead{font-size:1.1rem;color:var(--muted)}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem;margin:1rem 0}
+.step{display:flex;gap:.75rem;align-items:flex-start}
+.num{flex:none;width:1.9rem;height:1.9rem;border-radius:50%;background:var(--brass);color:var(--on-brass);font-weight:700;display:grid;place-items:center}
+.step>div{flex:1;min-width:0}
+.btn{display:block;width:100%;text-align:center;text-decoration:none;font:inherit;font-weight:700;border:0;border-radius:12px;padding:.8rem 1rem;margin:.6rem 0 .4rem;background:var(--brass);color:var(--on-brass);cursor:pointer}
+.btn.quiet{background:transparent;color:var(--steel);border:1px solid var(--line);font-weight:600}
+.btn:focus-visible,a:focus-visible{outline:3px solid var(--steel);outline-offset:2px}
+pre{margin:.5rem 0;background:var(--term);color:var(--term-ink);border-radius:10px;padding:.75rem;overflow-x:auto;font:.86rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all}
+code{font:.9em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);border-radius:5px;padding:.05rem .3rem}
+pre code{background:none;padding:0;font-size:1em}
+ul{margin:.4rem 0;padding-left:1.2rem}
+li{margin:.3rem 0}
+.note{color:var(--muted);font-size:.92rem}
+.warn{border-left:4px solid var(--warn);padding-left:.75rem}
+.fp{word-break:break-all;font:.8rem ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
+#said{min-height:1.4em;color:var(--good);font-size:.92rem}
+footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
+</style>
+</head>
+<body>
+<main>
+<span class="tag">oprun 2. Tested on a computer, not yet on an iPhone.</span>
+<h1>Use a key from 1Password in a-Shell without saving it</h1>
+<p class="lead">oprun hands a key you copy in 1Password to one Python script, for one run. It does not print the key or write it to a file, and it clears the clipboard afterward.</p>
+
+<section aria-labelledby="s1">
+<div class="step"><span class="num" aria-hidden="true">1</span><div>
+<h2 id="s1">Install</h2>
+<p>On your iPhone, with <a href="https://apps.apple.com/app/id1473805438">a-Shell</a> installed, tap the button. a-Shell opens and installs oprun by itself.</p>
+<a class="btn" id="install" href="ashell:curl%20-fsSL%20https%3A%2F%2Fryanhebert0511.github.io%2Fh%2Foprun%2Finstall.sh%20%7C%20sh">Install oprun in a-Shell</a>
+<p class="note">If the button does nothing, copy this line and paste it into a-Shell:</p>
+<pre><code id="line">curl -fsSL https://ryanhebert0511.github.io/h/oprun/install.sh | sh</code></pre>
+<button class="btn quiet" type="button" data-copy="line">Copy the line</button>
+<p id="said" role="status" aria-live="polite"></p>
+<p class="note">The last thing a-Shell prints should start with <code>oprun 2 is installed</code>. Tap again any time to update.</p>
+</div></div>
+</section>
+
+<section aria-labelledby="s2">
+<div class="step"><span class="num" aria-hidden="true">2</span><div>
+<h2 id="s2">Check that a key copies</h2>
+<p>Tap the button first. When a-Shell asks, open 1Password, copy your Claude key, come back and press return. Tap <b>Allow Paste</b> if iOS asks.</p>
+<a class="btn" id="check" href="ashell:python3%20~%2FDocuments%2Foprun.py%20--check%20ANTHROPIC_API_KEY">Check my Claude key</a>
+<pre><code>python3 ~/Documents/oprun.py --check ANTHROPIC_API_KEY</code></pre>
+<p class="note">A good result ends with <code>ANTHROPIC_API_KEY looks right</code>. This checks the shape of the key only. It does not ask Claude's servers whether the key works.</p>
+</div></div>
+</section>
+
+<section aria-labelledby="s3">
+<div class="step"><span class="num" aria-hidden="true">3</span><div>
+<h2 id="s3">Run a script with the key</h2>
+<p>Put the key's name first, then your script. Copy the key when oprun asks.</p>
+<pre><code>python3 ~/Documents/oprun.py ANTHROPIC_API_KEY myscript.py</code></pre>
+<p>It works for other keys too. Change the name:</p>
+<pre><code>python3 ~/Documents/oprun.py RESEND_API_KEY myscript.py</code></pre>
+<p class="note">If a-Shell cannot read the clipboard, add <code>--paste</code> right after <code>oprun.py</code> and paste the key by hand. It will show on screen, so type <code>clear</code> afterward.</p>
+</div></div>
+</section>
+
+<section aria-labelledby="s4">
+<h2 id="s4">What it does and does not do</h2>
+<ul>
+<li>Keeps the key in memory for that one run, then takes it back.</li>
+<li>Never prints the key and never writes it to a file.</li>
+<li>Replaces the clipboard with harmless text after reading the key.</li>
+<li>Refuses text that cannot be the key: a link, several lines, a Claude Admin key, or a key cut short.</li>
+</ul>
+<p class="warn">The script you run can still print or save the key. oprun stops <code>claudekey.py</code> with nothing after it for that reason, because that command saves the key on the phone. Never paste a key into a chat.</p>
+<p class="note">Need a Claude key first, or want it saved for every a-Shell window? Use <a href="../claudekey/">claudekey</a>.</p>
+</section>
+
+<section aria-labelledby="s5">
+<h2 id="s5">Files and checks</h2>
+<ul>
+<li><a href="oprun.py">oprun.py</a>: the tool, standard library only.</li>
+<li><a href="install.sh">install.sh</a> and <a href="finish.py">finish.py</a>: the installer. It checks the download against the fingerprint below, tries it, and keeps your old copy unless the new one passes.</li>
+<li><a href="test_oprun.py">test_oprun.py</a> and <a href="test_install.py">test_install.py</a>: the tests, run with made-up keys.</li>
+</ul>
+<p class="note">Fingerprint (SHA-256) of oprun.py:</p>
+<p class="fp" id="fp">24fe299a0d2b4ce2dff65a897a3798ce8207847e3fcb314c1aa4c763642fcec3</p>
+<p class="note">This page sends nothing and loads nothing from other sites. It never asks for a key.</p>
+</section>
+
+<footer><a href="../">All tools on this site</a></footer>
+</main>
+<script>
+(function () {
+  var said = document.getElementById("said");
+  function tell(text) { if (said) { said.textContent = text; } }
+  function fallback(text) {
+    var box = document.createElement("textarea");
+    box.value = text; box.setAttribute("readonly", ""); box.style.position = "fixed"; box.style.opacity = "0";
+    document.body.appendChild(box); box.select();
+    var done = false;
+    try { done = document.execCommand("copy"); } catch (e) { done = false; }
+    document.body.removeChild(box);
+    return done;
+  }
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest ? event.target.closest("[data-copy]") : null;
+    if (!button) { return; }
+    var text = document.getElementById(button.getAttribute("data-copy")).textContent;
+    var good = function () { tell("Copied. Paste it into a-Shell."); };
+    var bad = function () { tell("Could not copy. Press and hold the line to copy it."); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(good, function () { if (fallback(text)) { good(); } else { bad(); } });
+    } else if (fallback(text)) { good(); } else { bad(); }
+  });
+})();
+</script>
+</body>
+</html>
