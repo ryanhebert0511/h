@@ -19,7 +19,7 @@ import sys
 import time
 import urllib.request
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 DESK = (os.environ.get("DESK_BASE") or "https://raw.githubusercontent.com/ryanhebert0511/h/main/desk").rstrip("/")
 TOOLS = (os.environ.get("MYTOOLS_BASE") or "https://ryanhebert0511.github.io/h").rstrip("/")
 SIRI = (os.environ.get("SIRI_BASE") or "https://rcheber76-siri-find.static.hf.space").rstrip("/")
@@ -147,6 +147,19 @@ def scrub(text):
     return re.sub(r"\+?\(?\d[\d ().-]{7,}\d", "<number>", text)
 
 
+def reasons(said, most=8):
+    """The lines that say what went wrong: a PROBLEM line with the notes under it, or the last few lines when there is none."""
+    rows, out = [x.rstrip() for x in scrub(said).splitlines() if x.strip()], []
+    for i, x in enumerate(rows):
+        if "PROBLEM" in x:
+            out.append(x)
+            for y in rows[i + 1:]:
+                if not y.lstrip().startswith("|"):
+                    break
+                out.append(y)
+    return out[:most] or rows[-most:]
+
+
 def main():
     global DOCS, HOME
     args = sys.argv[1:]
@@ -173,7 +186,7 @@ def main():
             say("        OK%s, tested in %d s. Type:  %s" % (", version " + version if version else "", took, how))
         else:
             say("        PROBLEM: %s." % why)
-            for x in [x.rstrip() for x in scrub(said).splitlines() if x.strip()][-8:]:
+            for x in reasons(said):
                 say("        | " + x)
         lines.append("%s  %s%s" % ("OK      " if ok else "PROBLEM ", name, " " + version if version else ""))
     head = "DONE: %d of %d installed and tested." % (good, len(SETS))
