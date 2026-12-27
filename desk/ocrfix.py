@@ -34,7 +34,7 @@ try:
 except Exception:                                   # pragma: no cover - reported by main()
     _fp = None
 
-VERSION = "2.2.4"
+VERSION = "2.3.0"
 MAX_BYTES = 2 * 1024 * 1024
 MAX_JSON = 20 * 1024 * 1024                                 # a saved Google Drive result can hold many screenshots
 
@@ -270,6 +270,8 @@ def _chars(text, run):
         text = text.translate(_CTRL)
     if on("A08"):
         text = text.replace("\u00ad", "")
+    if on("X53"):
+        text = re.sub("(?<=\\w)\u201a(?=\\s|$)", ",", text)
     if on("A09"):
         text = text.translate(_SQ)
     if on("A10"):
@@ -402,6 +404,10 @@ def _chars_early(text, run):
     """Before the older character rules, so nothing they remove is needed here."""
     if run.on("A36"):
         text = re.sub("([0-9])\ufe0f?\u20e3", r"\1", text)
+    if run.on("X55") and "&" in text:
+        text = re.sub(r"&(amp|quot|apos|lt|gt|nbsp|#39|#x27|#34);", lambda m: {"amp": "&", "quot": '"', "lt": "<", "gt": ">", "nbsp": " ", "#34": '"'}.get(m.group(1), "'"), text)
+    if run.on("X52"):
+        text = re.sub("(?m)(?<!\\S)[\u2039\u00ab] ?3(?=[ .!]*$)", "<3", text)
     if run.on("A46"):
         text = re.sub("(?<=[^\\x00-\u2000])\u200d(?=[^\\x00-\u2000])", "\ue0fd", text)
     return text
@@ -433,6 +439,8 @@ def _chars_late(text, run):
                 english = len(re.findall("[A-Za-z]", ln)) >= 3                  # a line that is really Russian or Greek is left alone
                 out.append(" ".join(t.translate(table) if english and all(ord(c) in table or ord(c) < 128 for c in t) else t for t in ln.split(" ")))
             text = "\n".join(out)
+    if on("X54"):
+        text = re.sub("(?<!\\S)\u00a1(?=[ ']['a-z])", "I", re.sub("(?<=[a-z])\u00a1|(?<![A-Za-z])\u00a1(?=[a-z])", "i", text))
     if on("A43"):
         text = re.sub(r"(?<![A-Za-z'])''(?=\w)|(?<=[\w.!?,])''(?![A-Za-z'])", '"', text)
     if on("A42"):
@@ -540,14 +548,14 @@ def _words_after(line, run):
     if on("W34"):
         for i, t in enumerate(toks):
             lead, core, tail = _RE_CORE.match(t).groups()
-            if len(core) >= 5 and core.isalpha() and core.islower() and core not in _WORDS and core not in _REAL and core not in _GLUE_OK:
+            if len(core) >= 5 and core.isalpha() and core.islower() and core not in _WORDS and core not in _REAL and core not in _GLUE_OK and core not in _HERS:
                 cuts = [(core[:k], core[k:]) for k in range(2, len(core) - 1) if core[:k] in _GLUE and core[k:] in _GLUE]
                 if len(cuts) == 1:
                     toks[i] = lead + cuts[0][0] + " " + cuts[0][1] + tail
     if on("W95"):
         for i, t in enumerate(toks):
             lead, core, tail = _RE_CORE.match(t).groups()
-            if len(core) >= 8 and core.isalpha() and core.islower() and not _known(core) and core not in _GLUE_OK:
+            if len(core) >= 8 and core.isalpha() and core.islower() and not _known(core) and core not in _GLUE_OK and core not in _HERS:
                 cuts = [(core[:k], core[k:]) for k in range(4, len(core) - 3) if core[:k] in _WORDS and core[k:] in _WORDS and core[:k] not in _PREFIX and core[k:] not in _PREFIX]
                 if len(cuts) == 1:
                     toks[i] = lead + cuts[0][0] + " " + cuts[0][1] + tail
@@ -692,6 +700,9 @@ def _furniture(line, run, prev, top, inbox):
         return "service label"
     if on("C53") and not inbox and (k == "waveback" or re.match(r"^sayhito.{2,30}withawave$", k)):
         return "wave button"
+    more = _furniture_3(line, run, top, inbox)
+    if more:
+        return more
     if not inbox:
         for rule, rx in _NOTES:
             if on(rule) and rx.match(line):
@@ -738,6 +749,7 @@ _RE_NOAPP = re.compile(r"\b(?:don'?t|do not|not|never|no|without|instead of)\b[^
 _RE_CARD = re.compile(r"(?<![\w\-/=+])(?:(?:4\d{3}|5[1-5]\d\d|2[2-7]\d\d|6011|65\d\d)(?:[ \-]?\d{4}){3}|3[47]\d\d[ \-]?\d{6}[ \-]?\d{5})(?![\w\-/])")
 _RE_SSN = re.compile(r"(?<![\d\-])\d{3}-\d{2}-\d{4}(?![\d\-])")
 UNDER_18 = "SAYS SHE IS UNDER 18. DO NOT REPLY"
+TWINS = "two numbers differ by one digit: check the picture"
 FLAGS_2 = (("S12", _RE_SHORTENER, "has a shortened link"), ("S13", _RE_MONEY_ASK, "asks for money"), ("S14", _RE_PHOTO_ASK, "asks for photos"), ("S15", _RE_ID_ASK, "asks for personal or bank details"), ("S16", _RE_ALREADY, "says she already texted you"),
            ("S20", _RE_VERIFY, "asks you to verify yourself on a site"), ("S21", _RE_SCRIPT, "scripted wording"), ("S22", _RE_STORY, "romance-scam wording"), ("S23", _RE_TRADE, "talks about trading or investing"), ("S25", _RE_QR, "asks you to scan a code"),
            ("S26", _RE_TAG, "gives a payment tag"))
@@ -785,7 +797,7 @@ def _mend_numbers(items, run):
         if not run.on("P09" if plain else "P08") or not _fp._nanp(m.group(1) + m.group(3) + m.group(5)):
             return m.group(0)
         return "%s-%s-%s" % (m.group(1), m.group(3), m.group(5))
-    items = [(k, _RE_BROKEN_NUM.sub(join, t) if k == "msg" and _fp is not None else t) for k, t in items]
+    items = [(k, _RE_BROKEN_NUM.sub(join, _odd_numbers(t, run)) if k == "msg" and _fp is not None else t) for k, t in items]
     if run.on("P10") and _fp is not None:
         i = 0
         while i < len(items) - 2:
@@ -903,8 +915,10 @@ def _repair_word(tok, run, english=True, first=False):
                 return lead + plain + tail
         return tok
     if alpha:
-        if low in _REAL or tail.startswith((".." , "'")):                # cut off, or a possessive: do not guess
+        if low in _REAL or low in _HERS or low in _REAL_23 or tail.startswith((".." , "'")):   # cut off, a possessive, or how she types: do not guess
             return tok
+        if run.on("X42") and re.match(r"^O[a-z]{2,}$", core) and "d" + core[1:] in _WORDS:
+            return lead + "D" + core[1:] + tail
         if run.on("W51") and core[0] == "I" and core[1:].islower() and "l" + core[1:] in _WORDS:
             return lead + "l" + core[1:] + tail
         if run.on("W58") and re.match(r"^[A-Z]?[a-z]+U[a-z]*$", core) and core.replace("U", "ll").lower() in _WORDS:
@@ -914,7 +928,7 @@ def _repair_word(tok, run, english=True, first=False):
         found = _found(low, _LETTERISH, run)
         if not core.islower():                                          # a capitalised first word may be a name: only everyday words
             found = set(f for f in found if (f in _HOT or f in _OPENERS) and f.capitalize() not in _NAMES)
-        found = found or core.islower() and _found(low, _LESS_LIKELY, run) or found
+        found = found or core.islower() and (_found(low, _LESS_LIKELY, run) or _found_more(low, run)) or found
         if not found and core.islower() and len(low) >= 6 and run.on("W93"):
             found = _found_twice(low, run, _LETTERISH)
     elif _RE_ODD_WORD.match(core) and re.search("[A-Za-z]", core):
@@ -925,6 +939,8 @@ def _repair_word(tok, run, english=True, first=False):
             found = _found_twice(low, run, _DIGITISH)
     else:
         return tok
+    if len(found) > 1 and run.on("X18"):                   # two words fit: the everyday one, if there is just one
+        found = set(f for f in found if f in _HOT) or found
     if len(found) != 1:                                    # nothing fits, or it could be two words: leave it alone
         return tok
     new = found.pop()
@@ -975,9 +991,9 @@ def _spacing(line, run):
     if on("A59"):
         line = re.sub(r"\b([A-Z][a-z]+) 's\b", r"\1's", line)
     if on("A60"):
-        line = re.sub(r"\b([\w.+-]{2,}) ?@ ?([A-Za-z0-9-]+\.(?:com|net|org|edu|gov|us))\b", r"\1@\2", line)
+        line = re.sub(r"(?<![\w.+-])([\w.+-]{2,}) ?@ ?([A-Za-z0-9-]+\.(?:com|net|org|edu|gov|us))\b", r"\1@\2", line)
     if on("A61"):
-        line = re.sub(r"\b([a-z0-9-]{4,})\. (com|net|org)\b", r"\1.\2", line)
+        line = re.sub(r"(?<![\w-])([a-z0-9-]{4,})\. (com|net|org)\b", r"\1.\2", line)
     if on("A62"):
         line = re.sub(r"(?<=[a-z]),\.(?=\s|$)", ".", line)
     if on("J11"):
@@ -1063,13 +1079,20 @@ def _NAME_SHAPE(cache={}):
     return cache
 
 
+def _how_near(a, b):
+    """How alike two lines are, 0 to 1. Letter by letter, or word by word once they are long: two lines of 2,000 letters took a minute."""
+    if max(len(a), len(b)) > 600:
+        a, b = a.split()[:400], b.split()[:400]
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+
+
 def _read_twice(old, new, run):
     """'new' when the first line is a bad or cut-short reading of the second, 'old' for the other way round, else ''."""
     if run.on("M37") and len(old) >= 15 and len(new) > len(old) + 3 and new.startswith(old) and len(old.split(" ")) >= 4:
         return "new"
     if run.on("M36") and len(old) >= 20 and old != new and abs(len(old) - len(new)) <= 4:
         a, b = old.split(" "), new.split(" ")
-        if len(a) == len(b) and difflib.SequenceMatcher(None, old, new, autojunk=False).ratio() >= 0.88:
+        if len(a) == len(b) and _how_near(old, new) >= 0.88:
             odd = [(x, y) for x, y in zip(a, b) if x != y]
             if odd and not any(re.search(r"\d", x + y) for x, y in odd):
                 bad_a = all(not _known(re.sub(r"\W", "", x)) for x, y in odd)
@@ -1097,7 +1120,7 @@ _RE_CC = re.compile(r"\bcountry code\b", re.I)
 _RE_CHARITY = re.compile(r"\borphan(?:s|age|ages)\b|\bsponsor a child\b", re.I)
 _RE_BLANKS = re.compile(r"\[(?:your|my|insert|phone|her|his)\s?(?:name|number|phone number|city|age)\]|\[(?:name|number|city)\]|\{\{?\s?(?:first_?name|name|number)\s?\}?\}", re.I)
 _RE_BULK = re.compile(r"^(?:hello|hi|hey|good (?:morning|evening)) (?:handsome|dear|beautiful|sweetie|gorgeous|sexy|pretty)\b[^\n]{0,30}\bhow (?:are|is) (?:you|your|u)\b", re.I)
-_RE_BADLINK = re.compile(r"\b(?:[a-z0-9-]+\.)*[a-z0-9-]+\.(?:xyz|top|click|icu|buzz|cyou|monster|quest|sbs|cfd|vip|bet)\b(?:/|\s|$)|\b[a-z0-9-]*(?:surprise|reward|prize|winner|giveaway|freegift)[a-z0-9-]*\.(?:com|net|org|co|info)\b", re.I)
+_RE_BADLINK = re.compile(r"[a-z0-9-]\.(?:xyz|top|click|icu|buzz|cyou|monster|quest|sbs|cfd|vip|bet)\b(?:/|\s|$)|(?:surprise|reward|prize|winner|giveaway|freegift)[a-z0-9-]*\.(?:com|net|org|co|info)\b", re.I)
 _RE_ADDRESS = re.compile(r"\b(?:what(?:'s| is)|send me|give me|need|text me) (?:your|ur) (?:home |mailing |full |house |street )?address\b", re.I)
 _ABROAD = {"234": "Nigeria", "233": "Ghana", "225": "Ivory Coast", "229": "Benin", "228": "Togo", "237": "Cameroon", "254": "Kenya", "256": "Uganda", "27": "South Africa", "212": "Morocco", "44": "the UK", "33": "France", "49": "Germany",
            "7": "Russia", "380": "Ukraine", "90": "Turkey", "91": "India", "92": "Pakistan", "880": "Bangladesh", "60": "Malaysia", "62": "Indonesia", "63": "the Philippines", "66": "Thailand", "84": "Vietnam", "86": "China", "852": "Hong Kong", "971": "the UAE"}
@@ -1130,6 +1153,528 @@ def _abroad(numbers, run, add):
                     break
 
 
+# ------------------------------------------------------------------ 2.3: what a real OCR run over chat pictures still got wrong
+# Found by drawing thousands of chat bubbles, reading them back with a real OCR engine and comparing the two.
+NEW_RULES_23 = (
+    ("X01", "a stray quote mark at the start of a bubble ('You) is removed"), ("X02", "'m, 'll and 've at the start become I'm, I'll and I've"), ("X03", "fm, tm, rm and 1m read for I'm (fm at work) are fixed"),
+    ("X04", "a wrong letter before 'm or 'll (T'm, f'll) becomes I"), ("X05", "I'l, Nl, Hl, Pll and Til read for I'll (Til be there) are fixed"), ("X06", "W's, I's and 1's read for It's are fixed"),
+    ("X07", "a bracket before 'm or 'll ({'m) becomes I"), ("X08", "{f, {t, {n and {s become If, It, In and Is"), ("X09", "a brace in front of a verb ({really like) becomes I"), ("X10", "J, L, T and t read for I before a verb (J think) are fixed"),
+    ("X11", "1 before more verbs (1 left early) becomes I"), ("X12", "1 be and | be (1 be there) become I'll be"), ("X13", "a bar glued to the end of a word (All| want) becomes I"), ("X14", "the first letter lost at the edge of a bubble (ust got home) is put back"),
+    ("X15", "a double letter read once (stil, finaly) is fixed"), ("X16", "a thin letter lost inside a word (tonght) is put back"), ("X17", "an extra thin letter in a word (alwarys) is removed"), ("X18", "when two words fit a misreading, the everyday one is taken"),
+    ("X19", "y'all read with gaps or bars (Y' all, y'a11) is fixed"), ("X20", "o'dock and 0'clock become o'clock"), ("X21", "ma 'am and c' mon become ma'am and c'mon"), ("X22", "Ibs after a number becomes lbs"),
+    ("X23", "1-10 read for the interstate I-10 is fixed"), ("X24", "tol, fol and Jol at the start or end become lol"), ("X25", "rn read for m in texting words (srnh, ornw, nvrn) is fixed"), ("X26", "l read for i in texting words (ldk, lkr) is fixed"),
+    ("X27", "I read for l in texting words (Imk) is fixed"), ("X28", "v and y mixed up in texting words (wvd, ttvl) are fixed"), ("X29", "ts, 1s and Js read for is are fixed"), ("X30", "a zero in a two-letter word (s0, t0) becomes o"),
+    ("X31", "1t, 1f and 1n become it, if and in"), ("X32", "ot and oF become of"), ("X33", "tn and ln become in"), ("X34", "af and al before a place or time become at"), ("X35", "ail, alt and al before the, my or of become all"),
+    ("X36", "cal me and cail me become call me"), ("X37", "haw are you becomes how are you"), ("X38", "bom after was or were becomes born"), ("X39", "Ave you and Ate you become Are you"), ("X40", "Ted me becomes Tell me"), ("X41", "Weil at the start becomes Well"),
+    ("X42", "a capital O read for D at the start of a word (Oid, Oinner) is fixed"), ("X43", "Ob and Qk at the start become Ok"), ("X44", "a final l read as ! (schoo!) is fixed"), ("X45", "a final ! read as t (thank yout) is put back"),
+    ("X46", "a lone 7, 2 or > after a question becomes ?"), ("X47", "a question mark read as 7 after an hour (after 97) is put back"), ("X48", "a full stop after ? or ! is removed"), ("X49", "an underscore at the end (well _.) becomes ..."),
+    ("X50", "a smile that lost its colon (when you are )) is put back"), ("X51", ":J and :} become :)"), ("X52", "a heart with a wrong arrow (\u00ab3) becomes <3"), ("X53", "a low quote mark read for a comma becomes a comma"),
+    ("X54", "an upside-down ! read for i is fixed"), ("X55", "web codes left in the text (&amp;, &#39;) become the real marks"), ("X56", "\u00b0/o and o/o after a number become %"), ("X57", "S45.50 becomes $45.50"),
+    ("X58", "letters inside a money amount ($2O, $l00) become digits"), ("X59", "letters inside a number with a unit (1O minutes) become digits"), ("X60", "Ist, 2lst and llth become 1st, 21st and 11th"), ("X61", "a height ending in a star or ring (5'7*) gets its mark back"),
+    ("X62", "a height that lost its foot mark (I'm 57\") is fixed"), ("X63", "a bracket read for 1 at the end of a number (Dec 3]) is fixed"), ("X64", "a capital I on a small word mid-sentence (school Is out) becomes small"), ("X65", "a space before a comma moves behind it (yes ,that)"),
+    ("X66", "a lost space after ! or ? (hey!how) is put back"), ("X67", "a lost space before I after a full stop (you.I) is put back"), ("X68", "a lost space before a number (in10) is put back"), ("X69", "a lost space after a number (14and) is put back"),
+    ("X70", "a lost space before a (ina few) is put back"), ("X71", "t read for r (yout phone) is fixed"), ("X72", "f read for l (feft, fittle) is fixed"), ("X73", "n read for h (exnausted) is fixed"), ("X74", "n read for ri (favonte) is fixed"),
+    ("X75", "e read for i (finesh) is fixed"), ("X76", "a read for i (tonaght) is fixed"), ("X77", "t read for i (worrtes) is fixed"), ("X78", "j read for l (junch) is fixed"), ("X79", "a read for e (chack) is fixed"), ("X80", "more smileys are kept: >:( O:-) ;_; T_T"),
+    ("X81", "short words in brackets at the edge of a line ((I, me)) are kept"), ("X82", "a smiley glued to the last word (so:)) is kept"),
+    ("T42", "a gap beside the colon of a time in a message (7 :30) is closed"), ("T43", "a semicolon in a time with no AM or PM (at 7;30) is fixed"), ("T44", "letters in a time with no AM or PM (7:3O) are fixed"), ("T45", "letters in an hour (lO AM) are fixed"),
+    ("T46", "a misread weekday in a message (Fridav) is fixed"), ("T47", "a misread month before a day (Oec 31) is fixed"), ("T48", "S read for 5 after at, by or after (after S) is fixed"), ("T49", "a hyphen read for the colon (7-15 PM) is fixed; ranges like 7-10 PM stay"),
+    ("P14", "a number with a digit missing or one too many is flagged, not lost"), ("P15", "a number with the wrong brackets ([225] or {225)) is found"), ("P16", "a number with mixed marks or underscores is found"), ("P17", "a number with its digits oddly spaced is found after words like text me"),
+    ("P18", "a number with a mark between every digit is found"), ("P19", "a number with x12 stuck to it is found"), ("P20", "two numbers one digit apart are flagged, as one may be a misreading"),
+    ("C79", "match notes of dating apps (It's a match, You liked each other) are removed"), ("C80", "like notes (Dana liked your photo) are removed"), ("C81", "turn and timer labels (Their turn, Expires in 12 hours) are removed"),
+    ("C82", "say-hi prompts (Say hi to Dana, Break the ice) are removed"), ("C83", "the typing boxes of other apps (Send a message, Message Dana...) are removed"), ("C84", "distance lines above the chat (2 miles away) are removed"),
+    ("C85", "verified badges are removed"), ("C86", "profile facts above the chat (Looking for a relationship) are removed"), ("C87", "upgrade adverts (See who likes you) are removed"), ("C88", "safety links and report buttons are removed"),
+    ("C89", "the message-request screen's notes and buttons are removed"), ("C90", "'accepted your message request' notes are removed"), ("C91", "Encrypted labels (RCS, iMessage) are removed"), ("C92", "last-seen lines are removed"),
+    ("C93", "more receipts (Seen 5m ago, Opened, Received) are removed"), ("C94", "reaction lines with a name (Dana loved your message) are removed"), ("C95", "an emoji with a count is taken for a reaction, not a message"), ("C96", "AI buttons (Ask Meta AI, Write with AI) are removed"),
+    ("C97", "See more, Show less and Load more buttons are removed"), ("C98", "voice-message controls (View transcription, 1.5x) are removed"), ("C99", "'took a screenshot' is kept as a note and vanish-mode lines are removed"), ("D01", "No answer, Declined call and Outgoing call are kept as [call] marks"),
+    ("D02", "photo counts (3 Photos) are kept as [attachment] marks"), ("D03", "Send Later labels are removed"), ("D04", "Check In cards are removed"), ("D05", "notification prompts (Don't Allow) are removed"), ("D06", "more status-bar words (No SIM, 5G+, VPN) are removed"),
+    ("D07", "the bottom tab bar (Home, Marketplace, Menu) is removed"), ("D08", "loose keyboard keys (space, return, 123) are removed"),
+    ("M44", "a misread Louisiana town (Baton Rauge) is fixed"),
+)
+for _i, _d in NEW_RULES_23:
+    RULES[_i] = _d
+
+# Real words the 2.3 rules would otherwise take for misreadings (from wordfreq and an English word list).
+_REAL_23 = frozenset(("4ward fiting foward starer temales toking worc abe acces actes acton addams addie adnan ads affective ahmad alders alexandra allay allusion alumna aly amply ana andersson angina anima animas anning anterior aright artest asean aso assay "
+    "assays atten austen avant avenges avent avery aways bagger bagging bakes bal ballon bankes barbet bards barnard barres barron barth bast batches batter battier beak bean beasts bedding began "
+    "begining believer bellow bending berth billon bing binging biter bobs bok boling boras bores bos bothers bots bowser bras breading bred brede breen brest bret brody brook brooker broth "
+    "buffet buffets buffs buffy burka busses caches caching calf canter cantered cants carer carers caries carnage carte cartier carton cary casa casas cashed cashes cashing casing cass caste "
+    "cates catharine catties catty cavil cel centra chanel changer chaps chasse chater chatter cher choses chroma clacking claps claver cleary cleat coffins coked coking col coll collages collin "
+    "coma comas comet comets commandeer comming commited commiting competed complains computes comte confidant constrains consumes contactor contactors continua controled controling convection "
+    "convos cooing cornet cornets corral counselling counsellor countess coupe coupes coupler couplet coved covet coveted coveting covets creak creed creme crises cub currant cushing custer cutty "
+    "dae damon dany darby dashes dat datas deads deaf deane dearth deary denis denner dented dep dependant der descant despatch devel developped devine diagnoses dict diner dinning discus "
+    "distract distracts ditty divers dodges dol doling dols domed dona dong dor dors downing dragoon dragoons dread droops droped edie eject ejected ejection ejections elise elliot elsa elsie "
+    "elven elves ema emphases employes empress enquiries enquiry enrolment ensuing entrees equiped ese evan evert expanse expanses expansive extant extrema faber facet facie factional falter "
+    "falters famers fane fared fares faring fasted fasting fasts fatness fatted fatter fave faxed faxing feather feats feds feeing fel felled fenland fes fess fet fetter fetters fibber fiend "
+    "fiends fife fifes filers filles fina fined finer fining finks finnish fist fisted fisting fists fived fiver fives flatts flor flout focal focussed focusses fogging fol fong font fords "
+    "forgave forrest fortuna frances francesco francs franky fre freer fright ful fulfil gabbing galley gamer gander ganger gasses gelling gil giver glen goers goner goring gras griff groove gros "
+    "gv haar halen halfs hallo halve halving hance happer hara hatted havre hazzard heald heals heathy hebert hee hel hering hgh hight hilary holliday homie hooped hoopes hooping hopped hopping "
+    "hosing houser hutts hv hypotheses immoral injures inquires intestate intro issuer jacked jacking jacks jammy jarred jase jemmy jess jetting jinks jive jives jocks jogging jonas jong kang "
+    "karan keller ken kidnaped knaves labelled laner laning lasser lata laterally latte laugher laval leaned leaver lefts lewes licensees lifer lina littler livre locket lok looser looses loosing "
+    "lossing louisa louts lovie lst mach machina mackey macro madre maidan maines mal malin malls malted malting mana mane manes manly mannes mano manson manufactures manus marcy mare marge marin "
+    "marinas marred marta marten marty mas masson massy mat mater maters mathew mathews matin mattes matty maxed maxing meddle medea mediation meles meller mend mended mends menes ment menus mes "
+    "messes meting mets metter michele mil miler milfs millar milles millet mils minas minster mis mists moan moat modelling moe mohamed mohammad moist moly mooney mora moro mortis mousse mover "
+    "mss mulch nagel nand nappy natalia natura nave naver nearing nears neatest neath neatly ned nether nicer nigh nite nobby norse nots notting observes occured occuring oder olave onna origen "
+    "outage outsider overt pacing pained paining palmar panned panning pans panter papes paras pares parity parris parrish parson parsons partes parti pas patched patcher patching patenting pater "
+    "patten patties patty payer pears peasant pease pecked pecking pecks peper pepes personaly philips pierson pinter pis placer planed planing plata platte pleaser poisson polices poling pont "
+    "poofs posers posing posit potable potion potions pouted pouting prance predicable prefered pres prima princes programing propper prost protean provence pubic publishes puffed puffs pupal "
+    "puting quack quartet quartets quota quotas rader ranted raper rapped ratted ratting ravers redes reding reefer reefers refered refering refuges remand remanded repped requite requited "
+    "researches retuned retuning ridder ridding riffle riffles rivet rivets roald robbin robed roms rood rook rooster ros rot ruber ruining russel saad sade safes salas saling salles saloon "
+    "salver sama sampler sanding sanger sansa sating scala scant scarred schema schemas scot seamed seams sed seeping selfs sem sems sensei serous settles sevens severs shafted shafting shafts "
+    "shaka shear sher sherif shinning shinny shogun shooing shorty shotts sider siding sie sightly sill simper singe singlet sipped sitar siting skiff skiffs slade slapped smalls snaking snape "
+    "snare snared snares snaring snark snarks sneer snell snipped snipping snips snook snoot snore snores snort snorts snot snout snouted snowed snowing snows socal sofar solder solders soled "
+    "soma sop sopping spacer spader spalling spanning sped spica spiff spina spital spitting splat spotting sprang stacking staid stair stale stang stanger stat stater ste steaming steams steen "
+    "steeps stephan stings stipes stoops stoped stoping straker strapped straps stray strep striped sturdy subscribes sue sumer summat sunning suny supper suprised sura swatch swatched swatches "
+    "syntheses tabla tager tailer tak taka taker tal talas tally tamely taming tamper tandy tanger tanked tanking tapas taped taping tapper tappet tares targetted targetting teached tel tendered "
+    "tendering tennant tented thames thani thay ther thes theses thn thnk ths thts tides tigger til timer timers tings tipped tobin tock tod tok tolled toller tong tonnes tooted topical toutes "
+    "touting touts transfered travellers tre treas tres triad trish truer tubas tue tumors tunas tuning turin tuttle twatter uttar valentina vance vanes vantage varus vassal vassals ventura versa "
+    "vey victorias vila wacked wadding wader wal walling wands wanes wares washes wast wat wats watters weakly wed wee weighs weill welling wends wenner wetness whiter whr wiling willi winer "
+    "wining witten wok wold wong wrack wrest wresting writting wth yeats").split())
+
+_ST = r"(?:(?<=^)|(?<=[.!?,] ))"                                       # where a thought starts
+_V23 = ("get|got|paid|weigh|left|teach|taught|grew|fell|found|lost|ain't|haven't|wasn't|didn't|don't|can't|won't|wouldn't|couldn't|shouldn't|call|called|make|made|take|took|saw|see|say|said|tell|told|ask|asked|buy|bought|drive|drove|eat|ate|drink|"
+        "play|played|run|ran|read|send|sent|sleep|slept|start|started|stay|stayed|stop|stopped|talk|text|texted|try|tried|use|used|wait|waited|walk|walked|watch|watched|wear|woke|wonder|work|worked|write|wrote|come|came|cook|cooked|dunno|figured|forgot|gave|give|"
+        "gotta|hate|hear|heard|keep|kept|let|liked|lived|looked|loved|met|moved|needed|plan|prefer|promise|put|remember|speak|spent|swear|tend|travel|wanna|wanted|were|was|am|been|think|have|will|love|like|hope|would|could|can|do|did|just|know|mean|guess|want|need|"
+        "feel|went|live|had|should|really|wish|miss|thought|never|always|also|enjoy|agree|appreciate")
+_V_ONE = ("get|got|paid|weigh|left|teach|taught|grew|fell|found|lost|ain't|haven't|wasn't|didn't|won't|wouldn't|couldn't|shouldn't|made|saw|tell|told|asked|bought|drove|ate|sent|slept|stayed|tried|wrote|came|dunno|figured|forgot|gave|gotta|hate|heard|kept|"
+          "moved|needed|prefer|promise|remember|wanna|wanted|were")       # words that never follow the number 1
+_AFTER_IM = (r"(?= (?:(?:already|not|at|in|on|so|a|an|the|gonna|good|fine|ok|okay|sorry|from|just|really|ready|free|still|all|here|home|off|very|too|also|about|sure|glad|happy|bored|tired|single|divorced|allergic|always|never|back|done|out|sick|cold|hot|late|early|busy|"
+             r"proud|serious|new|old|born|currently|actually|like|kinda|pretty|super|your|his|her|my|right|over|with|excited|starving|hungry|nervous)\b|1/2\b|\d{2}\b|[45]'\d|[a-z]{3,}in[g']?\b))")
+_AFTER_ILL = r"(?= (?:be|call|let|take|bring|tell|text|see|pick|go|have|do|get|send|try|give|come|wait|talk|make|treat|leave|never|always|probably|believe|cook|meet|check|find|pay|ask|keep|drive|stop|start|just|still)\b)"
+_EDGE = {"ust": "Just", "ello": "Hello", "hanks": "Thanks", "hank": "Thank", "orry": "Sorry", "aybe": "Maybe", "ood": "Good", "eah": "Yeah", "onight": "Tonight", "omorrow": "Tomorrow", "ounds": "Sounds", "ongrats": "Congrats", "ahaha": "Hahaha", "wesome": "Awesome", "appy": "Happy", "esterday": "Yesterday"}
+_TEXTING = (("X25", {"srnh": "smh", "ornw": "omw", "orng": "omg", "nvrn": "nvm", "lrnk": "lmk", "lrnao": "lmao", "lrnfao": "lmfao", "hrnu": "hmu", "rnsg": "msg"}), ("X26", {"ldk": "idk", "1dk": "idk", "|dk": "idk", "lkr": "ikr", "1kr": "ikr", "lmma": "imma", "1mma": "imma", "ldc": "idc", "1dc": "idc"}),
+            ("X27", {"imk": "lmk", "1mk": "lmk", "|mk": "lmk", "iil": "lil", "1il": "lil", "iuv": "luv", "1uv": "luv"}), ("X28", {"wvd": "wyd", "wyci": "wyd", "wvcl": "wyd", "wva": "wya", "hbv": "hbu", "wbv": "wbu", "ttvl": "ttyl", "tty1": "ttyl", "btvv": "btw", "otvv": "otw", "omvv": "omw"}))
+_HERS = frozenset("lmk cld wld shld donno dats hunny befor thm sinco spile sef gep ayo tru gud nuff thang thangs wuz luvs hubby bestie besties tmr tmrw thas destress rly srsly obvs deffo gawd dang danged".split())     # people type these; they are not misreadings
+_EMO_MORE = re.compile(r"^(?:>[:;]-?[()DPp]+|[Oo0]:-?\)|;_+;|T_+T|-_+-|\^[_.]?\^|:'-?[()]+|[:;=8]-?[()DPp]{1,4}(?:[:;=8]-?[()DPp]{1,4})*|[:;=8xX]-[()DPpOo/\\|*]+)[.,!?]*$")
+_DIG23 = {ord("O"): "0", ord("o"): "0", ord("l"): "1", ord("I"): "1", ord("i"): "1", ord("|"): "1", ord("S"): "5", ord("B"): "8"}
+_UNITS = r"(?:mins?|minutes?|hrs?|hours?|days?|weeks?|months?|years?|yrs?|miles?|lbs|pounds|dollars|bucks|people|kids|times|degrees|percent)\b"
+_ASKS = re.compile(r"^(?:how|what|what's|whats|where|where's|who|who's|when|why|which|are|do|does|did|is|can|could|would|will|have|has|you|u|ur|and you|wanna|want|any|r)\b", re.I)
+_NOT_LAST = re.compile(r"\b(?:at|for|is|are|of|in|by|have|has|got|only|just|like|about|than|or|and|to|after|around|before|until|til|page|room|number|the|a|my|your|his|her|need|want|take|with|on|be|was|were|turn|turned|say|says|part|season|apt|exit|route|hwy|highway)$", re.I)
+_CLOCK_23 = re.compile(r"(?<![\w:])([\dOolI|]{1,2}):([0-5SO][\dOolI|SB])(?![\w:])(?! ?[AaPp]\.? ?[Mm]\b)")
+_TOWNS = ("Abbeville Alexandria Addis Amite Arcadia Baldwin Bastrop Baton_Rouge Bayou_Vista Benton Bogalusa Bossier_City Breaux_Bridge Broussard Brusly Bunkie Carencro Central Chalmette Church_Point Clinton Convent Covington Crowley Cut_Off Delhi Denham_Springs DeRidder "
+          "Destrehan Donaldsonville Dutchtown Erath Eunice Farmerville Ferriday Franklin Franklinton French_Settlement Galliano Geismar Golden_Meadow Gonzales Gramercy Gray Greensburg Greenwell_Springs Gretna Grosse_Tete Hammond Harahan Harvey Haughton Homer Houma Independence "
+          "Jackson Jeanerette Jena Jennings Kaplan Kenner Kentwood Kinder Lafayette Lake_Arthur Lake_Charles Laplace Larose Leesville Livingston Lockport Loranger Luling Lutcher Madisonville Mamou Mandeville Mansfield Mansura Maringouin Marksville Marrero Maurice Metairie Minden "
+          "Monroe Morgan_City Moss_Bluff Napoleonville Natchitoches New_Iberia New_Orleans New_Roads Oakdale Opelousas Patterson Paulina Pearl_River Pierre_Part Pineville Plaquemine Ponchatoula Port_Allen Port_Vincent Prairieville Rayne Rayville Reserve River_Ridge Ruston "
+          "Saint_Francisville Saint_Gabriel Saint_Martinville Schriever Scott Shreveport Slidell Springfield Sulphur Sunset Terrytown Thibodaux Tickfaw Vidalia Ville_Platte Vinton Vivian Walker Watson Welsh Westlake Westwego White_Castle Winnfield Winnsboro Youngsville Zachary").replace("_", "\u00a0").split(" ")
+_TOWNS = tuple(t.replace("\u00a0", " ") for t in _TOWNS)
+_TOWN_SET = frozenset(_TOWNS)
+
+
+def _fix_town(place, run):
+    """Her town, when OCR got a letter or two of a Louisiana town wrong."""
+    town, comma, st = place.partition(",")
+    if not run.on("M44") or st.strip() != "Louisiana" or town in _TOWN_SET or len(town) < 5:
+        return place
+    near = difflib.get_close_matches(town.replace("St. ", "Saint "), _TOWNS, 2, 0.82)
+    if not near or len(near) == 2 and difflib.SequenceMatcher(None, town, near[0]).ratio() - difflib.SequenceMatcher(None, town, near[1]).ratio() < 0.05:
+        return place
+    return near[0] + comma + st
+
+
+def _stray_quote(line):
+    """'You + me: the edge of the bubble read as an opening quote. A quote that is closed later stays."""
+    if not re.match(r"^'[A-Za-z0-9$(]", line) or re.match(r"^'(?![IAa] )[A-Za-z] ", line) or re.match(r"^'(?:twas|tis|til|till|bout|cause|cuz|coz|em|n|round|nother|sup|kay|m|ll|ve|d|re|s|t)\b|^'\d0s\b", line, re.I):
+        return line
+    rest = line[1:]
+    if rest.endswith("'") or re.search(r"[.!?,]'(?!\w)|[^\Wsn]'(?![\w])", rest):       # closed later on (kids' and goin' do not close it)
+        return line
+    return rest
+
+
+def _real_before(line, run):
+    """Repairs that must come before the older ones, on one line."""
+    on = run.on
+    if on("X41"):
+        line = re.sub(_ST + r"Wei[l1](?=[ ,.!])", "Well", line)
+    if on("X02"):
+        line = re.sub(r"(?:(?<=^)|(?<=[.!?,] )|(?<= yes )|(?<= and )|(?<= but ))'{1,2}(m|ll|ve)\b(?= [a-z])", r"I'\1", line)
+    if on("X07"):
+        line = re.sub(_ST + r"[{(\[] ?'(m|ll|ve|d)\b", r"I'\1", line)
+    if on("X01"):
+        line = _stray_quote(line)
+    if on("X04"):
+        line = re.sub(r"(?<!\S)[TtFfHhJjVr]'(m|ll|ve)\b(?!')", r"I'\1", line)
+    if on("X03"):
+        line = re.sub(r"(?:(?<=^)|(?<=[.!?,] )|(?<= and )|(?<= but )|(?<= yes )|(?<=^yes ))(?:[FfTtr1Jj]m|'tm|[Tt]im|[FfTt]rn|\{m)" + _AFTER_IM, "I'm", line)
+        line = re.sub(_ST + r"[Hh]m(?= (?:gonna|going|coming|at|allergic)\b)", "I'm", line)
+    if on("X05"):
+        line = re.sub(_ST + r"(?:[NHT]l|[HPTF]ll|Til|I1l|l1l|[\"']ll|I\"ll|1'l|fll|ll|1l)" + _AFTER_ILL, "I'll", line)
+        line = re.sub(r"(?<!\S)[I1l|]'[lI1|](?= )", "I'll", line)
+    if on("X06"):
+        line = re.sub(_ST + r"(?:[WI1TtJf|]|\{t|ft|1t|Lt)'s(?= \S)", "It's", line)
+    if on("X08") and "}" not in line:
+        line = re.sub(_ST + r"\{('s|[tfns])(?= )", lambda m: "It's" if m.group(1) == "'s" else "I" + m.group(1), line)
+    if on("X09") and "}" not in line:
+        line = re.sub(r"(?:(?<=^)|(?<= ))\{ ?(?=(?:%s)\b)" % _V23, "I ", line)
+    if on("X10"):
+        line = re.sub(_ST + r"[JLTt](?= (?:%s)\b)" % _V23, "I", line)
+    if on("X11"):
+        line = re.sub(_ST + r"1(?= (?:%s)\b)" % _V_ONE, "I", line)
+    if on("X12"):
+        line = re.sub(_ST + r"[1|l] be(?= (?:there|back|home|late|in|at|on|right|free|off|done|ready|here|over|around|out|up|by|waiting|working|gone|fine|ok)\b)", "I'll be", line)
+    if on("X13") and "[" not in line:
+        line = re.sub(r"\b([A-Za-z]{2,})[|\]](?= (?:%s)\b)" % _V23, lambda m: m.group(1) + " I" if _known(m.group(1)) else m.group(0), line)
+    if on("X14"):
+        m = re.match(r"^([a-z]{2,8})(?=[ ,.!?])", line)
+        if m and m.group(1) in _EDGE:
+            line = _EDGE[m.group(1)] + line[m.end():]
+        line = re.sub(r"^id (?=(?:you|he|she|they|we|your|u)\b)", "Did ", line)
+        line = re.sub(r"^ow (?=(?:are|is|was|about|do|did|much|long|old|have)\b)", "How ", line)
+        line = re.sub(r"^o (?=(?:you|u|we|they)\b)", "Do ", line)
+    if on("X19"):
+        line = re.sub(r"(?<!\w)([Yy])(?:' | ')(all)\b", r"\1'\2", line)
+        line = re.sub(r"(?<!\w)([Yy])['i]a(?:II|11|il|li|l1|1l|lI|Il|I1|1I)\b", r"\1'all", line)
+    if on("X20"):
+        line = re.sub(r"(?<![\w'])(?!o'clock)[oO0Q] ?' ?(?:c[1Il]ock|dock|clook|ciock|cloek)\b", "o'clock", line)
+    if on("X21"):
+        line = re.sub(r"\b([Mm]a)(?:' | ')am\b|\b([Mm]a)'arn\b", lambda m: (m.group(1) or m.group(2)) + "'am", line)
+        line = re.sub(r"\b([Cc])(?:' | ')mon\b|\b([Cc])'rnon\b", lambda m: (m.group(1) or m.group(2)) + "'mon", line)
+    if on("X22"):
+        line = re.sub(r"(?<=\d)( ?)[I1i|]bs\b", r"\1lbs", line)
+    if on("X23"):
+        line = re.sub(r"\b([Oo]ff|[Dd]own|[Tt]ake|[Tt]ook|[Vv]ia|[Aa]long|[Oo]nto|[Oo]n|[Nn]ear) [1l|]-(10|12|49|55|59|110|210|310|510|610|910|220|20)\b(?=(?: (?:east|west|north|south|eastbound|westbound|exit|bridge|traffic|near|and|by|in|to|past|toward|towards)\b)|[.,!?]?$)", r"\1 I-\2", line)
+    if on("X24"):
+        line = re.sub(r"^[TtFfJj]o[l1](?=$|[ ,.!])|(?<=[a-z?!,.] )[tfj]o[l1](?=[.!]*$)", lambda m: "Lol" if m.start() == 0 and m.group(0)[0].isupper() else "lol", line)
+    for rule, table in _TEXTING:
+        if on(rule):
+            line = re.sub(r"(?<![^\s(])([A-Za-z1|]{3,6})(?![^\s.,!?)])", lambda m: table.get(m.group(1).lower(), m.group(1)), line)
+    if on("X29"):
+        line = re.sub(_ST + r"(?:ts|1s|Js|fs|Ls)(?= (?:this|that|it|there|your|he|she|the|anyone|everything|everyone|my|his|her|a|an)\b)", "Is", line)
+        line = re.sub(r"(?<=[a-z] )(?:ts|1s|fs|\u00e9s|\{s)(?= [a-z])", "is", line)
+    if on("X30"):
+        line = re.sub(r"(?<![\w.,:$/#'-])([stngd])0(?![\w:/'-])", r"\1o", line)
+        line = re.sub(r"(?<![\w.,:$/#'-])0([fnrkh])(?![\w:/'-])", lambda m: ("O" if m.start() == 0 else "o") + m.group(1), line)
+    if on("X31"):
+        line = re.sub(r"(?<=[a-z] )1([tfn])(?= [a-z])", r"i\1", line)
+        line = re.sub(_ST + r"1([tfn])(?= [a-z])", r"I\1", line)
+    if on("X32"):
+        line = re.sub(r"(?<=[a-z] )(?:ot|oF|0F|OF)(?= [a-z])", "of", line)
+    if on("X33"):
+        line = re.sub(r"(?<=[a-z] )[tl]n(?= [a-z])", "in", line)
+        line = re.sub(r"^[Ttl]n(?= (?:the|my|a|an|your|about|case)\b)", "In", line)
+    if on("X34"):
+        line = re.sub(r"(?<=[a-z] )(?:af|a1)(?= (?:the|my|your|a|least|home|work|noon|night|first|\d{1,2})\b)|(?<=[a-z] )al(?= (?:least|home|work|noon|first|\d{1,2})\b)", "at", line)
+    if on("X35"):
+        line = re.sub(r"(?<!\w)a(?:(?:il|lt|fl|i1|II|ii|11)(?= the\b)|(?:l|il|lt|fl|i1|II|ii|11)(?= (?:of|my|day|night|I|your|that|this|these|those|good|about|over|weekend|week|we|you|kinds|done|set|alone)\b))", "all", line)
+        line = re.sub(r"(?<!\w)A(?:il|lt|fl|II|11)(?= (?:the|of|my|day|night|I|your|that|this|these|those|good|we|you|is|done|set)\b)", "All", line)
+    if on("X71"):
+        line = re.sub(r"(?<!hank )(?<!love )(?<!miss )(?<!with )(?<!hanks )\b([Yy])out (?=[a-z]{2,})", r"\1our ", line)
+        line = re.sub(r"(?<=[a-z] )fot (?=[a-z])", "for ", line)
+    if on("X36"):
+        line = re.sub(r"\b([Cc])a(?:l|il|li|I|1)(?= (?:me|you|him|her|them|us|ya|u|later|back|tomorrow|tonight)\b)", r"\1all", line)
+    if on("X37"):
+        line = re.sub(r"\b([Hh])aw(?= (?:are|is|was|about|do|did|much|many|long|old|have|you)\b)", r"\1ow", line)
+    if on("X38"):
+        line = re.sub(r"\b(was|were|been|I'm|are|is) bom\b|\bbom (?=(?:in|on|and raised)\b)", lambda m: m.group(1) + " born" if m.group(1) else "born ", line)
+    if on("X39"):
+        line = re.sub(_ST + r"A[vtn]e(?= (?:you|your|u|we|they)\b)", "Are", line)
+    if on("X40"):
+        line = re.sub(_ST + r"Te(?:d|l|1l|l1|il|U)(?= (?:me|him|her|them|your|us|ya)\b)", "Tell", line)
+    if on("X43"):
+        line = re.sub(r"^[OQ0D][bk](?=$|[,.!]| (?:sounds|see|cool|good|that|then|I|so|well|thanks|thank)\b)", lambda m: "Ok" if m.group(0) != "Ok" else m.group(0), line)
+    return _real_marks(line, run)
+
+
+def _real_marks(line, run):
+    """Numbers, money, heights and punctuation."""
+    on = run.on
+    if on("X56"):
+        line = re.sub(r"(?<=\d) ?(?:[\u00b0\u00ba]/[o0O]|o/o)(?!\w)", "%", line)
+    if on("X57"):
+        line = re.sub(r"(?<![\w$])S(?=\d{1,3}(?:,\d{3})+(?!\d)|\d+\.\d\d(?!\d))", "$", line)
+    if on("X58"):
+        line = re.sub(r"(?<![\w$])\$(?=[OoIlSB|.,]*\d|[lI][O0\d])([\dOoIlSB|]+(?:[.,][\dOoIlSB|]+)*)(?!\w)", lambda m: "$" + m.group(1).translate(_DIG23), line)
+    if on("X59"):
+        line = re.sub(r"(?<![\w$.,:/-])(?=[\dOolI|S]*\d)(?=\d*[OolI|S])([\dOolI|S]{2,3})(?= %s)" % _UNITS, lambda m: m.group(1).translate(_DIG23), line)
+    if on("X60"):
+        def nth(m):
+            d = m.group(1).translate(_DIG23)
+            n = int(d)
+            good = "th" if n % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+            return d + m.group(2) if d[0] != "0" and good == m.group(2) and n <= 31 and not m.group(1).isdigit() else m.group(0)
+        line = re.sub(r"(?<![\w$'-])([\dlIO|]{1,2})(st|nd|rd|th)\b(?! (?:night|nite|week|year|month|time|weekend|one)\b)", nth, line)
+    if on("X61"):
+        line = re.sub(r"(?<![\w'])([4-7]'(?:\d|1[01]))(?:\*|\u00b0|\u00ba|'')(?![\w'])", r'\1"', line)
+    if on("X62"):
+        line = re.sub(r"\b([Ii]'m|[Hh]e's|[Ss]he's|am|is|tall|only|about|be) ([4-7])(\d|1[01])\"(?!\w)", lambda m: "%s %s'%s\"" % m.groups(), line)
+        line = re.sub(r"(?<![\w'.])([4-7])\"(\d|1[01])(?![\w\"'.])", r"\1'\2", line)
+    if on("X63") and "[" not in line:
+        line = re.sub(r"(?<![\w{(<.,:-])(\d{1,2})\](?!\w)", r"\g<1>1", line)
+    if on("X48"):
+        line = re.sub(r"(?<=[a-z\d'])([?!]+)[.,]$", r"\1", line)
+    if on("X49"):
+        line = re.sub(r"(?<=[A-Za-z]) ?(?:_[.,_-]*|-\.{2,}|\.\.,|\.,\.)$", "...", line)
+    if on("X51"):
+        line = re.sub(r"(?<!\S)([:;])[J}](?=$| )", r"\1)", line)
+    if on("X65"):
+        line = re.sub(r"(?<=\w) ,(?=[A-Za-z])", ", ", line)
+    if on("X67"):
+        line = re.sub(r"(?<=[a-z]{2})([.!?])(?=I(?:'\w|\b))", r"\1 ", line)
+    if on("X66") and "/" not in line and "=" not in line:
+        line = re.sub(r"(?<![\w'])([A-Za-z']{2,})([!?]+)(?=([a-z]{2,})\b)", lambda m: m.group(0) + " " if _known(m.group(1)) and _known(m.group(3)) else m.group(0), line)
+    if on("X68"):
+        line = re.sub(r"(?<![\w.,:&?=#@/-])(in|for|about|like|only|just|since|until|all|and|am|is)(\d{1,4})(?![\w:.,/-]*\w)", r"\1 \2", line)
+    if on("X69"):
+        line = re.sub(r"(?<![\w.,:/$'-])(\d{1,3})(and|or|but|with|for|years|minutes|people|miles)\b", r"\1 \2", line)
+    if on("X70"):
+        line = re.sub(r"(?<![\w'])(in|on|for|had|is|was|has|have|like|with|take|make|just|such)a (?=[a-z])", r"\1 a ", line)
+    if on("X46") and _ASKS.match(line):
+        line = re.sub(r"(?<=[a-z]) ?>$", "?", line)
+        m = re.match(r"^(.*[a-z]) [72]$", line)
+        if m and len(line) >= 10 and not _NOT_LAST.search(m.group(1)):
+            line = m.group(1) + "?"
+    if on("X47") and _ASKS.match(line):
+        line = re.sub(r"\b(at|around|after|before|by|til|till|until|about) (1[0-2]|[1-9])7$", r"\1 \2?", line)
+    return _real_times(line, run)
+
+
+def _real_times(line, run):
+    on = run.on
+    if on("T42"):
+        line = re.sub(r"(?<![\w:.])(1[0-2]|0?[1-9])(?: :|: )([0-5]\d)(?![\w:])(?!\s?:)", r"\1:\2", line)
+    if on("T43"):
+        line = re.sub(r"\b(at|around|by|til|till|until|before|after|from|about) (1[0-2]|0?[1-9]);([0-5]\d)(?![\w;])", r"\1 \2:\3", line)
+    if on("T44"):
+        def clock(m):
+            a, b = m.group(1), m.group(2)
+            if a.isdigit() and b.isdigit() or not re.search(r"\d", a + b):
+                return m.group(0)
+            h, mi = a.translate(_DIG23), b.translate(_DIG23)
+            return h + ":" + mi if 1 <= int(h) <= 23 and int(mi) <= 59 else m.group(0)
+        line = _CLOCK_23.sub(clock, line)
+    if on("T45"):
+        line = re.sub(r"(?<![\w:.,$'-])(?=[lIO|]*[lIO|])([1lI|][0-2Oo1lI|])( ?)([AaPp][Mm])\b", lambda m: m.group(1).translate(_DIG23) + m.group(2) + m.group(3) if 1 <= int(m.group(1).translate(_DIG23)) <= 12 and not m.group(1).isdigit() else m.group(0), line)
+    if on("T49"):
+        line = re.sub(r"(?<![\w-])(1[0-2]|[1-9])-(00|05|1[3-9]|[2-5]\d)( ?[AaPp][Mm])\b", r"\1:\2\3", line)
+    if on("T48"):
+        line = re.sub(r"\b(at|after|around|by|until|til|till|before) S(?=$|[.!?,]| (?:today|tonight|tomorrow|or|on|pm|am|PM|AM|if|and|maybe)\b)", r"\1 5", line)
+    if on("T46"):
+        line = re.sub(r"(?<!\S)[A-Z0-9][A-Za-z0-9|!]{3,7}[A-Za-z0-9|](?![\w'])", _weekday, line)
+    if on("T47"):
+        line = re.sub(r"(?<!\S)([A-Z0-9][A-Za-z0-9|]{2,8})(?= \d{1,2}(?:st|nd|rd|th)?(?![\w:/%-]))", _monthname, line)
+    return line
+
+
+def _near(tok, names):
+    got = difflib.get_close_matches(tok.lower(), names, 1, 0.8)
+    return got[0].capitalize() if got and abs(len(got[0]) - len(tok)) <= 1 else ""
+
+
+def _weekday(m):
+    t = m.group(0)
+    if _known(t) or t in _NAMES or t in _NAMES_OK or t.lower() in _DAYS or t[-1] == "s" and t[:-1].lower() in _DAYS or not t[1:].islower() and not re.search(r"\d|\|", t):
+        return t
+    want = _SHAPE_DAY.get(_shape(t), "").capitalize() or _near(t, _DAYS[7:14])
+    return want if len(want) >= 6 else t
+
+
+def _monthname(m):
+    t = m.group(1)
+    if _known(t) or t in _NAMES or t in _NAMES_OK or t.lower() in _MONTHS or _shape(t) in _SHAPE_MON and re.match(r" \d{1,2},? \d{4}", m.string[m.end():]):
+        return t                                                          # a full date line is put right by the older time rules
+    return {"Oec": "Dec", "0ec": "Dec", "Dcc": "Dec", "Noy": "Nov", "Nev": "Nov", "Ocl": "Oct", "Ocf": "Oct", "Scp": "Sep"}.get(t) or _SHAPE_MON.get(_shape(t), "").capitalize() or (_near(t, _MONTHS[13:]) if len(t) >= 6 else "") or t
+
+
+def _real_after(line, run):
+    """Repairs that need the words already mended."""
+    on = run.on
+    if on("X64"):
+        line = re.sub(r"(?<=[a-z]{2} )(Is|It|If|In|It's|Isn't|It'll)(?= [a-z])", lambda m: m.group(1)[0].lower() + m.group(1)[1:], line)
+    if on("X44"):
+        line = re.sub(r"(?<![\w'])([A-Za-z]{3,})!(?=$|[ ,.])", lambda m: m.group(1) + "l" if not _known(m.group(1)) and m.group(1).lower() + "l" in _WORDS else m.group(0), line)
+    if on("X45"):
+        m = re.match(r"^(.* )?([a-z]{3,})t$", line)
+        if m and (m.group(2) in _HOT or m.group(2) in ("you", "love", "bed")) and not _known(m.group(2) + "t"):
+            line = (m.group(1) or "") + m.group(2) + "!"
+        line = re.sub(r"\b(with|for|to|about|miss|call|text|love|like|from) met$", r"\1 me!", line)
+    return line
+
+
+_SMILE_LEFT = re.compile(r"(?<=[A-Za-z!?.]{2}) ?\)(?= [a-z]|$)")
+
+
+def _smiles(lines, run):
+    """A ) with no ( anywhere near it is a smile that lost its eyes."""
+    if not run.on("X50"):
+        return lines
+    out = []
+    for i, ln in enumerate(lines):
+        if ln.count(")") == 1 and "(" not in ln and "[" not in ln and not any("(" in x for x in lines[max(0, i - 4):i]) and len(re.findall(r"[A-Za-z']{2,}", ln)) >= 2 and not re.search(r"[:;=8xXB'^\-.]\)|\)[:;=]|\d\)", ln):
+            ln = _SMILE_LEFT.sub(" :)", ln, 1)
+        out.append(ln)
+    return out
+
+
+def _kept_word(tok, run):
+    """Is this short token a word with a bracket or a smiley on it, and not a scrap of an avatar?"""
+    if run.on("X80") and _EMO_MORE.match(tok):
+        return True
+    if run.on("X82") and re.match(r"^[A-Za-z']{1,12}[:;=]-?[)(DP]+[A-Za-z']{0,12}[.,!?]*$", tok):
+        return True
+    m = re.match(r"^\(([A-Za-z']{1,4})$|^\(?([A-Za-z']{1,4})\)[.,!?]?$", tok) if run.on("X81") else None
+    w = (m.group(1) or m.group(2)) if m else ""
+    return w == "I" or len(w) >= 2 and _known(w)
+
+
+def _twin_letter(low):
+    """stil -> still: one of the letters was really two."""
+    return set(f for f in (low[:i] + low[i] + low[i:] for i in range(1, len(low))) if f in _WORDS and (len(low) >= 5 or f in _HOT))
+
+
+def _thin_lost(low):
+    """tonght -> tonight, frst -> first: only everyday words, or long ones."""
+    return set(f for f in (low[:i] + c + low[i:] for i in range(1, len(low)) for c in "ilrt") if f in _WORDS and (f in _HOT and len(f) >= 5 or len(f) >= 7))
+
+
+def _thin_extra(low):
+    """alwarys -> always, carreer -> career."""
+    if low[-3:] == low[-1] * 3:
+        return set()                                                      # calll: stretched on purpose
+    out = set(low[:i] + low[i + 1:] for i in range(1, len(low) - 1) if low[i] in "iltrf")
+    twice = set(low[:i] + low[i + 1:] for i in range(1, len(low) - 1) if low[i] == low[i - 1])
+    return set(f for f in out if f in _HOT and len(f) >= 4) | set(f for f in twice if f in _WORDS and len(f) >= 5)
+
+
+_RARE_MIX = {"X72": (("f", "l"),), "X73": (("n", "h"),), "X74": (("n", "ri"),), "X75": (("e", "i"),), "X76": (("a", "i"),), "X77": (("t", "i"),), "X78": (("j", "l"),), "X79": (("a", "e"),)}
+
+
+def _found_more(low, run):
+    """For a word nothing else explained. When two everyday words fit equally well (nght: night, right) it is left alone."""
+    if low.capitalize() in _NAMES or low.capitalize() in _NAMES_OK:
+        return set()
+    got = set(f for f in _found(low, _RARE_MIX, run) if f in _HOT or len(f) >= 6 and low not in ("yout", "sayt"))
+    for rule, find in (("X15", _twin_letter), ("X16", _thin_lost)):
+        if run.on(rule):
+            got |= find(low)
+    if run.on("X17") and len(low) >= 5:
+        got |= _thin_extra(low)
+    return got
+
+
+_N1 = r"[A-Z][\w'\-]*(?: [A-Z][\w'\-]*)?"
+_FURNITURE_3 = (
+    ("C79", re.compile(r"^(?:It'?s a [Mm]atch|You matched|You (?:both )?liked each other|You and %s (?:both )?liked each other|Matched (?:on [A-Z]\w+.*|with %s|\d+ \w+ ago)|You matched on [A-Z]\w+.{0,20})[!.]?$" % (_N1, _N1)), False, "match note"),
+    ("C80", re.compile(r"^(?:%s liked your|You liked %s's|Liked your) (?:photo|profile|prompt|answer|video|story|voice prompt)$" % (_N1, _N1)), False, "like note"),
+    ("C81", re.compile(r"^(?:Their [Tt]urn|Your [Mm]ove|Expires in \d+ \w+|Match expires .{1,24}|\d{1,2} (?:hours?|hrs?|mins?|minutes?|days?) left(?: to (?:reply|respond|message))?)$"), False, "turn label"),
+    ("C82", re.compile(r"^(?:Say (?:hi|hello|hey|something) to %s|Say something nice|Send (?:a|an) (?:wave|like|icebreaker|opener|compliment)|Break the ice|Start the chat with %s|Send %s a message)[!.]?$" % (_N1, _N1, _N1)), False, "say-hi prompt"),
+    ("C83", re.compile(r"^(?:Send a message|Send a chat|Start a message|Enter message|Type something|Add a message|Write a reply|Reply|Message %s|Reply to %s)(?:\.\.\.)$|^(?:Send a message|Send a chat|Start a message|Enter message)$" % (_N1, _N1)), False, "typing box"),
+    ("C84", re.compile(r"^(?:Less than )?(?:a|\d{1,3}) (?:miles?|mi|km|kilometers?) (?:away|from you)$"), True, "distance line"),
+    ("C85", re.compile(r"^(?:(?:Photo|ID|Selfie|Profile|Phone) [Vv]erified|Verified(?: [Pp]rofile)?)$"), False, "verified badge"),
+    ("C86", re.compile(r"^(?:Interested in (?:dating|friendship|men|women|chatting|a relationship)|(?:Looking|Here) for (?:a |an )?[\w -]{3,40}|Compatibility.{0,20}|Open to (?:kids|short|long).{0,24})$"), True, "profile fact"),
+    ("C87", re.compile(r"^(?:See who (?:likes|liked) you|Upgrade to .{2,30}|(?:Get|Go|Try) (?:Premium|Gold|Plus|Platinum)|Unlock .{2,30})[!.]?$"), False, "advert"),
+    ("C88", re.compile(r"^(?:(?:See )?[Ss]afety (?:[Tt]ips|[Cc]enter)|(?:Block|Unmatch) and report|Report and (?:unmatch|block)|Share (?:[Dd]ate|[Mm]y [Dd]ate|[Dd]ate [Pp]lans))$"), False, "safety button"),
+    ("C89", re.compile(r"^(?:%s wants to send you a message|If you (?:accept|reply),? (?:they|%s)(?:'ll| will) .*|Do you want to let %s send you messages.*|Someone new wants to chat|Message [Rr]equests?)[.?]?$" % (_N1, _N1, _N1)), False, "message request"),
+    ("C90", re.compile(r"^(?:You're now friends(?: on Facebook)?|You are now (?:friends|connected)(?: on \w+)?|%s accepted your (?:message|friend) request|You accepted %s's (?:message|friend) request)[.!]?$" % (_N1, _N1)), False, "system note"),
+    ("C91", re.compile(r"^(?:(?:RCS|iMessage|SMS|Text Message) ?[\u00b7|-] ?)?(?:[Ee]nd-to-[Ee]nd )?[Ee]ncrypted(?: chat| conversation)?$"), False, "encryption notice"),
+    ("C92", re.compile(r"^[Ll]ast (?:seen|active) (?:recently|today|yesterday|just now|at |on |\d|within ).{0,30}$|^[Ll]ast (?:seen|active) (?:recently|today|yesterday|just now)$|^Active recently$|^Online now$"), False, "activity"),
+    ("C93", re.compile(r"^(?:Seen|Opened|Received|Delivered|Read) (?:just now|\d{1,2} ?[mhdw](?: ago)?|a (?:minute|while) ago|to (?:Mac|iPad|iPhone|Watch))$|^(?:Opened|Received)$"), False, "receipt"),
+    ("C94", re.compile(r"^(?:%s|You) (?:liked|loved|laughed at|emphasized|disliked|questioned|reacted \S{1,8} to) (?:a message|an image|a photo|your message|%s's message)\.?$" % (_N1, _N1)), False, "reaction"),
+    ("C96", re.compile(r"^(?:Ask Meta AI.{0,16}|Meta AI|Write with AI|Smart [Rr]eply|Suggested [Rr]epl(?:y|ies)|Help me write|Draft with AI|Writing Tools|Summarize|Rewrite)$"), False, "ai button"),
+    ("C97", re.compile(r"^(?:\.\.\. ?)?(?:See|Show|Load|View) (?:more|less|earlier messages|more messages|previous messages|More Messages|More|Less)$|^(?:Tap to reveal|Tap for more info|View (?:[Cc]ontact|[Pp]rofile|[Dd]etails|in Messenger)|See profile)$"), False, "button"),
+    ("C98", re.compile(r"^(?:(?:View|Show|Hide) transcription|Transcribe|Transcription (?:unavailable|failed)|(?:0\.5|1|1\.5|2)x)$"), False, "voice control"),
+    ("C99", re.compile(r"^(?:Vanish mode (?:is )?(?:on|off)|Swipe up to turn (?:on|off) vanish mode|This chat is protected.{0,60})\.?$"), False, "vanish-mode note"),
+    ("D03", re.compile(r"^Send Later$|^Scheduled(?: for .{3,30}| message)?$|^.{4,30} \(Send Later\)$"), False, "send-later label"),
+    ("D04", re.compile(r"^Check In(?:: .{2,24}| (?:ended|started|cancelled|canceled))?$|^%s's Check In .{2,30}$" % _N1), False, "check-in card"),
+    ("D05", re.compile(r"^(?:Turn on [Nn]otifications|Don't Allow|Allow (?:Notifications|Once|While Using App)|\"?\w+\"? Would Like to Send You Notifications)$"), False, "phone prompt"),
+    ("D06", re.compile(r"^(?:SOS only|No SIM|5G ?\+|5GUC|5G UW|LTE\+|VPN|Low Battery|Low Power Mode|\d{1,2}% of battery remaining\.?|Airplane Mode)$"), False, "network"),
+)
+_RE_D01 = re.compile(r"^(?:No answer|Call declined|(?:Declined|Outgoing|Incoming|Canceled|Cancelled) (?:audio |video |voice )?call|Call (?:failed|ended))$")
+_RE_D02 = re.compile(r"^\d{1,2} (?:Photos?|Videos?|Attachments|Items|Voice Messages)$")
+_RE_SHOT = re.compile(r"^(?:%s|You) took a screenshot[.!]?$" % _N1)
+_TABS = frozenset("home friends marketplace notifications menu video profile matches likes explore chats stories people calls dating gaming reels feeds".split())
+_KEYS = frozenset("space return 123 abc paste autofill selectall dictation emoji gif next done undo go search".split())
+_REQUEST = frozenset("accept decline delete block ignore report".split())
+_GROUPS_3 = (("C89", _REQUEST, 2, ("accept", "decline"), "request buttons"), ("D07", _TABS, 3, ("marketplace", "notifications", "menu", "explore", "likes", "dating", "reels"), "tab bar"), ("D08", _KEYS, 2, ("space", "return", "123", "autofill"), "keyboard"))
+
+
+def _furniture_3(line, run, top, inbox):
+    on = run.on
+    for rule, rx, only_top, why in _FURNITURE_3:
+        if on(rule) and (top or not only_top) and rx.match(line):
+            return why
+    if inbox:
+        return None
+    if on("D01") and _RE_D01.match(line):
+        return ("call", line)
+    if on("D02") and _RE_D02.match(line):
+        return ("attach", line)
+    if on("C99") and _RE_SHOT.match(line):
+        return ("note", line)
+    if on("C95"):
+        m = re.match(r"^(\S{1,4}) (\d{1,2})$", line)
+        if m and ord(m.group(1)[0]) > 0x2190:
+            return "reaction"
+    return None
+
+
+def _button_rows(pre, run):
+    """Words that are buttons only when several of them stand together."""
+    for rule, words, need, sure, why in _GROUPS_3:
+        if run.on(rule):
+            at = [i for i, p in enumerate(pre) if p[0] == "msg" and _key(p[1]) in words]
+            near = [i for i in at if any(j != i and abs(j - i) <= need + 1 for j in at)]
+            seen = set(_key(pre[i][1]) for i in near)
+            if len(seen) >= need and seen & set(sure):
+                for i in near:
+                    pre[i] = ("drop", pre[i][1], why)
+
+
+# ---------------------------------------------------------------- 2.3: phone numbers in odd shapes
+_RE_P15 = re.compile(r"(?<![\w.])[\[{(<] ?(\d{3}) ?[\]})>](?= ?[-.]? ?\d{3} ?[-. ] ?\d{4}(?!\d))")
+_RE_P16 = re.compile(r"(?<![\d$.,:/_-])(\d{3})( ?[_.,:;=~\u00b7 -] ?)(\d{3})( ?[_.,:;=~\u00b7 -] ?)(\d{4})(?![\d_/:%-]|[.,]\d)")
+_RE_P17 = re.compile(r"\b((?:number(?:'s| is)?|text me(?: at)?|call me(?: at)?|cell(?:'s| is)?|phone(?:'s| is)?|reach me at|hit me up(?: at)?|digits(?: are)?)\W{1,3})(\(?\d(?:[ ().-]{0,2}\d){9,10})(?!\d)", re.I)
+_RE_P18 = re.compile(r"(?<![\w.\-*])(?:\d ?[-.*_/] ?){9,10}\d(?![\w*]|[-./]\d)")
+_RE_P19 = re.compile(r"(\d{3}[-. ]\d{4})(x|ext\.?)(?=\d{1,5}\b)", re.I)
+_RE_P14 = re.compile(r"(?<![\d\-.(/:$])(?:\(\d{3}\) ?|\d{3}[-. ])(?:\d{2,4})[-. ]\d{3,5}(?![\d/:%]|-\d)")
+_RE_ABOUT_PHONE = re.compile(r"\b(?:number|call|text|cell|phone|reach me|digits|hit me up|hmu)\b", re.I)
+
+
+def _odd_numbers(t, run):
+    """Rewrites a number in an odd shape as 225-555-0142, so the finder and the reader both see it."""
+    if _fp is None or sum(c.isdigit() for c in t) < 10:
+        return t
+    on = run.on
+
+    def pretty(d):
+        return "%s-%s-%s" % (d[-10:-7], d[-7:-4], d[-4:]) if _fp._nanp(d) else ""
+    if on("P19"):
+        t = _RE_P19.sub(r"\1 \2", t)
+    if on("P15"):
+        t = _RE_P15.sub(lambda m: m.group(0) if m.group(0)[0] == "(" and m.group(0)[-1] == ")" else "(%s)" % m.group(1), t)
+    if on("P18"):
+        t = _RE_P18.sub(lambda m: pretty(re.sub(r"\D", "", m.group(0))) or m.group(0), t)
+    if on("P16"):
+        def mixed(m):
+            a, b = m.group(2).strip(), m.group(4).strip()
+            if a in ("-", ".", "") and b in ("-", ".", ""):
+                return m.group(0)                                      # the finder reads these by itself
+            return pretty(m.group(1) + m.group(3) + m.group(5)) or m.group(0)
+        t = _RE_P16.sub(mixed, t)
+    if on("P17"):
+        def spaced(m):
+            if _fp.find_phones(m.group(2)):
+                return m.group(0)
+            d, area = re.sub(r"\D", "", m.group(2)), re.search(r"\((\d{3})\)", m.group(2))
+            if len(d) == 11 and not re.match(r"1[ .(-]", m.group(2)) or area and area.group(1) != d[-10:-7]:
+                return m.group(0)                                      # "14 (225) 55-0142" is a number with a digit missing, not 422-555-0142
+            new = pretty(d)
+            return m.group(1) + new if new else m.group(0)
+        t = _RE_P17.sub(spaced, t)
+    return t
+
+
+def _short_number(t, run):
+    """A phone number that lost or gained a digit: worth a look at the picture, never a guess."""
+    if not run.on("P14") or _fp is None or not _RE_ABOUT_PHONE.search(t) or _fp.find_phones(t, ocr=True):
+        return []
+    return [m.group(0) for m in _RE_P14.finditer(t) if len(re.sub(r"\D", "", m.group(0))) in (9, 11) and m.group(0)[:1] != "1"]
+
+
+def _twins(numbers, run):
+    """Two numbers that differ in one digit are often one number read twice."""
+    d = [re.sub(r"\D", "", n["number"])[-10:] for n in numbers]
+    return run.on("P20") and any(len(a) == len(b) == 10 and sum(x != y for x, y in zip(a, b)) == 1 for i, a in enumerate(d) for b in d[i + 1:])
+
+
 # ---------------------------------------------------------------- who sent what, from OCR Plus (its --json result)
 def _alike(a, b):
     if not a or not b:
@@ -1138,7 +1683,7 @@ def _alike(a, b):
         return 1.0
     if min(len(a), len(b)) >= 4 and (a in b or b in a):
         return 0.6 + 0.35 * min(len(a), len(b)) / float(max(len(a), len(b)))
-    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+    return _how_near(a, b)
 
 
 def tidy_plus(plus):
@@ -1206,6 +1751,7 @@ def _line_fix(line, run):
         line = line.strip()
     if on("A27"):
         line = re.sub(r"\.(?: \.){2,}", "...", line)
+    line = _real_before(line, run)
     line = _RE_TM.sub(lambda m: _fix_time(m, run), line)
     line = _spacing(_words_before(line, run), run)
     words = len(re.findall(r"[A-Za-z']{2,}", line))
@@ -1227,16 +1773,16 @@ def _line_fix(line, run):
         line = " ".join(t if re.search(r"[/@]|www\.", t) else re.sub(r"(?<=[a-z]{2})([.!?])(?=[A-Z][a-z])", r"\1 ", t) for t in line.split(" "))
     if on("A23"):
         line = re.sub(r"(?<=\w) ([,.!?;:])(?=\s|$)", r"\1", line)
-    return _tail_day(_ages(_words_after(line, run), run), run)
+    return _tail_day(_ages(_real_after(_words_after(line, run), run), run), run)
 
 
 def _strip_junk(line, run):
     toks = line.split(" ")
     if run.on("A28"):
-        while len(toks) > 1 and _is_junk_token(toks[0]):
+        while len(toks) > 1 and _is_junk_token(toks[0]) and not _kept_word(toks[0], run):
             toks.pop(0)
     if run.on("A29"):
-        while len(toks) > 1 and _is_junk_token(toks[-1]):
+        while len(toks) > 1 and _is_junk_token(toks[-1]) and not _kept_word(toks[-1], run):
             toks.pop()
     return " ".join(toks)
 
@@ -1311,7 +1857,7 @@ def _chrome(line, raw, idx, run, full=None, inbox=False, many=True, top=None, sc
     if on("C26") and len(raw) <= 5 and re.match(r"^[\u00a9\u00ae@&e=() ]+$", raw) and re.search(r"[\u00a9\u00ae@]", raw):
         return ("emoji", "[emoji?]")
     if not re.search(r"[A-Za-z0-9]", line):
-        if re.match(r"^[?!]+$", line) or _EMOTICON.match(line) or any(ord(c) > 0x2190 for c in line):
+        if re.match(r"^[?!]+$", line) or _EMOTICON.match(line) or on("X80") and _EMO_MORE.match(line.replace(" ", "")) or any(ord(c) > 0x2190 for c in line):
             return None
         if on("C21"):
             return "no letters or digits"
@@ -1324,7 +1870,8 @@ def _chrome(line, raw, idx, run, full=None, inbox=False, many=True, top=None, sc
         words = [w for w in words if w]
         longest = max([len(w) for w in words] or [0])
         avg = sum(len(w) for w in words) / float(len(words)) if words else 0
-        if longest < 5 and not re.search(r"\d{3}", full):
+        sense = sum(1 for w in words if len(w) >= 2 and _known(w) or w in ("I", "a", "u"))                       # "* Am on my way" is short words all known, not a scrap of a photo
+        if longest < 5 and not re.search(r"\d{3}", full) and not (len(words) >= 3 and sense >= 0.75 * len(words)):
             if len(toks) >= 3 and junk >= 1 and (junk + single) * 2 >= len(toks):
                 return "photo noise"
             if len(toks) >= 5 and junk >= 1 and len(words) >= 4 and avg <= 2.4:
@@ -1437,7 +1984,7 @@ def clean(text, off=(), own=()):
 
     # pass 1: per-line repair and classification
     pre = []                                             # (kind, text, raw)
-    fixed = [_line_fix(ln, run) for ln in raw_lines if ln.strip()]
+    fixed = _smiles([_line_fix(ln, run) for ln in raw_lines if ln.strip()], run)
     inboxish = sum(1 for ln in fixed if _RE_TAIL_CLOCK.search(ln) or _RE_TAIL_AGE.search(ln)) >= 3 or any(_key(ln) in ("matches", "conversations") or _key(ln).startswith(("matches", "conversations")) and len(_key(ln)) <= 15 for ln in fixed[:6])
     emoji_row = re.compile(r"^(?:[^A-Za-z0-9\s\u00b7.\-]{1,3}|[\u00a9\u00ae@&][a-z&]?)\s[\u00b7\-]\s?(%s|%s|\d{1,2}\s?[mhdw]|Just now|Yesterday)$" % (_TIME, _DOW), re.I)
     idx = -1
@@ -1466,7 +2013,7 @@ def clean(text, off=(), own=()):
         if m:
             res["name"] = m.group(1).strip()
             if on("M05"):
-                res["location"] = _fix_state(m.group(2).strip()) if on("M31") else m.group(2).strip()
+                res["location"] = _fix_town(_fix_state(m.group(2).strip()) if on("M31") else m.group(2).strip(), run)
             pre.append(("drop", stripped, "location line"))
             continue
         if header and on("M04") and not res["name"]:
@@ -1565,6 +2112,7 @@ def clean(text, off=(), own=()):
             if pre[i][0] == "msg" and len(pre[i][1]) <= 40 and not _has_number(pre[i][1]):
                 pre[i] = ("drop", pre[i][1], "photo strip")
 
+    _button_rows(pre, run)
     if on("C66"):
         menu = [i for i, p in enumerate(pre) if p[0] == "msg" and _key(p[1]) in _MENU]
         if len(set(_key(pre[i][1]) for i in menu)) >= 3:
@@ -1651,7 +2199,9 @@ def clean(text, off=(), own=()):
                 p = re.sub(r"\D", "", m.group(0))
                 if p not in re.sub(r"\D", "", full) and m.group(0) not in res["partial_numbers"] and not (_fp and _fp.find_phones(t, ocr=True)):
                     res["partial_numbers"].append(m.group(0))
-    if on("P11") and _fp is not None and len(res["partial_numbers"]) == 1:
+    for t in safe:
+        res["partial_numbers"] += [p for p in _short_number(t, run) if p not in res["partial_numbers"]]
+    if on("P11") and _fp is not None and len(res["partial_numbers"]) == 1 and len(re.sub(r"\D", "", res["partial_numbers"][0])) == 7:
         area = [m.group(1) for t in safe for m in re.finditer(r"\barea code(?: is|:)? \(?([2-9]\d{2})\b", t, re.I)]
         if len(set(area)) == 1:
             d = area[0] + re.sub(r"\D", "", res["partial_numbers"][0])
@@ -1662,6 +2212,8 @@ def clean(text, off=(), own=()):
     if disguised:
         res["flags"].append("disguised letters")
     _abroad(res["numbers"], run, lambda f: res["flags"].append(f) if f not in res["flags"] else None)
+    if _twins(res["numbers"], run):
+        res["flags"].append(TWINS)
     if young and UNDER_18 not in res["flags"]:
         res["flags"].insert(0, UNDER_18)
     if UNDER_18 in res["flags"]:                                          # no number, no card, no draft
@@ -2014,6 +2566,7 @@ def merge(results, off=()):
                 out["rows"] = list(out["rows"]) + list(r["rows"])
         return out
     out = dict(results[0])
+    out["flags"] = list(out["flags"])
     out["items"] = list(out["items"])
     out["rows"] = list(out["rows"])
     for r in results[1:]:
@@ -2032,6 +2585,8 @@ def merge(results, off=()):
                 out["flags"].append(f)
         have_n = set(n["number"] for n in out["numbers"])
         out["numbers"] = out["numbers"] + [n for n in r["numbers"] if n["number"] not in have_n]
+        if TWINS not in out["flags"] and _twins(out["numbers"], _Run(off)):
+            out["flags"].append(TWINS)
         out["partial_numbers"] = out["partial_numbers"] + [p for p in r["partial_numbers"] if p not in out["partial_numbers"]]
         out["dropped"] = list(out["dropped"]) + list(r["dropped"])
         out["name"] = out["name"] or r["name"]
@@ -2074,7 +2629,7 @@ def report(res, off=()):
     if res["numbers"] and "P05" not in off:
         out.append("NUMBER FOUND: %s. Save the contact. No reply draft for this person." % ", ".join(n["number"] for n in res["numbers"]))
     if res["partial_numbers"]:
-        out.append("PARTIAL NUMBER (no area code): " + ", ".join(res["partial_numbers"]))
+        out.append("PARTIAL NUMBER (check the picture): " + ", ".join(res["partial_numbers"]))
     if res["flags"]:
         out.append("FLAGS: " + "; ".join(res["flags"]))
     if res["your_turn"]:
@@ -2209,7 +2764,7 @@ def drive_screens(text):
         return None
     try:
         data = json.loads(t)
-    except ValueError:
+    except (ValueError, RecursionError):                       # not whole, or thousands of brackets inside each other
         return None
     if isinstance(data, dict):
         files = data.get("files") if isinstance(data.get("files"), list) else [data]
@@ -2300,7 +2855,7 @@ def batch_report(b, off=()):
         if r["flags"]:
             out.append("  flags: " + "; ".join(r["flags"]))
         if r["partial_numbers"]:
-            out.append("  partial number, no area code: " + ", ".join(r["partial_numbers"]))
+            out.append("  partial number, check the picture: " + ", ".join(r["partial_numbers"]))
         if th.get("sides"):
             out.append("  sides and order from OCR Plus. (check) means: look at the picture. ? means: side unknown.")
             for who, when, words, sure in th["sides"]:
@@ -3231,7 +3786,7 @@ _NAMES = frozenset(("Aaron Abby Abigail Ada Adam Addie Adele Adeline Adrian Adri
 _NAMES_OK = frozenset(("Alda Alleen Angella Bianca Cari Clora Dara Daria Elia Ian Illa Iola Jena Jonnie Kristle Lan Lanelle Lanette Lanie Layne Leia Lenna Lennie Lenny Lessie Lili Loma Lon Loni Loyce Luana Marlo "
     "Marlon Marnie Maryln Myrtie Tonja ").split())   # rarer names that look like a misread common one
 _SHORT = frozenset("if so as is it am an do to of in on up us by at or be we he me my no go hi ok oh ya".split())
-_ACCENTED = frozenset("caf\u00e9 caf\u00e9s fianc\u00e9 fianc\u00e9e r\u00e9sum\u00e9 jalape\u00f1o jalape\u00f1os se\u00f1or se\u00f1ora pi\u00f1ata na\u00efve clich\u00e9 d\u00e9j\u00e0 touch\u00e9 n\u00e9e souffl\u00e9 cr\u00e8me br\u00fbl\u00e9e \u00e9touff\u00e9e voil\u00e0 entr\u00e9e pur\u00e9e saut\u00e9 protég\u00e9".split())
+_ACCENTED = frozenset("fil\u00e9 caf\u00e9 caf\u00e9s fianc\u00e9 fianc\u00e9e r\u00e9sum\u00e9 jalape\u00f1o jalape\u00f1os se\u00f1or se\u00f1ora pi\u00f1ata na\u00efve clich\u00e9 d\u00e9j\u00e0 touch\u00e9 n\u00e9e souffl\u00e9 cr\u00e8me br\u00fbl\u00e9e \u00e9touff\u00e9e voil\u00e0 entr\u00e9e pur\u00e9e saut\u00e9 protég\u00e9".split())
 
 
 SELFTEST = [
@@ -3317,7 +3872,7 @@ def main(argv=None):
         try:
             with io.open(args.sides, "rb") as fh:
                 plus = json.loads(decode(fh.read(MAX_JSON)))
-        except (IOError, OSError, ValueError):
+        except (IOError, OSError, ValueError, RecursionError):
             plus = None
         if not isinstance(plus, dict) or not isinstance(plus.get("chats"), list):
             print("%s is not an OCR Plus --json result, so nothing was read." % os.path.basename(args.sides), file=sys.stderr)

@@ -29,7 +29,7 @@ Then type `desk`. Run the same two lines again to update; `desk undo` goes back 
 | `desk plans` | Days and times you two talked about |
 | `desk stats` | Who writes when, and how fast each side answers |
 | `desk find WORDS` | Every line that holds those words |
-| `pbpaste \| desk clean` | Tidies text copied from a screenshot |
+| `pbpaste \| desk clean` | Tidies text copied from a screenshot, with 498 rules for what OCR gets wrong |
 | `pbpaste \| desk tone` | Measures one draft |
 | `desk opener two dogs` | First lines for what is on a profile, 50 characters or less |
 | `desk remind "Answer Ann" 2026-12-28 18:30` | A calendar reminder to tap and add |

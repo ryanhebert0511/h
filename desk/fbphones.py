@@ -20,7 +20,7 @@ import unicodedata
 import zipfile
 from html.parser import HTMLParser
 
-VERSION = "2.2.5"
+VERSION = "2.2.6"
 
 _DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d"), "-")
 _SPACES = dict.fromkeys(map(ord, "\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000"), " ")
@@ -131,10 +131,22 @@ _OCR_TAIL = re.compile(r"(?:[,;:=/\"'\u201c\u201d\u2018\u2019*_~\[\]<>{}\u2026]|
 _SHAPES = {(3, 3, 4), (3, 7), (6, 4), (10,), (1, 3, 3, 4), (1, 3, 7), (1, 10), (11,), (4, 3, 4)}   # digits per piece
 
 
+def _maybe_digits(t):
+    """Could this piece be digits? "All", "big" and "his" are words, "SSS" and "OO" can be 555 and 00."""
+    letters = re.sub(r"[^A-Za-z]", "", t)
+    if len(letters) < 2 or any(c.isdigit() for c in t):
+        return True
+    return re.match(r"^[OoQlISZB]+$", letters) is not None and letters.lower() not in ("ill", "bill", "lol", "solo", "soo", "boo", "bo", "so", "is", "loll")
+
+
 def _ocr_tokens(text):
     """Words of the text, with None where touching punctuation means "the number stops here"."""
     out = []
-    for t in text.split():
+    words = text.split()
+    for i, t in enumerate(words):
+        if re.match(r"^\d+\.$", t) and i + 1 < len(words) and not any(c.isdigit() for c in words[i + 1]):
+            out += [t[:-1], None]                    # "1843. All two": a sentence ended here
+            continue
         body = _OCR_TAIL.sub("", _OCR_LEAD.sub("", t))
         if not body or body == t or not any(c.isdigit() for c in body):
             out.append(t)
@@ -198,6 +210,9 @@ def _ocr_best_glued(group, stuck=False):
             if not (stuck and a == 0 or any(c.isalpha() for c in raw)) or sum(c.isdigit() for c in raw) < 5:
                 continue
             d = _ocr_fix(raw)
+            area = re.search(r"\(([^() ]{3})\)", raw)
+            if d and area and _ocr_fix_digits(area.group(1)) != d[-10:-7]:
+                continue                              # the three digits in brackets are the area code, or this is not the number
             n = sum(c not in "+().- " and not c.isdigit() for c in raw)
             if d and (best is None or n < best[0]):
                 best = (n, raw, d)
@@ -242,7 +257,7 @@ def find_phones(text, ocr=False):
         # only read as a digit when the token it sits in holds a real digit or is wedged between tokens
         # that do. Edge tokens with no real digit (a merged "is", "so") are trimmed off.
         toks = _ocr_tokens(plain)
-        numish = [bool(t) and all(c in _OCR_CHARS for c in t) for t in toks]
+        numish = [bool(t) and all(c in _OCR_CHARS for c in t) and _maybe_digits(t) for t in toks]
         i = 0
         while i < len(toks):
             if not numish[i]:
@@ -395,7 +410,7 @@ def parse_html(text):
 def parse_json(text, tz=None):
     try:
         j = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if not isinstance(j, dict) or not isinstance(j.get("messages"), list):
         return None

@@ -35,7 +35,7 @@ import re
 import shutil
 import sys
 
-VERSION = "1.1.2"
+VERSION = "1.2.0"
 BASE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.dirname(BASE)
 OUT = os.path.join(BASE, "out")
@@ -410,7 +410,7 @@ def card(args):
 
 
 def versions():
-    """ocrfix 2.2.4, fbphones 2.2.5 ... read from the files, without running them."""
+    """ocrfix 2.3.0, fbphones 2.2.6 ... read from the files, without running them."""
     out = []
     for name, path in [(p[:-3], os.path.join(BASE, p)) for p in PARTS if p != "desk.py"] + [("OCR Plus", PLUS)]:
         try:

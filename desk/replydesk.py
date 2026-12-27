@@ -31,7 +31,7 @@ try:
 except Exception:                                   # pragma: no cover
     _fp = None
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 LATE_HOURS = 48                                     # she has waited this long: top of the list
 FEW = 10                                            # under this many sends an opener's rate says nothing
 MAX_BYTES = 20 * 1024 * 1024
@@ -66,6 +66,8 @@ def alike(a, b):
         return 0.0
     if a == b:
         return 1.0
+    if max(len(a), len(b)) > 600:                                          # word by word: letter by letter would take a minute
+        a, b = a.split()[:400], b.split()[:400]
     m = difflib.SequenceMatcher(None, a, b, autojunk=False)
     return m.ratio() if m.real_quick_ratio() > 0.5 and m.quick_ratio() > 0.5 else 0.0
 
@@ -644,7 +646,7 @@ def main(argv=None):
             continue
         try:
             obj = json.loads(_read(p))
-        except (IOError, OSError, ValueError) as e:
+        except (IOError, OSError, ValueError, RecursionError) as e:
             print("Could not read %s: %s" % (os.path.basename(p), getattr(e, "strerror", None) or "not a complete JSON result"), file=sys.stderr)
             return 2
         if not isinstance(obj, dict) or not (isinstance(obj.get("threads"), list) or isinstance(obj.get("chats"), list)):
@@ -661,7 +663,7 @@ def main(argv=None):
     for p in ([args.drafts] if args.drafts else []) + args.old:
         try:
             texts.append(_read(p))
-        except (IOError, OSError, ValueError) as e:
+        except (IOError, OSError, ValueError, RecursionError) as e:
             print("Could not read %s: %s" % (os.path.basename(p), getattr(e, "strerror", None) or e), file=sys.stderr)
             return 2
     res = desk(data, now, texts[0] if args.drafts else "", texts[1 if args.drafts else 0:], args.own, args.hours)
