@@ -12,14 +12,16 @@ Open it in Safari, then Share, Add to Home Screen, and it works like an app, wit
 
 | Part | What it does |
 |---|---|
-| Today | A slip for everyone waiting on you, oldest first, with why: a question, a number, a plan, a message request. Mark it answered, put it off, or open her chat |
+| Today | A slip for everyone waiting on you, oldest first, with why: a question, a number, a plan, a message request. Write the reply there from a few starters, mark it answered, put it off, or pick several at once |
 | Chats | Every chat from every app in one list. Search inside, fix a line that was read wrong, copy it, print it |
 | People | One page per person: every app she writes from, notes, tags, numbers, plans, a contact card. Join two entries that are the same person |
 | Plans | Dates found in the messages, with a calendar file for each |
-| Search, Insights | Search every message. Charts of who writes, when, and how fast each side answers |
-| Tools | Any video, voice message, PDF, photographed page or Word file to words; cover names before you share a picture |
+| Papers | Bills, letters and notices you photograph or add. It finds who sent it, the total and the date it's due, and puts the dates in Calendar |
+| Search, Insights | Search every message. Charts of who writes, when, and how fast each side answers, down to the hour of the week |
+| Tools | Any video, voice message, PDF, photographed page or Word file to words. Photos of pages to one PDF you can search. Read or make a QR code. Record and turn it into words. Cover names before you share a picture |
+| Records | Any chat as a dated, numbered PDF that lists the files it came from and their SHA-256 fingerprints, and a day sheet to print |
 | Connect | How to get Messages, Messenger and Facebook Dating in, step by step |
-| Backup | One file with everything, with a passcode if you want. The page itself can be locked with one |
+| Backup | One file with everything, with a passcode if you want. The page itself can be locked with one, and opened with Face ID |
 | Check that it works | Runs the program's own test on your phone |
 
 It keeps what you add on that phone only. Safari may clear a page you have not opened for about a week, the Home Screen one it leaves alone, so add it there or keep a backup.
@@ -66,7 +68,7 @@ None of the three lets another program sign in, so each hands its messages over 
 |---|---|
 | Facebook download (the zip, or the folder once unzipped, JSON or HTML) | Messenger chats, groups and message requests. For Dating, Facebook includes only your own side |
 | Messenger's secure storage download | End-to-end encrypted chats. Messenger makes it on a computer |
-| `live.txt` | New texts and alerts, added by two or three Shortcuts automations. Type `ocrplus connect` for the steps |
+| `live.txt` | New texts and alerts, added by two or three Shortcuts automations. In iOS 27, Shortcuts can build them from a description, which the Connect page has ready to copy. `ocrplus connect` lists the steps |
 | `sms.db` or `chat.db` | The Messages database, from a computer backup without a password, or from a Mac |
 
 One chat that arrives from several places, screenshots included, becomes one chat with each message once. The settings file takes `days`, `my_names` (your name on Facebook, if it is guessed wrong) and `usernames` (`{"Greta Brooks": "greta.b"}` opens that exact Messenger chat).
@@ -78,6 +80,10 @@ It also knows 1,397 lines these apps write themselves: reactions, missed and fin
 - **Paste a screenshot.** Take one, tap Done, then Copy and Delete, open the page and paste.
 - **Voice messages to text.** Pick a sound file or a screen recording. English only. The first use downloads about 55 MB.
 - **From a Shortcut.** Copy to Clipboard, then Open URLs with the page's address. A Shortcut can also hand over words it already read: URL-encode them and open `https://ryanhebert0511.github.io/h/ocr/#text=` followed by the encoded words. The part after `#` stays on the phone. Plain words carry no colours, so who said what is then a guess.
+
+## Tested on
+
+Every release runs through its own checks, then through Chromium and WebKit with an iPhone's screen, then in Mobile Safari on Apple's iPhone 18 Pro simulator with iOS 27.2. A simulator is not a phone: **More, Check that it works** runs the same checks on yours.
 
 ## What it knows
 

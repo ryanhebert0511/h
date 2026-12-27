@@ -24,6 +24,25 @@ export async function unlock(pass) {
   try { if (await unseal(box.check, k) !== "ocrplus") return false; } catch { return false; }
   key = k; return true;
 }
+// Face ID or Touch ID: a passkey made on this phone gives a secret that only comes out after a scan, and that secret unwraps the passcode's key.
+const wrapKey = async (secret) => crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: enc.encode("ocrplus"), info: enc.encode("face") }, await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]), { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+const scan = async (id, salt) => { const c = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: "public-key", id, transports: ["internal"] }], userVerification: "required", timeout: 60000, extensions: { prf: { eval: { first: salt } } } } }), r = c.getClientExtensionResults().prf?.results?.first; if (!r) throw new Error("this phone's passkey can't hold a secret"); return new Uint8Array(r); };
+export const canFace = async () => { try { return !!window.PublicKeyCredential && !!base && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; } };
+export const hasFace = () => !!box?.face;
+export async function faceOn(pass) {
+  const raw = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: box.salt, iterations: box.rounds }, await crypto.subtle.importKey("raw", enc.encode(pass.normalize("NFKC")), "PBKDF2", false, ["deriveBits"]), 256)), k = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  try { await unseal(box.check, k); } catch { throw new Error("That's not the passcode"); }
+  const user = crypto.getRandomValues(new Uint8Array(16)), c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: "OCR Plus", id: location.hostname }, user: { id: user, name: "OCR Plus on this phone", displayName: "OCR Plus on this phone" }, pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }], authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "preferred", userVerification: "required" }, timeout: 60000, extensions: { prf: {} } } });
+  if (c.getClientExtensionResults().prf?.enabled === false) throw new Error("This phone's passkey can't hold a secret");
+  const id = new Uint8Array(c.rawId), salt = crypto.getRandomValues(new Uint8Array(32)), w = await wrapKey(await scan(id, salt)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const next = { ...box, face: { id, salt, iv, key: new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, w, raw)) } };
+  await run("readwrite", (s) => s.put(next, "lock")); box = next;
+}
+export async function faceOff() { const { face, ...next } = box; await run("readwrite", (s) => s.put(next, "lock")); box = next; }
+export async function faceOpen() {
+  const f = box.face, w = await wrapKey(await scan(f.id, f.salt)), raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: f.iv }, w, f.key), k = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+  if (await unseal(box.check, k) !== "ocrplus") throw new Error("that didn't open it"); key = k; return true;
+}
 export async function get(name, other) {
   const v = base ? await run("readonly", (s) => s.get(name)) : mem.get(name);
   if (v === undefined) return other;
