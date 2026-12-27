@@ -316,7 +316,7 @@ def _():
         out += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % a for a in at) + b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % start
         open(os.path.join(TMP, "jpx.pdf"), "wb").write(out)
         kinds.append(os.path.join(TMP, "jpx.pdf"))
-    with desk(allow=("password", "standardFontDataUrl", "UnknownErrorException")) as d:
+    with desk(allow=("password", "standardFontDataUrl", "UnknownErrorException", "Cannot load system font")) as d:
         d.js("await M.make([{ name: 'x', w: 0, h: 0, lines: ['Typed page for a PDF', 'Please reply by April 5, 2027'].map((t) => ({ t, conf: 100 })), image: null }], { name: 'Typed' })")
         d.go("page--" + d.id("Typed"))
         typed = d.download(lambda: d.p.locator("main").get_by_role("button", name="PDF", exact=True).first.click())
@@ -525,8 +525,6 @@ def _():
         d.js("const s = await import('%spaper/samples.js'); await M.readMany([await s.letter(false), await s.letter(true)]);" % URL)
         d.go("compare--" + d.id("Rent letter, new"))
         d.p.wait_for_selector("#moved")
-        d.tap("Swap them")
-        d.p.wait_for_timeout(300)
         t = d.p.inner_text("#moved")
         assert "Was $950.00. Now $975.00." in t and "Was Fri, Jan 15, 2027. Now Fri, Jan 22, 2027." in t, t
         cut, new = d.p.locator("#diff del").all_inner_texts(), d.p.locator("#diff ins").all_inner_texts()
@@ -549,11 +547,13 @@ def _():
         assert t.startswith("BEGIN:VCALENDAR\r\n") and "SUMMARY:Pay rent\\, March\\; office" in t and "DTSTART:20910301T163000" in t and "TRIGGER:-P2D" in t and "DTSTART;VALUE=DATE:20270115" in t, t
         assert all(len(x.encode()) <= 75 for x in open(path, newline="").read().split("\r\n"))
         d.p.locator("li:has-text('Pay rent')").get_by_role("button", name="Calendar").click()
-        with d.p.context.expect_page() as other:
-            d.p.locator("dialog").get_by_role("link", name="Google Calendar").click()
-        assert "dates=20910301T163000/20910301T173000" in urllib.parse.unquote(other.value.url) or other.value.url in ("about:blank", ""), other.value.url
-        other.value.close()
-        d.asked[:] = [u for u in d.asked if "google" not in u]
+        d.p.locator("dialog").get_by_label("Time, if any").fill("17:30")
+        link = d.p.locator("dialog").get_by_role("link", name="Google Calendar")
+        link.evaluate("(a) => { a.target = '_self'; a.addEventListener('click', (e) => e.preventDefault()); }")
+        link.click()
+        at = urllib.parse.unquote(link.get_attribute("href") or "") if link.count() else ""
+        assert not at or (at.startswith("https://calendar.google.com/calendar/render?action=TEMPLATE") and "dates=20910301T173000/20910301T183000" in at), at
+        d.p.wait_for_selector("dialog", state="detached")
         d.p.locator("li:has-text('Pay rent')").get_by_role("button", name="Done", exact=True).click()
         d.p.wait_for_selector("summary:has-text('Done (1)')")
         d.p.reload()

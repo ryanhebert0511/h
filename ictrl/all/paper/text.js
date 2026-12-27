@@ -138,6 +138,12 @@ export function receipt(lines) {
   r.spend = (SPEND.find((s) => s[1].test(r.store)) || SPEND.find((s) => s[1].test(t)) || ["Other"])[0];
   return r;
 }
+// The same, for lines some of which have a second reading (alts[i], or ""): when the sum doesn't come out, the readings with which it does are taken.
+export function receiptOf(lines, alts) {
+  const r = receipt(lines), open = alts.map((a, i) => a ? i : -1).filter((i) => i >= 0).slice(0, 8); r.swapped = []; if (r.adds === true || !open.length) return r;
+  const ways = Array.from({ length: (1 << open.length) - 1 }, (_, n) => n + 1).sort((a, b) => a.toString(2).replace(/0/g, "").length - b.toString(2).replace(/0/g, "").length || a - b);
+  for (const way of ways) { const on = open.filter((_, k) => way >> k & 1), x = receipt(lines.map((l, i) => on.includes(i) ? alts[i] : l)); if (x.adds === true) return { ...x, swapped: on }; } return r;
+}
 // {months: [[yyyy-mm, sum]], stores: [[name, sum, count]], kinds: ..., total, count}
 export function spending(list) {
   const by = (f) => { const m = new Map(); for (const r of list) { if (typeof r.total !== "number") continue; const k = f(r); if (!k) continue; const o = m.get(k) || [k, 0, 0]; o[1] += r.total; o[2]++; m.set(k, o); } return [...m.values()].map((o) => [o[0], Math.round(o[1] * 100) / 100, o[2]]); };

@@ -11,9 +11,12 @@ export async function open() {
 }
 export const kept = () => !!base;
 const tx = (name, mode) => base.transaction(name, mode).objectStore(name);
-export const get = async (name, key) => base ? done(tx(name, "readonly").get(key)) : mem[name].get(key);
+// Files are kept as plain bytes with their type: Safari's private tabs refuse to keep Blobs.
+const open_ = (v) => v?.bytes instanceof ArrayBuffer ? new Blob([v.bytes], { type: v.type }) : v;
+export const get = async (name, key) => open_(base ? await done(tx(name, "readonly").get(key)) : mem[name].get(key));
 export async function put(name, key, value) {
   if (!base) { mem[name].set(key, value); return; }
+  if (value instanceof Blob) value = { type: value.type, bytes: await value.arrayBuffer() };
   await new Promise((yes, no) => { const t = base.transaction(name, "readwrite"); t.objectStore(name).put(value, key); t.oncomplete = () => yes(); t.onerror = t.onabort = () => no(t.error?.name === "QuotaExceededError" ? new Error("This phone gives the page no more room. Save a backup, then delete some pages.") : t.error || new Error("It wasn't saved.")); });
 }
 export const del = async (name, key) => base ? done(tx(name, "readwrite").delete(key)) : void mem[name].delete(key);

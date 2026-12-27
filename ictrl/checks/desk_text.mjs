@@ -12,6 +12,8 @@ eq("dates: not dates", isos("13/45/2026 1.2.3 10-15 225-555-0142 February 30, 20
 eq("dates: a space the reader lost", isos("from February 1,2027 to Jan.5, 2028 or 3 March,2029 not May 12027"), ["2027-02-01", "2028-01-05", "2029-03-03"]);
 { const slip = (tax, two = "WOOD SCREWS 5.25") => { const r = T.receipt(["Bayou Hardware", "11/08/2026", "PAINT BRUSH 6.49", two, "SUBTOTAL 11.74", tax, "TOTAL 12.86", "VISA ending in 4242"]); return [r.tax, r.items.length, r.adds]; };
   eq("receipt: a lost point comes back only when the sum proves it", [slip("TAX 1.12"), slip("TAX 112"), slip("TAX 118"), slip("TAX 1.12", "WOOD SCREWS 525")], [[1.12, 2, true], [1.12, 2, true], [null, 2, false], [1.12, 2, true]]); }
+{ const l = ["Bayou Hardware", "11/08/2026", "PAINT BRUSH 6.49", "WOOD SCREWS 9.25", "SUBTOTAL 1.74", "TAX 1.72", "TOTAL 12.86"], r = T.receiptOf(l, ["", "", "", "WOOD SCREWS 5.25", "SUBTOTAL 11.74", "TAX 1.12", "TOTAL 72.86"]), no = T.receiptOf(l, ["", "", "", "", "SUBTOTAL 11.74", "", ""]);
+  eq("receipt: of two readings, those the sum proves", [r.adds, r.swapped, r.items[1].price, r.tax, no.adds, no.swapped], [true, [3, 5], 5.25, 1.12, false, []]); }
 eq("dates: no year", [isos("Due March 3"), isos("Due March 3", 2026), isos("May 5 people", 2026)], [[], ["2026-03-03"], ["2026-05-05"]]);
 eq("times", T.times("9:30 AM to 5 p.m., 13:05, 25:00, 12 am, 1:23:45"), ["09:30", "17:00", "13:05", "00:00"]);
 eq("amounts", T.amounts("$1,234.50 and -$5.00, 12.99 (3.4%) 10.5 1.2.3 12/05/2026 $7").map((a) => a.value), [1234.5, -5, 12.99, 7]);

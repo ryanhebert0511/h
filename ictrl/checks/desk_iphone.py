@@ -61,7 +61,10 @@ class Site(http.server.SimpleHTTPRequestHandler):
         print("  ", json.dumps(said)[:400], flush=True)
         if "shot" in said:
             path = os.path.join(OUT, "%02d-%s" % (sum("shot" in x for x in SAID), said["shot"]))
-            subprocess.run(["xcrun", "simctl", "io", PHONE, "screenshot", path + ".png"], capture_output=True, timeout=60)
+            try:  # a slow Mac can miss a picture; that says nothing about the page
+                subprocess.run(["xcrun", "simctl", "io", PHONE, "screenshot", path + ".png"], capture_output=True, timeout=120)
+            except subprocess.TimeoutExpired:
+                print("   (no picture of this one)")
             subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "55", "--resampleWidth", "400", path + ".png", "--out", path + ".jpg"], capture_output=True)
         self.send_response(204)
         self.end_headers()
@@ -85,6 +88,7 @@ PHONE = phone["udid"]
 print("iPhone simulator: %s, iOS %s" % (phone["name"], ".".join(map(str, version(runtime)))), flush=True)
 sim("boot", PHONE)
 sim("bootstatus", PHONE, "-b", timeout=900)
+time.sleep(20)  # the first minute after starting is the slowest
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 url = "http://localhost:%d/h/" % server.server_port

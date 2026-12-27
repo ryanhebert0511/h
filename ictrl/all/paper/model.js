@@ -19,10 +19,15 @@ export const spendOf = (doc) => doc.receipt;
 // Works out what the words of a page mean. What the person already corrected or ticked off stays.
 export function understand(doc, kind) {
   const lines = linesOf(doc); if (kind) doc.kind = kind; else if (!doc.kind) doc.kind = T.kindOf(lines);
-  if (doc.kind === "Receipt" && !doc.receipt?.fixed) doc.receipt = T.receipt(lines); if (doc.kind !== "Receipt") delete doc.receipt;
+  if (doc.kind === "Receipt" && !doc.receipt?.fixed) { doc.receipt = sums(doc, lines); } if (doc.kind !== "Receipt") delete doc.receipt;
   if (doc.kind === "Form" && !doc.form?.fixed) doc.form = { list: T.formAnswers(lines).map(({ q, a }) => ({ q, a })) };
   if (doc.kind === "Chat" && !doc.chat?.fixed) { const c = T.mergeChats(doc.pages.map((p) => T.bubbles(p.lines.filter((l) => l.box), p.w, p.h))); doc.chat = { name: doc.chat?.name || "", messages: c.messages, joined: c.joined, gaps: c.gaps }; }
   const old = doc.due || []; doc.due = doc.kind === "Chat" ? [] : T.deadlines(lines, yearOf(doc)).filter((d, i, all) => all.findIndex((x) => x.iso === d.iso && x.what === d.what) === i).map(({ iso, time, what }) => ({ iso, time, what, done: !!old.find((o) => o.iso === iso && o.what === what)?.done })); return doc;
+}
+// A receipt's lines with their second readings; where the sum shows which was right, the words themselves are put right too.
+function sums(doc, lines) {
+  const all = doc.pages.flatMap((p) => p.lines), { swapped, ...r } = T.receiptOf(lines, all.map((l) => l.words?.some((w) => w.alt) ? l.words.map((w) => w.alt || w.t).join(" ") : ""));
+  for (const i of swapped) { for (const w of all[i].words) if (w.alt) { [w.t, w.alt] = [w.alt, w.t]; w.conf = 90; } all[i].t = T.tidy(all[i].words.map((w) => w.t).join(" ")); } return r;
 }
 export async function make(pages, more = {}) {
   const doc = { id: newId(), name: more.name || pages[0]?.name || "Page", added: new Date().toISOString(), kind: more.kind || "", tags: more.tags || [], note: "", hash: more.hash || [], taken: more.taken || "", demo: !!S.demo, pages: [] };

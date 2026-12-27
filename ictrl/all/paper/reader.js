@@ -68,12 +68,25 @@ const box = (b) => [b.x0, b.y0, b.x1, b.y1];
 export async function recognize(src, how, note) { // [{t, conf, box, words}] in the dots of `src`
   const w = await ready(note), made = prepared(src, how), light = patches(made.canvas), passes = light ? 2 : 1, out = await sweep(w, made.canvas, (p) => note?.(null, p / passes));
   const over = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 4 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > (Math.min(a[3] - a[1], b[3] - b[1])) * 0.4;
-  if (light) for (const l of await sweep(w, light, (p) => note?.(null, (1 + p) / passes))) { const sure = l.words.reduce((s, x) => s + x.conf, 0) / l.words.length; if (sure < 55 || !l.words.some((x) => /[A-Za-z0-9]{2}|^[AIai]$/.test(x.t))) continue; for (const o of out) o.words = o.words.filter((x) => !(l.words.some((y) => over(x.box, y.box)) && x.conf <= sure + 5)); if (!out.some((o) => o.words.some((x) => l.words.some((y) => over(x.box, y.box))))) out.push(l); }
+  if (light) for (const l of await sweep(w, light, (p) => note?.(null, (1 + p) / passes))) { const sure = l.words.reduce((s, x) => s + x.conf, 0) / l.words.length; if (sure < 55 || !l.words.some((x) => /[A-Za-z0-9]{2}|^[AIai]$/.test(x.t))) continue; for (const o of out) o.words = o.words.filter((x) => !(l.words.some((y) => over(x.box, y.box)) && x.conf <= sure + 5)); if (!out.some((o) => o.words.some((x) => l.words.some((y) => over(x.box, y.box))))) out.push({ ...l, on: light }); }
   if (missed(made.canvas, [...out.flatMap((l) => l.words.map((x) => x.box)), ...(light?.rects || [])])) { if (worker !== w) throw new Error("Stopped."); await w.setParameters({ tessedit_pageseg_mode: "4" }); try { for (const l of await sweep(w, made.canvas, () => {})) { const sure = l.words.reduce((s, x) => s + x.conf, 0) / l.words.length; if (sure >= 30 && l.words.some((x) => /[A-Za-z0-9]{3}/.test(x.t)) && !out.some((o) => o.words.some((x) => l.words.some((y) => over(x.box, y.box))))) out.push(l); } } finally { if (worker === w) await w.setParameters({ tessedit_pageseg_mode: "6" }); } }
+  await twice(w, made.canvas, out);
   const back = ([x0, y0, x1, y1]) => { const s = made.scale; if (made.turn === 0) return [x0 / s, y0 / s, x1 / s, y1 / s]; if (made.turn === 180) return [(made.w - x1) / s, (made.h - y1) / s, (made.w - x0) / s, (made.h - y0) / s]; return made.turn === 90 ? [y0 / s, (made.h - x1) / s, y1 / s, (made.h - x0) / s] : [(made.w - y1) / s, x0 / s, (made.w - y0) / s, x1 / s]; };
-  return out.filter((l) => l.words.some((x) => /[\p{L}\p{N}]/u.test(x.t)) || l.words.map((x) => x.t).join("").length > 2).sort((a, b) => a.words[0].box[1] - b.words[0].box[1]).map(({ words }) => { const ws = words.map((x, i) => ({ t: mend(x.t, words[i - 1]?.t, words[i + 1]?.t), conf: x.conf, box: back(x.box).map(Math.round) })); return lineOf(ws); });
+  return out.filter((l) => l.words.some((x) => /[\p{L}\p{N}]/u.test(x.t)) || l.words.map((x) => x.t).join("").length > 2).sort((a, b) => a.words[0].box[1] - b.words[0].box[1]).map(({ words }) => { const ws = words.map((x, i) => ({ t: mend(x.t, words[i - 1]?.t, words[i + 1]?.t), conf: x.conf, box: back(x.box).map(Math.round), ...(x.alt ? { alt: x.alt } : {}) })); return lineOf(ws); });
 }
 const mend = (t, before = "", after = "") => /^[|l]$/.test(t) && (/^[a-z]/.test(after) || /^[a-z]+$/i.test(before)) ? "I" : t.replace(/^\|(?=['\u2019][a-z])/, "I").replace(/^([Ii])tis$/, "$1t is"); // what this reader often gets wrong
+// Numbers are read a second time, at another size: a digit that comes out differently is marked as doubtful and keeps both readings (alt).
+const plain = (t) => t.replace(/^[^\w$(]+|[^\w%)]+$/g, "").replace(/\s/g, ""), shaped = (t) => /^\(?-?\$?\d{1,3}(,?\d{3})*\.\d\d\)?$|^\d{1,2}([/-])\d{1,2}\2(\d{2}|\d{4})$|^(\(?[2-9]\d\d\)?[-.]?)?[2-9]\d\d[-.]\d{4}$/.test(t);
+async function twice(w, page, out) {
+  const rows = out.filter((l) => l.words.some((x) => /\d/.test(x.t))).slice(0, 90); if (!rows.length || worker !== w) return;
+  const tall = rows.map((l) => Math.max(...l.words.map((x) => x.box[3])) - Math.min(...l.words.map((x) => x.box[1]))).sort((a, b) => a - b)[rows.length >> 1], r = tall > 42 ? 0.7 : 1.5, at = []; let y = 10;
+  for (const l of rows) { const y0 = Math.min(...l.words.map((x) => x.box[1])), y1 = Math.max(...l.words.map((x) => x.box[3])), pad = (y1 - y0) * 0.22, top = Math.max(0, y0 - pad), h = Math.min(page.height, y1 + pad) - top; at.push([y, h * r, top, h]); y += h * r + tall * r * 0.5; }
+  const c = canvas(page.width * r, y + 10), p = pen(c); p.fillStyle = "#fff"; p.fillRect(0, 0, c.width, c.height); p.imageSmoothingQuality = "high"; rows.forEach((l, i) => { const [ty, th, top, h] = at[i]; p.drawImage(l.on || page, 0, top, page.width, h, 0, ty, page.width * r, th); });
+  const again = (await sweep(w, c, () => {})).flatMap((l) => l.words.map((x) => { const mid = (x.box[1] + x.box[3]) / 2, i = at.findIndex(([ty, th]) => mid > ty + th * 0.2 && mid < ty + th * 0.8); return { i, t: x.t, conf: x.conf, x0: x.box[0] / r, x1: x.box[2] / r }; }));
+  rows.forEach((l, i) => { for (const x of l.words) { if (!/\d/.test(x.t)) continue; const [x0, , x1] = x.box, same = again.filter((q) => q.i === i && Math.min(q.x1, x1) - Math.max(q.x0, x0) > Math.min(q.x1 - q.x0, x1 - x0) * 0.5); if (!same.length) { x.conf = Math.min(x.conf, 60); continue; }
+    const t = same.map((q) => q.t).join(""), conf = Math.min(...same.map((q) => q.conf)); if (plain(t) === plain(x.t)) { x.conf = Math.max(x.conf, conf); continue; } if (same.some((q) => q.x0 < x0 - (x1 - x0) * 0.4 || q.x1 > x1 + (x1 - x0) * 0.4) || !/\d/.test(t)) { x.conf = Math.min(x.conf, 60); continue; } // the two readings cut the words differently
+    const better = shaped(plain(t)) !== shaped(plain(x.t)) ? shaped(plain(t)) : conf > x.conf + 2; [x.t, x.alt] = better ? [t, x.t] : [x.t, t]; x.conf = Math.min(x.conf, conf, 60); } });
+}
 async function sweep(w, whole, note) { // a tall screenshot is read in pieces that overlap
   const H = whole.height, step = 3000, out = [], pieces = []; if (H <= 4200) pieces.push([0, H]); else for (let y = 0; y < H; y += step - 200) { pieces.push([y, Math.min(H, y + step)]); if (y + step >= H) break; }
   for (let i = 0; i < pieces.length; i++) {
@@ -94,7 +107,8 @@ export function inRows(lines) {
   return rows.map((r) => r.parts.length === 1 ? r.parts[0] : lineOf(r.parts.sort((a, b) => a.box[0] - b.box[0]).flatMap((p) => p.words)));
 }
 let pdfLib = null;
-async function pdf(data) { if (!pdfLib) { pdfLib = await import(here + "pdf.min.mjs"); pdfLib.GlobalWorkerOptions.workerSrc = here + "pdf.worker.min.mjs"; } return pdfLib.getDocument({ data, isEvalSupported: false, disableAutoFetch: true, wasmUrl: here + "pdf/" }).promise; }
+// Safari's own image decoder leaves the first scanned picture out, so PDF.js uses its own.
+async function pdf(data) { if (!pdfLib) { pdfLib = await import(here + "pdf.min.mjs"); pdfLib.GlobalWorkerOptions.workerSrc = here + "pdf.worker.min.mjs"; } return pdfLib.getDocument({ data, isEvalSupported: false, isImageDecoderSupported: false, disableAutoFetch: true, wasmUrl: here + "pdf/" }).promise; }
 // One file as pages: [{name, w, h, lines, image: Blob}]
 export async function readFile(file, how, note, stopped = () => false) {
   const name = file.name || "picture"; note?.(name, 0);
