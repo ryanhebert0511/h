@@ -1,3 +1,10 @@
 {
-  "ictrl-ocr": {"version": "2.0", "sha256": "f7ec5a8d5904a274efdf3b6d960988256d988b886aaed1a1eade5a02e5995e5b"}
+  "ictrl-ocr": {
+    "version": "2.1",
+    "sha256": "e96ab8e396ff0e144367173cfd8af85f48ad895a6f8622f960a372f212e0d6e2"
+  },
+  "mytools": {
+    "version": "2.0",
+    "sha256": "f2c877ae874b0fd4670808d6f0fe053946718bd0202275f6acfb8d8e32d09aa6"
+  }
 }

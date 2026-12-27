@@ -1,0 +1,45 @@
+# Paper Desk in Safari's engine, and in Mobile Safari on an iPhone simulator.
+# Only when asked for by hand, or on the branch where it is worked on. Never on a schedule.
+name: Paper Desk in Safari
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ictrl-next]
+    paths:
+      - "ictrl/all/**"
+      - "ictrl/checks/desk_*"
+      - ".github/workflows/ictrl-desk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  safari:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: engine, on: ubuntu-24.04 }
+          - { part: iphone, on: macos-26 }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 45
+    steps:
+      - name: This repository, at the commit that started the run
+        run: |
+          git init --quiet .
+          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet FETCH_HEAD
+      - name: Every check in Safari's engine
+        if: matrix.part == 'engine'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv" && . "$RUNNER_TEMP/venv/bin/activate"
+          pip install --quiet playwright pillow openpyxl python-docx
+          playwright install --with-deps webkit > /dev/null
+          sudo apt-get install -y -qq poppler-utils qpdf > /dev/null
+          BROWSER=webkit python ictrl/checks/desk_checks.py
+      - name: Mobile Safari on an iPhone simulator
+        if: matrix.part == 'iphone'
+        run: |
+          xcodebuild -version; xcrun simctl list runtimes | grep iOS
+          python3 ictrl/checks/desk_iphone.py "$RUNNER_TEMP/pictures" --log-pictures

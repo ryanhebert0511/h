@@ -1,0 +1,15 @@
+{
+  "name": "Paper Desk",
+  "short_name": "Paper Desk",
+  "description": "Read, search, compare, black out and prove what is on paper and on your screen.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef1f8",
+  "theme_color": "#ffe45c",
+  "icons": [
+    { "src": "paper/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "paper/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
