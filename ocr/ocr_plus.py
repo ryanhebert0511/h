@@ -36,7 +36,7 @@ import zipfile
 import zlib
 from difflib import SequenceMatcher
 
-VERSION = "3.2.0"
+VERSION = "4.0.0"
 BASE = os.path.dirname(os.path.abspath(globals().get("__file__", "ocr_plus.py")))
 APP_DEFAULT = "Facebook Dating"
 ME, HER, UNK, SYS = "ME", "HER", "?", "SYSTEM"
