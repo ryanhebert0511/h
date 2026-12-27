@@ -32,7 +32,7 @@ li{margin:.3rem 0}
 .note{color:var(--muted);font-size:.92rem}
 .warn{border-left:4px solid var(--warn);padding-left:.75rem}
 .fp{word-break:break-all;font:.8rem ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
-#said{min-height:1.4em;color:var(--good);font-size:.92rem}
+#said,.said{min-height:1.4em;color:var(--good);font-size:.92rem}
 footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
 </style>
 </head>
@@ -47,11 +47,11 @@ footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
 <h2 id="s1">Install</h2>
 <p>On your iPhone, with <a href="https://apps.apple.com/app/id1473805438">a-Shell</a> installed, tap the button. a-Shell opens and installs oprun by itself.</p>
 <a class="btn" id="install" href="ashell:curl%20-fsSL%20https%3A%2F%2Fryanhebert0511.github.io%2Fh%2Foprun%2Finstall.sh%20%7C%20sh">Install oprun in a-Shell</a>
-<p class="note">If the button does nothing, copy this line and paste it into a-Shell:</p>
+<p class="note">If the button does nothing, open this page in Safari and tap it there, or copy this line and paste it into a-Shell:</p>
 <pre><code id="line">curl -fsSL https://ryanhebert0511.github.io/h/oprun/install.sh | sh</code></pre>
 <button class="btn quiet" type="button" data-copy="line">Copy the line</button>
 <p id="said" role="status" aria-live="polite"></p>
-<p class="note">The last thing a-Shell prints should start with <code>oprun 2 is installed</code>. Tap again any time to update.</p>
+<p class="note">Look for the line <code>oprun 2 is installed</code>, or <code>oprun 2 is updated</code> if you had it already. A few tips print below it. If you don't see that line, tap again. Your old copy is safe until a new one has passed.</p>
 </div></div>
 </section>
 
@@ -68,12 +68,26 @@ footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
 <section aria-labelledby="s3">
 <div class="step"><span class="num" aria-hidden="true">3</span><div>
 <h2 id="s3">Run a script with the key</h2>
-<p>Put the key's name first, then your script. Copy the key when oprun asks.</p>
-<pre><code>python3 ~/Documents/oprun.py ANTHROPIC_API_KEY myscript.py</code></pre>
+<p>Put the key's name first, then the full path to your script. Copy the key when oprun asks.</p>
+<pre><code>python3 ~/Documents/oprun.py ANTHROPIC_API_KEY ~/Documents/myscript.py</code></pre>
 <p>It works for other keys too. Change the name:</p>
-<pre><code>python3 ~/Documents/oprun.py RESEND_API_KEY myscript.py</code></pre>
+<pre><code>python3 ~/Documents/oprun.py RESEND_API_KEY ~/Documents/myscript.py</code></pre>
+<p class="note">Keep the <code>~/Documents/</code> part. The buttons on this page leave a-Shell in another folder, where the short name alone is not found.</p>
 <p class="note">If a-Shell cannot read the clipboard, add <code>--paste</code> right after <code>oprun.py</code> and paste the key by hand. It will show on screen, so type <code>clear</code> afterward.</p>
 </div></div>
+</section>
+
+<section aria-labelledby="s6">
+<h2 id="s6">Make it quicker</h2>
+<ul>
+<li><b>One-tap copy in 1Password.</b> Open the key, touch and hold its field and choose <b>Pin to Home</b>. After that you copy it from 1Password's Home tab. (<a href="https://support.1password.com/copy-passwords">1Password's steps</a>)</li>
+<li><b>Copy it last.</b> 1Password clears the clipboard after 90 seconds unless you turn that off. If oprun says there is no text to use, copy the key again.</li>
+<li><b>Fewer Allow Paste questions.</b> After iOS has asked once: Settings, Apps, a-Shell, Paste from Other Apps, <b>Allow</b>. The trade-off is that any a-Shell script can then read your clipboard without asking.</li>
+<li><b>A Home Screen button.</b> In Apple's Shortcuts app, make a shortcut with one <b>Open URLs</b> action, paste the link below into it, then choose <b>Add to Home Screen</b>.</li>
+</ul>
+<pre><code id="link">ashell:python3%20~%2FDocuments%2Foprun.py%20--check%20ANTHROPIC_API_KEY</code></pre>
+<button class="btn quiet" type="button" data-copy="link" data-said="said2" data-into="the Open URLs action">Copy the link</button>
+<p id="said2" class="said" role="status" aria-live="polite"></p>
 </section>
 
 <section aria-labelledby="s4">
@@ -81,11 +95,22 @@ footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
 <ul>
 <li>Keeps the key in memory for that one run, then takes it back.</li>
 <li>Never prints the key and never writes it to a file.</li>
-<li>Replaces the clipboard with harmless text after reading the key.</li>
+<li>Replaces the clipboard with harmless text after reading the key, and tells you if it could not.</li>
 <li>Refuses text that cannot be the key: a link, several lines, a Claude Admin key, or a key cut short.</li>
 </ul>
 <p class="warn">The script you run can still print or save the key. oprun stops <code>claudekey.py</code> with nothing after it for that reason, because that command saves the key on the phone. Never paste a key into a chat.</p>
 <p class="note">Need a Claude key first, or want it saved for every a-Shell window? Use <a href="../claudekey/">claudekey</a>.</p>
+</section>
+
+<section aria-labelledby="s7">
+<h2 id="s7">If something goes wrong</h2>
+<ul>
+<li><code>Not an actual shell</code>: this a-Shell is too old for the install line. Update a-Shell, or paste the line below, which needs no shell. It skips the fingerprint check.</li>
+<li><code>can't open file ... oprun.py</code>: oprun is not installed yet. Do step 1.</li>
+<li><code>there is no file at ...</code>: give the full path to your script, as in step 3.</li>
+<li><code>does not match its fingerprint</code>: the site changed a moment ago. Wait ten minutes and tap Install again.</li>
+</ul>
+<pre><code>curl -fsSL https://ryanhebert0511.github.io/h/oprun/oprun.py -o ~/Documents/oprun.py</code></pre>
 </section>
 
 <section aria-labelledby="s5">
@@ -104,8 +129,6 @@ footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
 </main>
 <script>
 (function () {
-  var said = document.getElementById("said");
-  function tell(text) { if (said) { said.textContent = text; } }
   function fallback(text) {
     var box = document.createElement("textarea");
     box.value = text; box.setAttribute("readonly", ""); box.style.position = "fixed"; box.style.opacity = "0";
@@ -119,8 +142,10 @@ footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
     var button = event.target.closest ? event.target.closest("[data-copy]") : null;
     if (!button) { return; }
     var text = document.getElementById(button.getAttribute("data-copy")).textContent;
-    var good = function () { tell("Copied. Paste it into a-Shell."); };
-    var bad = function () { tell("Could not copy. Press and hold the line to copy it."); };
+    var said = document.getElementById(button.getAttribute("data-said") || "said");
+    var into = button.getAttribute("data-into") || "a-Shell";
+    var good = function () { said.textContent = "Copied. Paste it into " + into + "."; };
+    var bad = function () { said.textContent = "Could not copy. Press and hold the text to copy it."; };
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(good, function () { if (fallback(text)) { good(); } else { bad(); } });
     } else if (fallback(text)) { good(); } else { bad(); }

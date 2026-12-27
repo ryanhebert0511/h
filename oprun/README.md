@@ -14,8 +14,11 @@ Install, typed or pasted into a-Shell:
 Use:
 
     python3 ~/Documents/oprun.py --check ANTHROPIC_API_KEY
-    python3 ~/Documents/oprun.py ANTHROPIC_API_KEY myscript.py
-    python3 ~/Documents/oprun.py --paste ANTHROPIC_API_KEY myscript.py
+    python3 ~/Documents/oprun.py ANTHROPIC_API_KEY ~/Documents/myscript.py
+    python3 ~/Documents/oprun.py --paste ANTHROPIC_API_KEY ~/Documents/myscript.py
+
+Keep the full `~/Documents/` paths: a tapped `ashell:` link leaves a-Shell in
+another folder.
 
 Status: tool version 2. Tested on Linux only. Not yet run on an iPhone.
 

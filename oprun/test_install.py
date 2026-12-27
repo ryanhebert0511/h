@@ -19,6 +19,7 @@ import urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 SITE = "https://ryanhebert0511.github.io/h/oprun"
 LINE = "curl -fsSL %s/install.sh | sh" % SITE
+OFFLINE = "http://127.0.0.1:9"
 KEY = "sk-ant-api03-" + "Ab3_-" * 18 + "FAKE"
 SHELLS = [s for s in ("sh", "dash", "bash") if shutil.which(s)]
 
@@ -59,9 +60,17 @@ class Install(unittest.TestCase):
         self.addCleanup(server.shutdown)
         self.base = "http://127.0.0.1:%d" % server.server_address[1]
 
-    def install(self, shell="sh", base=None):
-        """Run the installer the way the pasted line does: the script arrives on sh's stdin."""
+    def install(self, shell="sh", base=None, curl_says=None):
+        """Run the installer the way the pasted line does: the script arrives on sh's stdin.
+        curl_says makes curl do its work but always report that exit code."""
         env = dict(os.environ, HOME=self.home, OP_BASE=base or self.base, no_proxy="127.0.0.1", NO_PROXY="127.0.0.1")
+        if curl_says is not None:
+            tools = tempfile.mkdtemp(dir=self.box)
+            fake = os.path.join(tools, "curl")
+            with open(fake, "w") as handle:
+                handle.write('#!/bin/sh\n"%s" "$@"\nexit %d\n' % (shutil.which("curl"), curl_says))
+            os.chmod(fake, 0o755)
+            env["PATH"] = tools + os.pathsep + env["PATH"]
         env.pop("OPRUN", None)
         done = subprocess.run([shell], input=read("install.sh", "rb"), env=env, cwd=self.box,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120, check=False)
@@ -98,15 +107,10 @@ class Install(unittest.TestCase):
     def test_installed_copy_runs_and_checks_a_key(self):
         self.install()
         tools = os.path.join(self.box, "bin")
-        os.mkdir(tools)
+        self.clipboard(tools)
         clip = os.path.join(self.box, "clip")
         with open(clip, "w") as handle:
             handle.write(KEY)
-        for name, body in (("pbpaste", 'cat "$CLIP"; echo'), ("pbcopy", 'cat > "$CLIP"')):
-            path = os.path.join(tools, name)
-            with open(path, "w") as handle:
-                handle.write("#!/bin/sh\n%s\n" % body)
-            os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
         env = dict(os.environ, HOME=self.home, CLIP=clip, PATH=tools + os.pathsep + os.environ["PATH"])
         tool = os.path.join(self.docs, "oprun.py")
         done = subprocess.run([sys.executable, tool, "--check", "ANTHROPIC_API_KEY"], env=env, cwd=self.box,
@@ -143,22 +147,19 @@ class Install(unittest.TestCase):
         code, out = self.install()
         self.assertEqual(self.files(), ["oprun.py"], out)
         self.assertEqual(slurp(os.path.join(self.docs, "oprun.py")), "print('old')\n")
-        self.assertEqual(out.splitlines()[-2:], ["The download failed, so nothing was changed.",
-                                                 "Check the internet connection, then paste the line again."])
+        self.failed_cleanly(out)
         self.assertNotIn("is installed", out)
 
     def test_missing_helper_on_the_site(self):
         os.remove(os.path.join(self.web, "finish.py"))
         code, out = self.install()
         self.assertEqual(self.files(), [], out)
-        self.assertEqual(out.splitlines()[-2:], ["The download failed, so nothing was changed.",
-                                                 "Check the internet connection, then paste the line again."])
+        self.failed_cleanly(out)
 
     def test_site_unreachable(self):
-        code, out = self.install(base="http://127.0.0.1:9")
+        code, out = self.install(base=OFFLINE)
         self.assertEqual(self.files(), [], out)
-        self.assertEqual(out.splitlines()[-2:], ["The download failed, so nothing was changed.",
-                                                 "Check the internet connection, then paste the line again."])
+        self.failed_cleanly(out)
 
     def test_no_documents_folder_uses_home(self):
         shutil.rmtree(self.docs)
@@ -172,6 +173,75 @@ class Install(unittest.TestCase):
                 handle.write("junk")
         code, out = self.install()
         self.assertEqual((code, self.files()), (0, ["oprun.py"]), out)
+
+    def test_wrong_failure_code_from_curl_does_not_stop_a_good_install(self):
+        code, out = self.install(curl_says=1)
+        self.assertEqual((code, self.files()), (0, ["oprun.py"]), out)
+        self.assertIn("oprun 2 is installed", out)
+
+    def test_wrong_success_code_from_curl_does_not_hide_a_failure(self):
+        for name in ("oprun.py", "oprun.new", "oprun-finish.py"):
+            with open(os.path.join(self.docs, name), "w") as handle:
+                handle.write("print('old')\n")
+        code, out = self.install(base=OFFLINE, curl_says=0)
+        self.assertEqual(self.files(), ["oprun.py"], out)
+        self.assertEqual(slurp(os.path.join(self.docs, "oprun.py")), "print('old')\n")
+        self.failed_cleanly(out)
+
+    def failed_cleanly(self, out):
+        lines = [l for l in out.splitlines() if not l.startswith("curl: ") and "retry" not in l]
+        self.assertEqual(lines, ["Downloading oprun 2 ...", "The download failed, so nothing was changed.",
+                                 "Check the internet connection, then paste the line again."])
+
+    def test_leftovers_are_never_used_when_offline(self):
+        for name in ("oprun.new", "oprun-finish.py"):
+            with open(os.path.join(self.docs, name), "w") as handle:
+                handle.write("print('leftover ran')\n")
+        code, out = self.install(base=OFFLINE)
+        self.assertEqual(self.files(), [], out)
+        self.failed_cleanly(out)
+
+    def test_helper_cut_short_anywhere_never_harms_the_old_copy(self):
+        whole = read("finish.py", "rb")
+        good = read("oprun.py", "rb")
+        cuts = [m.end() for m in re.finditer(b"\n", whole)][:-1] + list(range(1, len(whole), 211))
+        tool, new, copy = (os.path.join(self.docs, n) for n in ("oprun.py", "oprun.new", "oprun-finish.py"))
+        for cut in cuts:
+            for path, data in ((tool, b"print('old')\n"), (new, good), (copy, whole[:cut])):
+                with open(path, "wb") as handle:
+                    handle.write(data)
+            subprocess.run([sys.executable, copy, sha(good), self.docs], cwd=self.box, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60, check=False)
+            self.assertIn(slurp(tool, "rb"), (b"print('old')\n", good), cut)
+
+    def test_every_printed_command_works_from_another_folder(self):
+        code, out = self.install()
+        lines = [l.strip() for l in out.splitlines() if l.startswith("  python3 ")]
+        self.assertEqual(len(lines), 2, out)
+        with open(os.path.join(self.docs, "myscript.py"), "w") as handle:
+            handle.write("import os\nprint('ran', len(os.environ['ANTHROPIC_API_KEY']))\n")
+        tools, clip = os.path.join(self.box, "bin"), os.path.join(self.box, "clip")
+        self.clipboard(tools)
+        elsewhere = os.path.join(self.box, "group folder")
+        os.mkdir(elsewhere)
+        env = dict(os.environ, HOME=self.home, CLIP=clip, PATH=tools + os.pathsep + os.environ["PATH"])
+        for line, wanted in zip(lines, ("looks right", "ran %d" % len(KEY))):
+            with open(clip, "w") as handle:
+                handle.write(KEY)
+            done = subprocess.run(["sh", "-c", line], env=env, cwd=elsewhere, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60, check=False)
+            text = done.stdout.decode()
+            self.assertEqual(done.returncode, 0, text)
+            self.assertIn(wanted, text)
+            self.assertNotIn(KEY, text)
+
+    def clipboard(self, tools):
+        os.mkdir(tools)
+        for name, body in (("pbpaste", 'cat "$CLIP"; echo'), ("pbcopy", 'cat > "$CLIP"')):
+            path = os.path.join(tools, name)
+            with open(path, "w") as handle:
+                handle.write("#!/bin/sh\n%s\n" % body)
+            os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
 
     def helper(self, data, *arguments):
         """Run a copy of finish.py directly on a made-up download."""
@@ -242,7 +312,11 @@ class Published(unittest.TestCase):
     def test_page_buttons_run_the_documented_lines(self):
         page = read("index.html")
         links = [urllib.parse.unquote(l[len("ashell:"):]) for l in re.findall(r'href="(ashell:[^"]+)"', page)]
-        self.assertEqual(links, [LINE, "python3 ~/Documents/oprun.py --check ANTHROPIC_API_KEY"])
+        check = "python3 ~/Documents/oprun.py --check ANTHROPIC_API_KEY"
+        self.assertEqual(links, [LINE, check])
+        shortcut = re.search(r'<code id="link">ashell:([^<]+)</code>', page).group(1)
+        self.assertEqual(urllib.parse.unquote(shortcut), check)
+        self.assertRegex(shortcut, r"^[A-Za-z0-9%~_.-]+$")
         self.assertIn('<code id="line">%s</code>' % LINE, page)
         self.assertIn("    " + LINE, read("README.md"))
         self.assertIn("#   " + LINE, read("install.sh"))
@@ -251,10 +325,31 @@ class Published(unittest.TestCase):
     def test_page_loads_nothing_from_other_sites(self):
         page = read("index.html")
         outside = re.findall(r'(?:src|href)="(https?://[^"]+)"', page)
-        self.assertEqual([u for u in outside if not u.startswith("https://apps.apple.com/")], [])
+        self.assertEqual(sorted(outside), ["https://apps.apple.com/app/id1473805438", "https://support.1password.com/copy-passwords"])
         self.assertNotRegex(page, r"<(?:script|link|img|iframe)[^>]+(?:src|href)=\"https?:")
         for name in re.findall(r'href="([\w.]+)"', page):
             self.assertTrue(os.path.isfile(os.path.join(HERE, name)), name)
+
+    def test_every_command_shown_uses_full_paths(self):
+        for name in ("index.html", "README.md"):
+            commands = re.findall(r"(?:<pre><code[^>]*>|^    )(python3 [^<\n]*)", read(name), re.M)
+            commands = [c for c in commands if "test_" not in c]
+            self.assertGreaterEqual(len(commands), 3, name)
+            for command in commands:
+                for word in command.split():
+                    if word.endswith(".py"):
+                        self.assertTrue(word.startswith("~/Documents/"), command)
+
+    def test_every_copy_button_has_its_text_and_its_message(self):
+        page = read("index.html")
+        ids = re.findall(r'\sid="([^"]+)"', page)
+        self.assertEqual(len(ids), len(set(ids)))
+        for button in re.findall(r"<button[^>]+data-copy[^>]+>", page):
+            self.assertIn(re.search(r'data-copy="([^"]+)"', button).group(1), ids)
+            said = re.search(r'data-said="([^"]+)"', button)
+            self.assertIn(said.group(1) if said else "said", ids)
+        for label in re.findall(r'aria-labelledby="([^"]+)"', page):
+            self.assertIn(label, ids)
 
     def test_no_real_looking_key_in_any_file(self):
         for name in sorted(os.listdir(HERE)):

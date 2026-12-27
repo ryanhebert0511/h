@@ -63,7 +63,7 @@ def finish(want, folder):
     if hashlib.sha256(data).hexdigest() != want.strip().lower():
         remove(new)
         print("The download does not match its fingerprint, so it was thrown away.")
-        print("This often means the site was updated a moment ago. Wait five minutes,")
+        print("This often means the site was updated a moment ago. Wait ten minutes,")
         print("then paste the install line again.")
         print(kept)
         return 1
@@ -87,7 +87,8 @@ def finish(want, folder):
     print("  python3 %s --check ANTHROPIC_API_KEY" % where)
     print("")
     print("Run a script with a key, without saving the key:")
-    print("  python3 %s ANTHROPIC_API_KEY myscript.py" % where)
+    # Full path: tapping a link leaves a-Shell in another folder, where a bare name is not found.
+    print("  python3 %s ANTHROPIC_API_KEY %s" % (where, os.path.join(shown(folder), "myscript.py")))
     return 0
 
 
