@@ -1,5 +1,5 @@
 // Pictures, recordings, sound and pages of paper -> words. Python runs in a worker, Tesseract reads the letters, Whisper hears speech. All of it on this phone.
-import { local } from "./core.js?v=c41b181947f8";
+import { local } from "./core.js?v=8bf5c1cd40ef";
 let worker, calls = new Map(), n = 0, ocr, boot;
 export function python(cmd, args = [], move = []) {
   return new Promise((yes, no) => { calls.set(++n, { yes, no }); worker.postMessage({ id: n, cmd, args }, move); });
@@ -8,7 +8,7 @@ export function getReady() {
   boot ??= (async () => {
     // on the very first visit, give the saver a moment to take over so the big files are kept for later
     if (navigator.serviceWorker && !navigator.serviceWorker.controller) await Promise.race([new Promise((k) => navigator.serviceWorker.addEventListener("controllerchange", k, { once: true })), new Promise((k) => setTimeout(k, 2500))]);
-    worker = new Worker("reader.js?v=c41b181947f8", { type: "module" });
+    worker = new Worker("reader.js?v=8bf5c1cd40ef", { type: "module" });
     worker.onmessage = (e) => { const c = calls.get(e.data.id); calls.delete(e.data.id); if (c) "bad" in e.data ? c.no(new Error(e.data.bad)) : c.yes(e.data.ok); };
     worker.onerror = (e) => { calls.forEach((c) => c.no(new Error(e.message || "the reader could not start"))); calls.clear(); };
     const here = new URL("./lib/", document.baseURI).href;
@@ -132,6 +132,11 @@ export async function readVideo(file, name, say) {
 }
 
 
+export async function openVideoWords(file) {           // for the page's own check: one frame of a clip, as words
+  const v = document.createElement("video"), url = URL.createObjectURL(file); v.muted = v.playsInline = true; v.setAttribute("playsinline", ""); v.className = "peek"; v.setAttribute("aria-hidden", "true"); document.body.append(v);
+  try { const l = once(v, "loadeddata", 20000); v.src = url; v.play().catch(() => {}); await l; await new Promise((k) => setTimeout(k, 200)); v.pause(); const s = once(v, "seeked"); v.currentTime = Math.min(1, v.duration / 2); await s; await new Promise((k) => setTimeout(k, 80)); return (await wordsIn(v, v.videoWidth, v.videoHeight, "6")).flat().map((x) => x.text).join(" "); }
+  finally { v.remove(); URL.revokeObjectURL(url); }
+}
 export async function readPicture(f, name) {
   const [p, head] = await Promise.all([openPicture(f), f.slice(0, 262144).arrayBuffer()]);
   await readAll(await python("start", [p.rgb, p.w, p.h, name, new Uint8Array(head), local(f.lastModified)], [p.rgb.buffer]));

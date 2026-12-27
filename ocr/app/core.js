@@ -21,6 +21,8 @@ const P = {
   doc: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6", cover: "M3 5h18v14H3zM7 12h10M7 12v0", check: "M5 12.5 10 17.5 19.5 7", phone: "M5 3h4l1.5 5L8 10c1 2.5 3.5 5 6 6l2-2.5 5 1.500v4c0 1-1 2-2 2C11 21 3 13 3 5c0-1 1-2 2-2z", gear: "M12 15.500a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.600l2.2 2.200M16.2 16.200l2.2 2.200M5.6 18.400l2.2-2.200M16.2 7.800l2.2-2.2",
   down: "M12 4v11M7.5 11 12 15.5 16.5 11M4 20h16", book: "M5 4h9a4 4 0 0 1 4 4v12H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10", back: "M15 5l-7 7 7 7", pin: "M9 3h6l-1 7 3 3H7l3-3zM12 13v8", clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2",
   bin: "M5 7h14M10 7V4h4v3M7 7l1 14h8l1-14M10 11v6M14 11v6", share: "M12 15V4M8 7.5 12 3.500l4 4M6 11H4.500v9.500h15V11H18", copy: "M9 9h11v11H9zM15 9V4H4v11h5", edit: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3", film: "M3 5h18v14H3zM10 9l5 3-5 3z",
+  dots: "M5 12h.01M12 12h.01M19 12h.01",
+  qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z", palette: "M12 21a9 9 0 1 1 9-9c0 2-1.500 3-3 3h-2a2 2 0 0 0-1.500 3.300c.6.8.2 2.700-2.500 2.700zM7.500 12h.01M10 8h.01M14.500 8h.01",
   plug: "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4", ask: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.500a2.5 2.5 0 1 1 3.5 2.300c-.7.3-1 .8-1 1.700M12 16.500h.01", play: "M7 4l13 8-13 8z", person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 21c0-4.5 3.5-7 7.5-7s7.5 2.5 7.5 7", tag: "M3 12V4h8l10 10-7 7zM7.5 8h.01", star: "M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.300L12 17.100l-5.6 3.1 1.2-6.300L3 9.600l6.3-.8z",
 };
 export function icon(name) {
@@ -64,7 +66,7 @@ let open = [];
 export function sheet(title, kids, opts = {}) {
   const d = h("dialog", { class: "sheet" + (opts.wide ? " wide" : ""), "aria-label": title });
   const shut = () => { if (d.open) d.close(); };
-  d.append(h("div", { class: "sheet-top" }, h("h2", {}, title), h("button", { class: "x", "aria-label": "Close", onclick: shut }, "Close")), h("div", { class: "sheet-body" }, typeof kids === "function" ? kids(shut) : kids));
+  d.append(h("div", { class: "sheet-top" }, h("h2", { tabindex: "-1", autofocus: true }, title), h("button", { class: "x", "aria-label": "Close", onclick: shut }, "Close")), h("div", { class: "sheet-body" }, typeof kids === "function" ? kids(shut) : kids));
   d.addEventListener("click", (e) => { if (e.target === d) shut(); });
   d.addEventListener("close", () => { d.remove(); open = open.filter((x) => x !== d); opts.done?.(); });
   document.body.append(d); d.showModal(); open.push(d);
