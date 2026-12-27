@@ -1,14 +1,14 @@
 // Starts the page: the tabs, the reading line at the top, the file pickers, pasting and dropping.
-import { $, h, icon, toast, shutAll, sheet, btn } from "./core.js?v=8bf5c1cd40ef";
-import * as db from "./db.js?v=8bf5c1cd40ef";
-import { S, LOOK, on, load, read, redo, leaveDemo, waiting, changed } from "./state.js?v=8bf5c1cd40ef";
-import { getReady, stop, isVideo, folderFile } from "./engine.js?v=8bf5c1cd40ef";
-import * as V from "./views.js?v=8bf5c1cd40ef";
-import { toolsView, toolView, fileView, usePicture } from "./tools.js?v=8bf5c1cd40ef";
-import * as M from "./more.js?v=8bf5c1cd40ef";
-import { papersView, addShots, fillFacts } from "./papers.js?v=8bf5c1cd40ef";
+import { $, h, icon, toast, shutAll, sheet, btn } from "./core.js?v=f948b7fcce08";
+import * as db from "./db.js?v=f948b7fcce08";
+import { S, LOOK, on, load, read, redo, leaveDemo, waiting, changed } from "./state.js?v=f948b7fcce08";
+import { getReady, stop, isVideo, folderFile } from "./engine.js?v=f948b7fcce08";
+import * as V from "./views.js?v=f948b7fcce08";
+import { toolsView, toolView, fileView, usePicture } from "./tools.js?v=f948b7fcce08";
+import * as M from "./more.js?v=f948b7fcce08";
+import { papersView, addShots, fillFacts } from "./papers.js?v=f948b7fcce08";
 
-const VERSION = "4.1.0";
+const VERSION = "4.1.1";
 const ROUTES = {
   today: [() => V.todayView(M), "Today"], chats: [V.chatsView, "Chats"], chat: [V.chatView, "Chat"], people: [V.peopleView, "People"], person: [V.personView, "Person"], plans: [V.plansView, "Plans"], papers: [papersView, "Papers"], insights: [V.insightsView, "Insights"], search: [V.searchView, "Search"],
   more: [M.moreView, "More"], connect: [M.connectView, "Connect"], tools: [toolsView, "Tools"], tool: [toolView, "Tool"], files: [M.filesView, "Files"], file: [fileView, "File"], settings: [M.settingsView, "Settings"], backup: [M.backupView, "Backup"], install: [M.installView, "Install"], guide: [M.guideView, "Guide"], check: [M.checkView, "Check"],
@@ -93,7 +93,7 @@ addEventListener("visibilitychange", () => { if (!document.hidden && !locked && 
 
 window.ocr = { S, version: VERSION, read: add, paste, show: lineShow, get last() { return S.last; } };
 M.applyLook();
-async function begin() { locked = false; await load(); banner(); if (!handed()) show(); fillFacts().catch(() => {}); if (S.stale || S.last && S.last.result.version !== VERSION) redo(); }
+async function begin() { locked = false; await load(); banner(); if (!handed()) show(); fillFacts().catch(() => {}); if (S.cut) toast(S.cut === 1 ? "The page closed before one file was read. The rest is kept." : `The page closed before ${S.cut} files were read. The rest is kept.`, "Which?", () => { location.hash = "#files"; }); if (S.stale || S.last && S.last.result.version !== VERSION) redo(); }
 const { locked: shut } = await db.start();
 if (shut) { locked = true; $("nav").hidden = true; $("main").replaceChildren(M.lockedView(() => { $("nav").hidden = false; begin(); })); } else await begin();
 if ("serviceWorker" in navigator) {

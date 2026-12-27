@@ -1,6 +1,6 @@
 // Keeps the page on the phone, so it opens at once and works with no signal.
 // The page's own files come as one set: a new version is fetched whole, then takes over. Big library files are kept until they change.
-const LIB = "ocrplus-lib-a52f83e45e0d", APP = "ocrplus-app-8bf5c1cd40ef", SHELL = ["./", "app.css", "franklin.woff2", "check.mp4", "reader.js", "web.py", "ocr_plus.py", "features.txt", "entries.txt", "manifest.webmanifest", "icon-180.png", "icon-192.png", "app/charts.js", "app/core.js", "app/db.js", "app/demo.js", "app/engine.js", "app/guide.js", "app/main.js", "app/more.js", "app/papers.js", "app/pdf.js", "app/qr.js", "app/record.js", "app/reply.js", "app/state.js", "app/tools.js", "app/views.js"];
+const LIB = "ocrplus-lib-a52f83e45e0d", APP = "ocrplus-app-f948b7fcce08", SHELL = ["./", "app.css", "franklin.woff2", "check.mp4", "reader.js", "web.py", "ocr_plus.py", "features.txt", "entries.txt", "manifest.webmanifest", "icon-180.png", "icon-192.png", "app/charts.js", "app/core.js", "app/db.js", "app/demo.js", "app/engine.js", "app/guide.js", "app/main.js", "app/more.js", "app/papers.js", "app/pdf.js", "app/qr.js", "app/record.js", "app/reply.js", "app/state.js", "app/tools.js", "app/views.js"];
 const root = new URL("./", location.href).href;
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   const c = await caches.open(APP);

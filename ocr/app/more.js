@@ -1,12 +1,12 @@
 // Welcome, Add, Connect, Files, Settings, Backup, Install, Guide and the check.
-import { $, h, icon, low, plural, local, copy, hand, toast, sheet, sure, btn, link, field, empty, marked, when, dayName, size, shutAll } from "./core.js?v=8bf5c1cd40ef";
-import * as db from "./db.js?v=8bf5c1cd40ef";
-import { S, LOOK, saveMine, changed, redo, remove, everything, restore, forgetAll, summary, demo, waiting, read } from "./state.js?v=8bf5c1cd40ef";
-import { getReady, python, hear, readPaper, openVideoWords } from "./engine.js?v=8bf5c1cd40ef";
-import { Sheet } from "./pdf.js?v=8bf5c1cd40ef";
-import { top, back, pick, to, go, shortApp, ui } from "./views.js?v=8bf5c1cd40ef";
-import { GUIDE } from "./guide.js?v=8bf5c1cd40ef";
-import { demoLog, demoMore } from "./demo.js?v=8bf5c1cd40ef";
+import { $, h, icon, low, plural, local, copy, hand, toast, sheet, sure, btn, link, field, empty, marked, when, dayName, size, shutAll } from "./core.js?v=f948b7fcce08";
+import * as db from "./db.js?v=f948b7fcce08";
+import { S, LOOK, saveMine, changed, redo, remove, everything, restore, forgetAll, summary, demo, waiting, read } from "./state.js?v=f948b7fcce08";
+import { getReady, python, hear, readPaper, openVideoWords } from "./engine.js?v=f948b7fcce08";
+import { Sheet } from "./pdf.js?v=f948b7fcce08";
+import { top, back, pick, to, go, shortApp, ui } from "./views.js?v=f948b7fcce08";
+import { GUIDE } from "./guide.js?v=f948b7fcce08";
+import { demoLog, demoMore } from "./demo.js?v=f948b7fcce08";
 
 export const LINE = "curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/ocr/install.sh | sh";
 export const ALL = "curl -fsSL https://ryanhebert0511.github.io/h/install.sh | sh";
@@ -145,11 +145,11 @@ export function checkView() {
     await t("Keeps things between visits", async () => { if (!db.kept()) throw new Error("this is a private window, so nothing stays"); await db.set("test", [1, "é"]); if ((await db.get("test"))[1] !== "é") throw new Error("what came back was different"); await db.del("test"); return size((await db.space()).used) + " used"; });
     await t("Scrambles with a passcode", async () => { if (await db.unpack(JSON.parse(await db.pack("héllo", "1234")), "1234") !== "héllo") throw new Error("it came back different"); });
     await t("Works with no signal", async () => { const r = await navigator.serviceWorker?.getRegistration(); if (!r?.active) throw new Error("not set up yet: reload the page once"); const n = (await caches.keys()).filter((k) => k.startsWith("ocrplus-")).length; return `${plural(n, "part")} saved`; });
-    await t("Reads letters", async () => { await getReady(); S.ready ||= await python("ready"); const { wordsIn } = await import("./engine.js?v=8bf5c1cd40ef"), c = document.createElement("canvas"); c.width = 620; c.height = 120; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 620, 120); g.fillStyle = "#111"; g.font = "44px Arial, sans-serif"; g.fillText("Dinner Friday at seven", 24, 76); const w = (await wordsIn(c, 620, 120, "6")).flat().map((x) => x.text).join(" "); if (!/dinner friday at seven/i.test(w)) throw new Error("it read: " + (w || "nothing")); return w; });
+    await t("Reads letters", async () => { await getReady(); S.ready ||= await python("ready"); const { wordsIn } = await import("./engine.js?v=f948b7fcce08"), c = document.createElement("canvas"); c.width = 620; c.height = 120; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 620, 120); g.fillStyle = "#111"; g.font = "44px Arial, sans-serif"; g.fillText("Dinner Friday at seven", 24, 76); const w = (await wordsIn(c, 620, 120, "6")).flat().map((x) => x.text).join(" "); if (!/dinner friday at seven/i.test(w)) throw new Error("it read: " + (w || "nothing")); return w; });
     await t("Finds a plan and a number", async () => { const r = JSON.parse(await python("check_line", ["Dinner Friday at 7? My cell is 225-555-0142", "", local()])); if (!r.plans.length || !r.phones.length || !r.questions.length) throw new Error("something was missed"); return `${r.phones[0].pretty}, ${r.phones[0].area}`; });
     await t("Reads a video", async () => { const r = await fetch("check.mp4"); if (!r.ok) throw new Error("the test clip isn't here"); const w = await openVideoWords(new File([await r.arrayBuffer()], "check.mp4", { type: "video/mp4" })); if (!/bring the blue folder/i.test(w)) throw new Error("it read: " + (w || "nothing")); return w; });
     await t("Makes a PDF and reads it back", async () => { const p = new Sheet("Test").say("Amount due $184.20 by January 9").done(), w = (await readPaper(new File([p], "test.pdf", { type: "application/pdf" }), () => {})).join(" "); if (!w.includes("Amount due $184.20 by January 9")) throw new Error("it read: " + w); return "one page"; });
-    await t("Makes and finds a QR code", async () => { const { draw, find } = await import("./qr.js?v=8bf5c1cd40ef"), m = draw("https://example.com/a"), s = 6, n = (m.length + 8) * s, d = new Uint8ClampedArray(n * n * 4).fill(255); m.forEach((r, y) => r.forEach((on, x) => { if (on) for (let a = 0; a < s; a++) for (let b = 0; b < s; b++) { const i = (((y + 4) * s + a) * n + (x + 4) * s + b) * 4; d[i] = d[i + 1] = d[i + 2] = 0; } })); if (find(d, n, n)?.text !== "https://example.com/a") throw new Error("it was not found"); return ""; });
+    await t("Makes and finds a QR code", async () => { const { draw, find } = await import("./qr.js?v=f948b7fcce08"), m = draw("https://example.com/a"), s = 6, n = (m.length + 8) * s, d = new Uint8ClampedArray(n * n * 4).fill(255); m.forEach((r, y) => r.forEach((on, x) => { if (on) for (let a = 0; a < s; a++) for (let b = 0; b < s; b++) { const i = (((y + 4) * s + a) * n + (x + 4) * s + b) * 4; d[i] = d[i + 1] = d[i + 2] = 0; } })); if (find(d, n, n)?.text !== "https://example.com/a") throw new Error("it was not found"); return ""; });
     await t("The program's own test", async () => { const r = JSON.parse(await python("self_check")), last = r.said.trim().split("\n").filter(Boolean); if (r.code) throw new Error(last.filter((x) => /FAIL|MISS|Error/i.test(x)).slice(0, 4).join("; ") || last.at(-1)); return last.at(-1); });
     const bad = done.filter((x) => x.startsWith("PROBLEM")).length; done.unshift(`OCR Plus ${window.ocr.version}, ${local()}, ${navigator.userAgent}`);
     said.replaceChildren(h("p", { class: bad ? "bad" : "ok", style: "margin-top:0.8rem", id: "verdict" }, bad ? `${plural(bad, "problem")}. Copy the result and paste it into your Claude chat.` : "Everything works on this phone."), h("div", { class: "acts" }, btn("Copy the result", () => copy(done.join("\n")), "", "copy"))); b.disabled = false;

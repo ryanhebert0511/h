@@ -6,7 +6,7 @@ const ready = (async () => {
   const [p, ...files] = await Promise.all([
     loadPyodide({ indexURL: new URL("./lib/", self.location.href).href }),
     ...["ocr_plus.py", "web.py"].map(async (f) => {
-      const r = await fetch(f + "?v=8bf5c1cd40ef");
+      const r = await fetch(f + "?v=f948b7fcce08");
       if (!r.ok) throw new Error(f + " did not load");
       return r.text();
     }),
@@ -34,6 +34,7 @@ self.onmessage = async (e) => {
   try {
     const version = await ready;
     if (cmd === "ready") return self.postMessage({ id, ok: version });
+    if (cmd === "room") return self.postMessage({ id, ok: py._module.HEAPU8.length });     // how much memory Python has taken so far
     if (cmd === "source" || cmd === "word_file" || cmd === "print") {   // a big download is read from the phone's own copy, a piece at a time
       const [file, ...more] = args, name = (file.name || "messages.txt").replaceAll("/", "_");
       try { py.FS.mkdir("/in"); } catch { /* it is there already */ }

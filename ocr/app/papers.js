@@ -1,9 +1,9 @@
 // Bills, letters and other pages: what each one is, what it asks for and by when. And photos of pages made into one searchable PDF.
-import { $, h, icon, low, plural, local, today, dayDiff, dayName, when, toast, hand, sheet, btn, link, field, empty } from "./core.js?v=8bf5c1cd40ef";
-import { S, LOOK, fileData, saveMine, changed, saveFiles } from "./state.js?v=8bf5c1cd40ef";
-import { wordsIn, getReady } from "./engine.js?v=8bf5c1cd40ef";
-import { top, to, pick, ics, back } from "./views.js?v=8bf5c1cd40ef";
-import { Pdf, scanPage } from "./pdf.js?v=8bf5c1cd40ef";
+import { $, h, icon, low, plural, local, today, dayDiff, dayName, when, toast, hand, sheet, btn, link, field, empty } from "./core.js?v=f948b7fcce08";
+import { S, LOOK, fileData, saveMine, changed, saveFiles } from "./state.js?v=f948b7fcce08";
+import { wordsIn, getReady } from "./engine.js?v=f948b7fcce08";
+import { top, to, pick, ics, back } from "./views.js?v=f948b7fcce08";
+import { Pdf, scanPage } from "./pdf.js?v=f948b7fcce08";
 
 const DUE = /\b(due|pay(?:ment)? by|respond by|reply by|return by|no later than|not later than|deadline|expires?|expiration|renew(?:al)? by|on or before|must be received|postmarked)\b/i, MEET = /\b(appointment|scheduled|hearing|visit|your next)\b/i, LATE = /\b(late fee|after|past due|previous|last payment|was due)\b/i;
 const calm = (t) => /\p{Ll}/u.test(t) ? t : t.toLowerCase().replace(/[\p{L}\d']+/gu, (w, i) => i && /^(of|the|and|for|in|at|on|to|a)$/.test(w) ? w : /[aeiouy]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w.toUpperCase());   // no shouting

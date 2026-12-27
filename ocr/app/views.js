@@ -1,11 +1,11 @@
 // Today, Chats, one chat, People, one person, Plans, Search and Insights.
-import { $, h, icon, low, plural, local, today, clock, when, dayName, face, toast, copy, hand, sheet, sure, btn, link, field, empty, marked, say, dayDiff } from "./core.js?v=8bf5c1cd40ef";
-import { S, LOOK, pictureOf, waiting, answered, setMeta, metaOf, personBy, personId, sinceYou, fix, rename, same, apart, plans, saveMine, changed, chatOf, fileData, summary, waitKey } from "./state.js?v=8bf5c1cd40ef";
-import { columns, bars, tiles, heat, grid } from "./charts.js?v=8bf5c1cd40ef";
-import { replyPad, askClaude } from "./reply.js?v=8bf5c1cd40ef";
-import { dueSoon, paperRow } from "./papers.js?v=8bf5c1cd40ef";
-import { chatRecord, daySheet } from "./record.js?v=8bf5c1cd40ef";
-import { GUIDE } from "./guide.js?v=8bf5c1cd40ef";
+import { $, h, icon, low, plural, local, today, clock, when, dayName, face, toast, copy, hand, sheet, sure, btn, link, field, empty, marked, say, dayDiff } from "./core.js?v=f948b7fcce08";
+import { S, LOOK, pictureOf, waiting, answered, setMeta, metaOf, personBy, personId, sinceYou, fix, rename, same, apart, plans, saveMine, changed, chatOf, fileData, summary, waitKey } from "./state.js?v=f948b7fcce08";
+import { columns, bars, tiles, heat, grid } from "./charts.js?v=f948b7fcce08";
+import { replyPad, askClaude } from "./reply.js?v=f948b7fcce08";
+import { dueSoon, paperRow } from "./papers.js?v=f948b7fcce08";
+import { chatRecord, daySheet } from "./record.js?v=f948b7fcce08";
+import { GUIDE } from "./guide.js?v=f948b7fcce08";
 
 export const to = (view, x = "") => "#" + view + (x === "" ? "" : "/" + encodeURIComponent(x));
 export const go = (view, x = "") => { location.hash = to(view, x); };
@@ -202,7 +202,7 @@ export function personView(k) {
     pl.length ? h("section", {}, h("h2", {}, "Plans"), planRows(pl)) : null,
     all.length > 1 ? h("section", {}, h("h2", {}, "So far"), tiles([[String(hers), "from them"], [String(mine), "from you"], ts[0] && [dayName(ts[0]), "first message here"], ts.length && [dayName(ts.at(-1)), "last message"]].filter(Boolean))) : null,
     p.chats.length > 1 ? h("section", {}, h("details", { class: "more" }, h("summary", {}, "One timeline, every app"), all.filter((x) => x.ts).sort((a, b) => a.ts.localeCompare(b.ts)).map((x) => h("p", { style: "margin-top:0.35rem" }, h("span", { class: "soft" }, `${when(x.ts)}, ${shortApp(x.c.app)} `), h("b", {}, x.side === "ME" ? "You: " : ""), face(x.text))))) : null,
-    h("div", { class: "acts" }, S.last.people.length > 1 && p.chats.length ? btn("Same person as...", () => joinSheet(p)) : null, p.chats.length > 1 && Object.keys(S.mine.aliases).length ? btn("Not the same person", () => apart(p)) : null, btn("Keep off the list", () => { S.mine.prefs.ignore = [S.mine.prefs.ignore, ...cs.map((c) => c.label), ...(cs.length ? [] : [p.name])].filter(Boolean).join(", "); saveMine(); import("./state.js?v=8bf5c1cd40ef").then((s) => s.redo(`${p.name} stays off the list. Undo it in Settings.`)); })));
+    h("div", { class: "acts" }, S.last.people.length > 1 && p.chats.length ? btn("Same person as...", () => joinSheet(p)) : null, p.chats.length > 1 && Object.keys(S.mine.aliases).length ? btn("Not the same person", () => apart(p)) : null, btn("Keep off the list", () => { S.mine.prefs.ignore = [S.mine.prefs.ignore, ...cs.map((c) => c.label), ...(cs.length ? [] : [p.name])].filter(Boolean).join(", "); saveMine(); import("./state.js?v=f948b7fcce08").then((s) => s.redo(`${p.name} stays off the list. Undo it in Settings.`)); })));
 }
 function joinSheet(p) { const list = h("ul", { class: "rows", style: "margin-top:0.7rem" }), others = S.last.people.filter((o) => o !== p && o.chats.length); let shut; const draw = (q) => list.replaceChildren(...others.filter((o) => low(o.name).includes(low(q))).slice(0, 40).map((o) => h("li", {}, h("button", { class: "row", onclick: () => { shut(); same(p, o); } }, letter(o.name), h("div", {}, h("b", {}, o.name), h("p", {}, o.apps.map(shortApp).join(" and "))), "")))); draw(""); shut = sheet(`${p.name} is the same person as`, [h("input", { type: "search", placeholder: "Search", "aria-label": "Search", oninput: (e) => draw(e.target.value) }), list]); }
 

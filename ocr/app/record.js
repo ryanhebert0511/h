@@ -1,9 +1,9 @@
 // Papers made from what the page keeps: a dated record of one chat, and a one-page sheet for the day.
-import { local, plural, dayName, clock, today, dayDiff, low } from "./core.js?v=8bf5c1cd40ef";
-import { S, waiting, plans } from "./state.js?v=8bf5c1cd40ef";
-import { Sheet } from "./pdf.js?v=8bf5c1cd40ef";
-import { shortApp } from "./views.js?v=8bf5c1cd40ef";
-import { dueSoon, dueWords, money } from "./papers.js?v=8bf5c1cd40ef";
+import { local, plural, dayName, clock, today, dayDiff, low } from "./core.js?v=f948b7fcce08";
+import { S, waiting, plans } from "./state.js?v=f948b7fcce08";
+import { Sheet } from "./pdf.js?v=f948b7fcce08";
+import { shortApp } from "./views.js?v=f948b7fcce08";
+import { dueSoon, dueWords, money } from "./papers.js?v=f948b7fcce08";
 const full = (iso) => iso ? new Date(iso.length === 10 ? iso + "T00:00" : iso).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : "";
 export function chatRecord(c) {
   const p = new Sheet(`Messages with ${c.show}`), ms = c.messages, days = ms.map((m) => m.ts).filter(Boolean).sort(), files = c.files.map((n) => S.files.find((f) => f.name === n) || { name: n }), doubt = ms.filter((m) => m.needs_review || m.clipped).length, fixes = S.mine.fixes.filter((f) => low(f.app) === low(c.app) && [low(c.name), low(c.show)].some((n) => n === low(f.name) || n === low(f.to)));

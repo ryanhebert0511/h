@@ -1,10 +1,10 @@
 // Videos, voice messages, pages of paper, plain pictures, covering things up, checking one message, phone numbers.
-import { $, h, icon, copy, hand, toast, btn, link, field, empty, plural, clock as clockOf, when, face, size, sure, say, sheet } from "./core.js?v=8bf5c1cd40ef";
-import { S, fileData, remove, summary, held, read, pictureOf, isPic } from "./state.js?v=8bf5c1cd40ef";
-import { paperFacts, paperOf, scanTool } from "./papers.js?v=8bf5c1cd40ef";
-import { python, getReady, wordsIn, openPicture } from "./engine.js?v=8bf5c1cd40ef";
-import { top, back, pick, to, go, ui, cardFor, ics } from "./views.js?v=8bf5c1cd40ef";
-import { local, dayName } from "./core.js?v=8bf5c1cd40ef";
+import { $, h, icon, copy, hand, toast, btn, link, field, empty, plural, clock as clockOf, when, face, size, sure, say, sheet } from "./core.js?v=f948b7fcce08";
+import { S, fileData, remove, summary, held, read, pictureOf, isPic } from "./state.js?v=f948b7fcce08";
+import { paperFacts, paperOf, scanTool } from "./papers.js?v=f948b7fcce08";
+import { python, getReady, wordsIn, openPicture } from "./engine.js?v=f948b7fcce08";
+import { top, back, pick, to, go, ui, cardFor, ics } from "./views.js?v=f948b7fcce08";
+import { local, dayName } from "./core.js?v=f948b7fcce08";
 
 export const TOOLS = [["video", "film", "Words in a video", "Every word a video or screen recording shows, with times and subtitles"], ["voice", "mic", "Voice message to text", "Speech from a sound file or a recording, in English"], ["paper", "doc", "Read a page", "A bill, letter, PDF or Word file: the words, totals, dates and numbers in it"], ["scan", "doc", "Photos to one PDF", "Pages you photographed, as one file you can search and copy from"], ["text", "pic", "Picture to text", "Just the words in a picture, ready to copy"], ["cover", "cover", "Cover up names and numbers", "Black out words in a screenshot before you share it"], ["check", "ask", "Check a message", "What one message says: a plan, a question, a number, a scam sign, or the app talking"], ["numbers", "phone", "Phone numbers", "Where an area code is, and a contact card from any text"], ["qr", "qr", "QR codes", "See where a code goes before you open it, or make one"]];
 export const toolsView = () => h("div", {}, top("Tools", "Each one works on this phone. Nothing is uploaded."), h("ul", { class: "rows" }, TOOLS.map(([k, ic, t, d]) => h("li", {}, h("a", { class: "row", href: to("tool", k) }, icon(ic), h("div", {}, h("b", {}, t), h("p", {}, d)), "")))));
@@ -112,14 +112,14 @@ function qr() {
   const look = async () => {
     out.replaceChildren(h("p", { class: "soft" }, "Looking for a code"));
     try {
-      const { find } = await import("./qr.js?v=8bf5c1cd40ef"), im = await image(); let hit = null;
+      const { find } = await import("./qr.js?v=f948b7fcce08"), im = await image(); let hit = null;
       for (const size of [900, 1600, 500, 2400]) { const k = Math.min(size / Math.max(im.naturalWidth, im.naturalHeight), size > 900 ? 1 : 3), w = Math.round(im.naturalWidth * k), H = Math.round(im.naturalHeight * k), c = document.createElement("canvas"); c.width = w; c.height = H; const g = c.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#fff"; g.fillRect(0, 0, w, H); g.drawImage(im, 0, 0, w, H); hit = find(g.getImageData(0, 0, w, H).data, w, H); c.width = c.height = 0; if (hit) break; }
       if (!hit) return out.replaceChildren(empty("No QR code found", "Crop the picture close to the code, or take a sharper one."));
       const f = qrFacts(hit.text); out.replaceChildren(h("div", { class: "box", id: "qrsays" }, h("h2", {}, f.kind), h("table", { class: "table" }, h("tbody", {}, f.rows.map(([a, b]) => h("tr", {}, h("th", { scope: "row" }, a), h("td", {}, b))))), f.odd.length ? f.odd.map((x) => h("p", { class: "bad" }, x)) : h("p", { class: "ok" }, "Nothing odd about it. That doesn't prove the place is honest."), h("code", { class: "cmd" }, hit.text.slice(0, 600))), h("div", { class: "acts grow" }, btn("Copy it", () => copy(hit.text), "main", "copy"), f.open && link("Open it", f.open, "btn", { target: "_blank", rel: "noopener noreferrer" })));
     } catch (e) { out.replaceChildren(empty("Couldn't look", e.message)); }
   };
   const make = async () => {
-    const v = t.value.trim(); if (!v) return toast("Type what it should hold"); let m; try { m = (await import("./qr.js?v=8bf5c1cd40ef")).draw(v); } catch { return toast("That's too long for one code"); }
+    const v = t.value.trim(); if (!v) return toast("Type what it should hold"); let m; try { m = (await import("./qr.js?v=f948b7fcce08")).draw(v); } catch { return toast("That's too long for one code"); }
     const n = m.length, s = 12, c = document.createElement("canvas"); c.width = c.height = (n + 8) * s; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#000"; m.forEach((r, y) => r.forEach((on, x) => { if (on) g.fillRect((x + 4) * s, (y + 4) * s, s, s); }));
     c.id = "qrmade"; c.setAttribute("role", "img"); c.setAttribute("aria-label", "QR code of: " + v.slice(0, 80)); c.style.cssText = "width:min(100%,17rem);height:auto;border-radius:10px;display:block;margin:0.9rem auto"; made.replaceChildren(c, h("div", { class: "acts" }, btn("Save the picture", () => c.toBlob((b) => hand("QR code.png", "image/png", new File([b], "QR code.png", { type: "image/png" }))), "main", "share")));
   };

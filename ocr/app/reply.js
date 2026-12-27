@@ -1,7 +1,7 @@
 // The reply pad: a place to write an answer, with a few starters. It copies and opens the app. It never sends.
-import { h, icon, copy, toast, sheet, btn, link, dayName, clock, today, dayDiff, low, face, local } from "./core.js?v=8bf5c1cd40ef";
-import { S, saveMine, changed, answered, waiting, personBy, metaOf } from "./state.js?v=8bf5c1cd40ef";
-import { shortApp, chatText, cardFor } from "./views.js?v=8bf5c1cd40ef";
+import { h, icon, copy, toast, sheet, btn, link, dayName, clock, today, dayDiff, low, face, local } from "./core.js?v=f948b7fcce08";
+import { S, saveMine, changed, answered, waiting, personBy, metaOf } from "./state.js?v=f948b7fcce08";
+import { shortApp, chatText, cardFor } from "./views.js?v=f948b7fcce08";
 
 const own = (t, it) => t.replaceAll("{name}", (it.show || "").replace(/ \d+$/, "").split(" ")[0]).replaceAll("{number}", S.mine.prefs.number || "").replace(/\s+/g, " ").trim();
 export function ideas(it, c) {                         // starters drawn from what the last messages say

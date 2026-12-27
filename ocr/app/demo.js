@@ -1,5 +1,5 @@
 // Made-up people and messages. Nobody here is real, and the numbers are from the range set aside for fiction.
-import { local } from "./core.js?v=8bf5c1cd40ef";
+import { local } from "./core.js?v=f948b7fcce08";
 export function demoLog() {
   const L = [], put = (days, time, app, who, text, sent) => L.push([days, time, `${local(Date.now() - days * 864e5).slice(0, 10)} ${time} | ${app} | ${who} | ${text}${sent ? " | sent" : ""}`]);
   const F = "Facebook Dating", M = "Messenger", T = "Messages";

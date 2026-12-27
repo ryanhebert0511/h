@@ -38,7 +38,7 @@ import zlib
 from collections import Counter
 from difflib import SequenceMatcher
 
-VERSION = "4.1.0"
+VERSION = "4.1.1"
 BASE = os.path.dirname(os.path.abspath(globals().get("__file__", "ocr_plus.py")))
 APP_DEFAULT = "Facebook Dating"
 ME, HER, UNK, SYS = "ME", "HER", "?", "SYSTEM"
@@ -7363,7 +7363,7 @@ def _strip(g, w, h, t):
     x0, x1, y0, y1 = max(0, t["x"] - side), min(w, t["x"] + t["w"] + side), max(0, t["y"] - m), min(h, t["y"] + t["h"] + m)
     d = b"".join(g[y * w + x0:y * w + x1] for y in range(y0, y1))
     tones = sorted(d[::5])
-    paper, low, high = tones[len(tones) // 2], tones[len(tones) // 50], tones[-1 - len(tones) // 50]
+    paper, low, high = tones[len(tones) // 2], tones[len(tones) // 1000], tones[-1 - len(tones) // 1000]
     ink = low if paper - low >= high - paper else high
     if abs(paper - ink) < 25:
         return None
@@ -7371,7 +7371,7 @@ def _strip(g, w, h, t):
 
 
 def second_look(toks, w, h, g):
-    """Reads the few words the reader only half believes once more at twice the size: in a small video one letter easily turns into another.
+    """Reads the few words the reader only half believes once more, cut out, as they are and at twice the size: in a small video one letter easily turns into another.
     Over a moving picture most words are doubtful; those are left to the caption readings."""
     word = [t for t in toks if len(re.findall(r"\w", t["text"])) >= 3 and 5 < t["h"] < 70]
     odd = [t for t in word if 30 <= t["conf"] < 92]
@@ -7380,15 +7380,19 @@ def second_look(toks, w, h, g):
     ps = [p for p in (_strip(g, w, h, t) for t in sorted(odd, key=lambda t: t["conf"])[:12]) if p]
     if not ps:
         return
-    got = _spread((yield {"sheet": sheet(ps, 2), "psm": "6", "pieces": []}), ps, 2)
-    for p in ps:
+    both = [(p, 1) for p in ps] + [(Piece("word", 2 * p.w, 2 * p.h, _double(p.w, p.h, p.data), **p.info), 2) for p in ps]
+    got = _spread((yield {"sheet": sheet([p for p, _ in both]), "psm": "6", "pieces": []}), [p for p, _ in both])
+    best = {}
+    for p, k in both:
         t = p.info["tok"]
-        x = t["x"] - p.info["x0"]
+        x, wide = k * (t["x"] - p.info["x0"]), k * t["w"]
         for q in got[id(p)]:
-            if (min(q["x"] + q["w"], x + t["w"]) - max(q["x"], x) >= 0.7 * max(q["w"], t["w"]) and q["conf"] >= max(90, t["conf"] + 4)
-                    and len(re.findall(r"\w", q["text"])) >= 3):
-                t["text"], t["conf"] = q["text"], q["conf"]
-                break
+            if min(q["x"] + q["w"], x + wide) - max(q["x"], x) >= 0.7 * max(q["w"], wide) and len(re.findall(r"\w", q["text"])) >= 3:
+                if id(t) not in best or q["conf"] > best[id(t)][1]["conf"]:
+                    best[id(t)] = t, q
+    for t, q in best.values():
+        if q["conf"] >= max(90, t["conf"] + 4):
+            t["text"], t["conf"] = q["text"], q["conf"]
 
 
 def frame_steps(im, mode):
@@ -13835,9 +13839,12 @@ def any_video(T, td):
         lit.box(t["x"], t["y"], t["x"] + t["w"], t["y"] + t["h"], (30, 30, 30))
     side = 3 * odd["h"]
     at_ = min(odd["x"], side)
-    seen = dict(odd, text="soil", conf=95, x=30 + 2 * at_, y=30 + 2 * max(3, int(0.4 * odd["h"])), w=2 * odd["w"], h=2 * odd["h"])
+    seen = dict(odd, text="soil", conf=95, x=30 + at_, y=30 + max(3, int(0.4 * odd["h"])), w=odd["w"], h=odd["h"])
     got, n = ask([[dict(t) for t in line], [seen]], lit.pix())
     T(318, got == ["Haul the bags of soil over here now"] and n == 2, (got, n))
+    m = max(3, int(0.4 * odd["h"]))
+    large = dict(seen, x=30 + 2 * at_, y=30 + odd["h"] + 2 * m + 36 + 2 * m, w=2 * odd["w"], h=2 * odd["h"])
+    T(318, ask([[dict(t) for t in line], [dict(seen, text="sall", conf=60), large]], lit.pix())[0] == ["Haul the bags of soil over here now"], "the larger copy counts too")
     for no in (dict(seen, conf=70), dict(seen, x=seen["x"] + 3 * odd["w"]), dict(seen, w=5 * odd["w"])):
         T(318, ask([[dict(t) for t in line], [no]], lit.pix())[0] == ["Haul the bags of sail over here now"], no)
     T(318, [ask([[dict(t, conf=c) for t in line], []], lit.pix())[1] for c in (75, 95)] == [1, 1], "how often it looks twice")
