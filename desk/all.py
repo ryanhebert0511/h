@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Installs or updates every public iPhone tool in one go, tests each one, and ends with one result.
 
-    curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/desk/all.py -o a.py&&python3 a.py
+    curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/desk/all.py -o a.py
+    python3 a.py
 
-For a-Shell, free on the App Store. Each set comes from its own public page. One that fails never stops the others,
+Two lines, one at a time: a-Shell has no && sign. For a-Shell, free on the App Store. Each set comes from its own public page. One that fails never stops the others,
 and whatever you had before stays as it was. It only downloads; nothing on the phone is sent anywhere.
 """
 import contextlib
@@ -19,7 +20,7 @@ import sys
 import time
 import urllib.request
 
-VERSION = "1.1.2"
+VERSION = "1.1.3"
 DESK = (os.environ.get("DESK_BASE") or "https://raw.githubusercontent.com/ryanhebert0511/h/main/desk").rstrip("/")
 TOOLS = (os.environ.get("MYTOOLS_BASE") or "https://ryanhebert0511.github.io/h").rstrip("/")
 SIRI = (os.environ.get("SIRI_BASE") or "https://rcheber76-siri-find.static.hf.space").rstrip("/")
@@ -169,6 +170,10 @@ def main():
         return 1
     HOME = os.path.join(DOCS, "replydesk", "out")
     os.makedirs(HOME, exist_ok=True)
+    for where in {DOCS, os.getcwd()}:                      # left behind by an older line that a-Shell read wrongly
+        for stray in ("a.py&&python3", "i.py&&python3"):
+            if os.path.isfile(os.path.join(where, stray)):
+                os.remove(os.path.join(where, stray))
     say("Installing %d sets of tools. This takes a few minutes. Keep a-Shell open." % len(SETS))
     good, lines, log = 0, [], []
     for n, (name, what, how, get) in enumerate(SETS, 1):

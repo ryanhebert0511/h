@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Reply Desk 1.1.1: one-tap install for a-Shell on iPhone. One tap: https://github.com/ryanhebert0511/h/tree/main/desk
-# Or copy ALL of this, then in a-Shell type:   pbpaste>i.py&&python3 i.py
+# Or copy ALL of this, then in a-Shell type:   pbpaste > i.py   and then   python3 i.py
 # Puts the tools in Documents/replydesk, makes the "desk" command, and checks itself first.
 # No network. Sends nothing. An older copy is kept: "desk undo" goes back to it.
 import base64, hashlib, json, os, re, sys, zlib

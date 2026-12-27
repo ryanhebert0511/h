@@ -6,15 +6,17 @@ Everything runs on the phone. They only read and print: nothing is sent, posted 
 
 ## Install
 
-Paste this into a-Shell:
+Type these into a-Shell, one line at a time (a-Shell has no `&&`):
 
-    curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/desk/install_desk.py -o i.py&&python3 i.py
+    curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/desk/install_desk.py -o i.py
+    python3 i.py
 
 Every public iPhone tool at once, each one tested as it goes in:
 
-    curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/desk/all.py -o a.py&&python3 a.py
+    curl -fsSL https://raw.githubusercontent.com/ryanhebert0511/h/main/desk/all.py -o a.py
+    python3 a.py
 
-Then type `desk`. Run either line again to update; `desk undo` goes back to the copy before.
+Then type `desk`. Run the same two lines again to update; `desk undo` goes back to the copy before.
 
 ## What you can type
 
