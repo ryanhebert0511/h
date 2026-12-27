@@ -19,8 +19,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [engine, iphone]
-    runs-on: macos-26
+        include:
+          - { part: engine, on: ubuntu-24.04 }
+          - { part: iphone, on: macos-26 }
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 45
     steps:
       - name: This repository, at the commit that started the run
@@ -33,8 +35,8 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv" && . "$RUNNER_TEMP/venv/bin/activate"
           pip install --quiet playwright pillow openpyxl python-docx
-          playwright install webkit
-          brew list poppler > /dev/null 2>&1 || brew install --quiet poppler qpdf || true
+          playwright install --with-deps webkit > /dev/null
+          sudo apt-get install -y -qq poppler-utils qpdf > /dev/null
           BROWSER=webkit python ictrl/checks/desk_checks.py
       - name: Mobile Safari on an iPhone simulator
         if: matrix.part == 'iphone'

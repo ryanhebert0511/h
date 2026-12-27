@@ -18,9 +18,9 @@ export function dates(line, year = 0) {
   let m, r;
   r = /(?<![\d.])(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/g; while ((m = r.exec(line))) add(real(+m[1], +m[2], +m[3]), m);
   r = /(?<![\w./-])(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})(?![\d/-]|\.\d)/g; while ((m = r.exec(line))) if (m[2] !== "." || m[4].length === 4) add(real(+m[4], +m[1], +m[3]), m);
-  r = new RegExp(`\\b(${MONTH})\\.? (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?(?![\\d:])`, "gi");
+  r = new RegExp(`\\b(${MONTH})(?:\\. ?| )(\\d{1,2})(?:st|nd|rd|th)?(?:(?:[,.] ?| )(\\d{4}))?(?![\\d:])`, "gi");
   while ((m = r.exec(line))) if (m[3] || year) add(real(+(m[3] || year), MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1, +m[2]), m);
-  r = new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)? (${MONTH})\\.?,? (\\d{4})(?!\\d)`, "gi");
+  r = new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)? (${MONTH})(?:[.,]{1,2} ?| )(\\d{4})(?!\\d)`, "gi");
   while ((m = r.exec(line))) add(real(+m[3], MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1, +m[1]), m);
   return out.sort((a, b) => a.at - b.at);
 }
@@ -131,7 +131,10 @@ export function receipt(lines) {
   const t = lines.join("\n"), pay = [["Apple Pay", /apple pay/i], ["Visa", /\bvisa\b/i], ["Mastercard", /\bmaster ?card\b/i], ["Amex", /\bam(?:erican )?ex(?:press)?\b/i], ["Discover", /\bdiscover\b/i], ["EBT", /\bebt|snap\b/i], ["Debit", /\bdebit\b/i], ["Cash", /\bcash\b(?! ?back)/i], ["Check", /\bcheck #?\d/i]].find((p) => p[1].test(t));
   const tail = t.match(/(?:[*xX\u2022.]{2,}\s?|ending in\s|acct\D{0,8})(\d{4})(?!\d)/); r.paid = pay ? pay[0] + (tail ? " " + tail[1] : "") : tail ? "Card " + tail[1] : "";
   const sum = r.items.reduce((s, x) => s + x.price, 0);
-  if (r.total === null && r.items.length) r.total = null; else if (r.items.length > 1) r.adds = Math.abs(sum + (r.tax || 0) + (r.tip || 0) - r.total) < 0.015;
+  const short = r.total === null ? 0 : Math.round((r.total - sum - (r.tax || 0) - (r.tip || 0)) * 100); // a price whose point got lost ("TAX 112") is taken only when it is exactly what is missing
+  if (short > 0) for (const l of lines) { const m = l.match(/^(.*[A-Za-z]{2}.*?)\s+\$?(\d{1,4})[ ,]?(\d\d)$/); if (!m || amounts(l).length || dates(l).length || +(m[2] + m[3]) !== short || /\b(sub ?total|total|visa|mastercard|debit|card|ending|store|#)\b/i.test(l)) continue; if (/\btax\b/i.test(l)) r.tax = (r.tax || 0) + short / 100; else if (!NOT_ITEM.test(l)) r.items.push({ name: tidy(m[1]), price: short / 100 }); else continue; break; }
+  const whole = r.items.reduce((s, x) => s + x.price, 0) + (r.tax || 0) + (r.tip || 0);
+  if (r.total !== null && r.items.length > 1) r.adds = Math.abs(whole - r.total) < 0.015;
   r.spend = (SPEND.find((s) => s[1].test(r.store)) || SPEND.find((s) => s[1].test(t)) || ["Other"])[0];
   return r;
 }

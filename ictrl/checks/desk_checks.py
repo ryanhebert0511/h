@@ -550,7 +550,7 @@ def _():
         assert all(len(x.encode()) <= 75 for x in open(path, newline="").read().split("\r\n"))
         d.p.locator("li:has-text('Pay rent')").get_by_role("button", name="Calendar").click()
         with d.p.context.expect_page() as other:
-            d.p.locator("dialog").get_by_role("button", name="Google Calendar").click()
+            d.p.locator("dialog").get_by_role("link", name="Google Calendar").click()
         assert "dates=20910301T163000/20910301T173000" in urllib.parse.unquote(other.value.url) or other.value.url in ("about:blank", ""), other.value.url
         other.value.close()
         d.asked[:] = [u for u in d.asked if "google" not in u]
