@@ -46,7 +46,10 @@ export const fileName = (s) => (String(s).replace(/[^\p{L}\p{N} ._-]+/gu, " ").r
 export async function hand(name, data) {
   const end = name.split(".").pop(), type = TYPES[end] || "application/octet-stream", blob = data instanceof Blob ? data : new Blob([data], { type }); name = fileName(name.slice(0, -end.length - 1)) + "." + end; self.lastHanded = { name, blob };
   if (cloud.downloads) { await cloud.downloads.save({ filename: name, data: blob }); return; }
-  const f = new File([blob], name, { type }); if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  const f = new File([blob], name, { type }); if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [f] })) { const send = () => navigator.share({ files: [f] }); try { await send(); return; } catch (e) {
+    if (e.name === "AbortError") return; // Safari opens the share sheet only right after a tap. When the file took longer to make, it needs a new one.
+    if (e.name === "NotAllowedError" && await ask("Your file is ready", (close) => [el("p", {}, name), el("div", { class: "row" }, btn("Save or share it", () => send().then(() => close(true), (x) => close(x.name === "AbortError")), "main", { id: "handover" }), btn("Cancel", () => close(true)))], true)) return;
+  } }
   if (cloud.inClaude) { toast("Files can't be saved from this copy. Open Paper Desk in Safari for that."); return; }
   const u = URL.createObjectURL(blob), a = el("a", { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); toast("Saved " + name);
 }
@@ -55,6 +58,16 @@ export function takeAway(name, ways, text) { return el("div", { class: "row" }, 
 export function speak(text) { const s = self.speechSynthesis; if (!s) { toast("This browser can't read out loud."); return; } if (s.speaking) { s.cancel(); return; } for (const part of text.match(/[^.!?\n]+[.!?\n]*/g) || []) { const u = new SpeechSynthesisUtterance(part); u.lang = "en-US"; s.speak(u); } }
 let urls = new Map(), stale = []; // one address per stored picture; the old screen's are let go once the new screen stands
 export async function pictureUrl(key) { if (urls.has(key)) return urls.get(key); const b = await store.get("files", key); if (!b) return ""; if (urls.has(key)) return urls.get(key); const u = URL.createObjectURL(b instanceof Blob ? b : new Blob([b])); urls.set(key, u); return u; }
+const making = new Map(); let line = Promise.resolve(); // one at a time: each takes the room of a full picture
+async function smallUrl(key) {
+  const k = "t/" + key; if (urls.has(k)) return urls.get(k); let b = await store.get("files", k);
+  if (!b) { if (!making.has(key)) making.set(key, line = line.catch(() => {}).then(async () => { const big = await store.get("files", key); if (!big) return null; const { picture, canvas, pen, toBlob, free } = await import("./reader.js"), src = await picture(big), s = Math.min(1, 200 / Math.min(src.width, src.height)), c = canvas(src.width * s, Math.min(src.height * s, 600)), p = pen(c); p.imageSmoothingQuality = "high"; p.drawImage(src, 0, 0, c.width, src.height * s); const out = await toBlob(c, "image/jpeg", 0.75); free(src, c); if (await store.get("files", key)) await store.put("files", k, out).catch(() => {}); return out; }).finally(() => making.delete(key))); b = await making.get(key); }
+  if (!b) return ""; if (urls.has(k)) return urls.get(k); const u = URL.createObjectURL(b); urls.set(k, u); return u;
+}
+// Does something when an element comes near the screen, so long lists and long documents stay light.
+export function whenNear(e, f) { if (!self.IntersectionObserver) { f(); return e; } const o = new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting)) { o.disconnect(); f(); } }, { rootMargin: "700px" }); o.observe(e); return e; }
+// A small picture for a list. `instead` shows until it's there, and stays when there is none.
+export const small = (key, instead) => key ? whenNear(instead, () => smallUrl(key).then((u) => { if (u) instead.replaceWith(el("img", { class: "thumb", src: u, alt: "" })); }).catch(() => {})) : instead;
 export const newScreen = () => { stale.push(...urls.values()); urls = new Map(); };
 export const letGo = () => { for (const u of stale) URL.revokeObjectURL(u); stale = []; };
 export function shown(text, hits) { const out = []; let at = 0; for (const [a, b] of [...hits].sort((x, y) => x[0] - y[0])) { if (a < at) continue; out.push(text.slice(at, a), el("mark", {}, text.slice(a, b))); at = b; } out.push(text.slice(at)); return out; }
