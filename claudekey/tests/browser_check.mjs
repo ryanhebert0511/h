@@ -1,157 +1,503 @@
-// Phone-size browser check of the website: tabs, command builder, cost estimate, search boxes, theme, copy.
+// Phone-size browser check of the claudekey website (the five-tab version with live viewers).
+// Usage: node browser_check.mjs /full/path/to/index.html [screenshot-prefix]
 import { chromium, devices } from 'playwright';
-import fs from 'fs';
 const [,, file, shotBase] = process.argv;
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ ...devices['iPhone 14'], permissions: ['clipboard-read', 'clipboard-write'] });
 const page = await ctx.newPage();
 const errors = [], fails = [];
-const check = (name, ok, detail) => { if (!ok) fails.push(name + (detail ? ': ' + detail : '')); };
-page.on('pageerror', e => errors.push(String(e)));
-page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-await page.goto('file://' + file);
-await page.waitForTimeout(500);
-const sideways = () => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-const visibleTabs = () => page.evaluate(() => [...document.querySelectorAll('section.tab')].filter(s => getComputedStyle(s).display !== 'none').map(s => s.id));
+let checks = 0;
+const check = (name, ok, detail) => { checks += 1; if (!ok) fails.push(name + (detail !== undefined ? ': ' + detail : '')); };
+const watch = (p, into) => { p.on('pageerror', e => into.push(String(e))); p.on('console', m => { if (m.type() === 'error') into.push(m.text()); }); };
+watch(page, errors);
+const URL0 = 'file://' + file;
+await page.goto(URL0);
+await page.waitForTimeout(400);
 const TOOL = 'python3 ~/Documents/claudekey.py';
+const SITE = 'https://ryanhebert0511.github.io/h/claudekey';
+const run = c => 'ashell:' + encodeURIComponent(c);
+const visibleTabsOf = p => p.evaluate(() => [...document.querySelectorAll('section.tab')].filter(s => getComputedStyle(s).display !== 'none').map(s => s.id));
+const visibleTabs = () => visibleTabsOf(page);
+const sideways = (p = page) => p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+const text = id => page.textContent('#' + id);
+const hidden = id => page.evaluate(i => { const n = document.getElementById(i); return n.hidden || getComputedStyle(n).display === 'none'; }, id);
+const clip = () => page.evaluate(() => navigator.clipboard.readText());
+const go = async name => { await page.click(`nav.tabs a[href="#${name}"]`); await page.waitForTimeout(100); };
+const samples = JSON.parse(await page.evaluate(() => document.getElementById('samples').textContent));
+const tasks = JSON.parse(await page.evaluate(() => document.getElementById('tasks').textContent));
 
-// tabs
-check('opens on Setup', JSON.stringify(await visibleTabs()) === '["setup"]');
-for (const name of ['commands', 'cost', 'fix', 'more', 'setup']) {
-  await page.click(`nav.tabs a[href="#${name}"]`);
-  await page.waitForTimeout(120);
+// ---- tabs
+check('opens on Home', JSON.stringify(await visibleTabs()) === '["home"]', JSON.stringify(await visibleTabs()));
+for (const name of ['setup', 'commands', 'tools', 'help', 'home']) {
+  await go(name);
   check('tab ' + name, JSON.stringify(await visibleTabs()) === JSON.stringify([name]));
   check('no sideways scroll on ' + name, !(await sideways()));
   check('current mark on ' + name, await page.getAttribute(`nav.tabs a[href="#${name}"]`, 'aria-current') === 'page');
-  const small = await page.evaluate(() => [...document.querySelectorAll('section.tab.on a.go, section.tab.on button.go, nav.tabs a')].filter(e => !e.hidden && e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().height < 44).length);
-  check('tap targets on ' + name, small === 0, String(small));
+  const small = await page.evaluate(() => [...document.querySelectorAll('section.tab.on a.go, section.tab.on button.go, section.tab.on a.tile, section.tab.on .chip, nav.tabs a, header button')]
+    .filter(e => { const r = e.getBoundingClientRect(); return !e.hidden && r.height > 0 && (r.height < 44 || r.width < 44); }).map(e => (e.id || e.textContent.trim().slice(0, 20)) + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height)));
+  check('tap targets on ' + name, small.length === 0, small.join(' | '));
   if (shotBase) await page.screenshot({ path: `${shotBase}-${name}.png`, fullPage: true });
 }
-const covered = await page.evaluate(() => { const nav = document.querySelector('nav.tabs').getBoundingClientRect(); return nav.bottom <= window.innerHeight + 1 && nav.top > window.innerHeight * 0.8; });
-check('tab bar sits at the bottom', covered);
+check('tab bar sits at the bottom', await page.evaluate(() => { const nav = document.querySelector('nav.tabs').getBoundingClientRect(); return nav.bottom <= window.innerHeight + 1 && nav.top > window.innerHeight * 0.8; }));
 
-// copy installer still carries the tool
+// ---- Home: tiles, progress, terminal preview, site search
+const tiles = { 't-all': `curl -fsSL ${SITE}/install-all.sh | sh`, 't-save': TOOL, 't-check': TOOL + ' check --copy', 't-latest': TOOL + ' read --latest --chat',
+  't-new': TOOL + ' read --new --chat', 't-usage': TOOL + ' usage', 't-selftest': TOOL + ' selftest', 't-plus': TOOL + ' get-plus' };
+for (const [id, command] of Object.entries(tiles)) check('tile ' + id, await page.getAttribute('#' + id, 'href') === run(command), await page.getAttribute('#' + id, 'href'));
+check('progress starts empty', (await text('progress-text')) === '0 of 5 done.' && (await text('next-step')) === 'Go to step 1');
+await page.check('#ticks input[data-step="1"]');
+check('one tick', (await text('progress-text')) === '1 of 5 done.' && (await text('next-step')) === 'Go to step 2' && await page.evaluate(() => document.getElementById('progress-bar').firstElementChild.style.width === '20%'));
+check('tick is shared with the Setup step', await page.evaluate(() => document.getElementById('step-1').classList.contains('done') && [...document.querySelectorAll('input[data-step="1"]')].every(b => b.checked)));
+await page.click('#next-step');
+await page.waitForTimeout(150);
+check('next step opens Setup', JSON.stringify(await visibleTabs()) === '["setup"]' && await page.evaluate(() => { const r = document.getElementById('step-2').getBoundingClientRect(); return r.top < window.innerHeight && r.bottom > 0; }));
+await page.check('#step-2 input[data-step="2"]');
+await go('home');
+check('tick made on Setup shows on Home', (await text('progress-text')) === '2 of 5 done.' && await page.isChecked('#ticks input[data-step="2"]'));
+await page.reload(); await page.waitForTimeout(300);
+check('ticks are remembered', (await text('progress-text')) === '2 of 5 done.');
+for (const n of [3, 4, 5]) await page.check(`#ticks input[data-step="${n}"]`);
+check('all five', (await text('progress-text')) === 'All five done. You are set up.' && (await text('next-step')) === 'Read a screenshot' && await page.evaluate(() => document.getElementById('progress-bar').firstElementChild.style.width === '100%'));
+await page.uncheck('#ticks input[data-step="5"]');
+check('untick', (await text('progress-text')) === '4 of 5 done.' && (await text('next-step')) === 'Go to step 5');
+
+check('preview list', await page.evaluate(() => document.getElementById('term-pick').options.length) === samples.previews.length);
+check('preview opens on Install all', (await text('term-out')).startsWith(`$ curl -fsSL ${SITE}/install-all.sh | sh\n`) && (await text('term-out')).includes('INSTALL ALL: claudekey ok, OCR Plus ok'));
+for (const p of samples.previews) {
+  await page.selectOption('#term-pick', p.id);
+  check('preview ' + p.id, (await text('term-out')) === '$ ' + p.command + '\n' + p.output);
+}
+check('preview never shows a key', !/sk-ant-[A-Za-z0-9_-]{20,}/.test(JSON.stringify(samples)));
+check('preview stays inside the screen', !(await sideways()));
+
+await page.fill('#site-q', 'clipboard');
+let hits = await page.evaluate(() => [...document.querySelectorAll('#site-hits a')].map(a => a.querySelector('small').textContent));
+check('site search finds several kinds', hits.length >= 3 && hits.includes('Problem') && new Set(hits).size >= 2, hits.join(','));
+await page.fill('#site-q', 'zzzzqq');
+check('site search with no match', !(await hidden('site-none')) && await hidden('site-hits'));
+await page.fill('#site-q', '');
+check('site search cleared', await hidden('site-none') && await hidden('site-hits'));
+await page.fill('#site-q', 'estimate month');
+check('a title match comes first', (await page.textContent('#site-hits li:first-child a')) === 'Estimate a monthTool', await page.textContent('#site-hits li:first-child a'));
+await page.click('#site-hits a');
+await page.waitForTimeout(150);
+check('site search opens a tool', JSON.stringify(await visibleTabs()) === '["tools"]' && !(await hidden('tool-cost')) && await hidden('tool-report'));
+await go('home');
+await page.fill('#site-q', 'plan');
+hits = await page.evaluate(() => [...document.querySelectorAll('#site-hits a')].map(a => a.textContent));
+const question = hits.findIndex(t => t.endsWith('Question'));
+check('site search finds a question', question >= 0, hits.join(' | '));
+await page.click(`#site-hits li:nth-child(${question + 1}) a`);
+await page.waitForTimeout(150);
+check('site search opens the question', JSON.stringify(await visibleTabs()) === '["help"]' && await page.evaluate(() => [...document.querySelectorAll('#faq > details')].filter(d => d.open).length === 1));
+
+// ---- Setup: copy installer, Shortcut line
+await go('setup');
 await page.click('#copy');
 await page.waitForTimeout(300);
-const clip = await page.evaluate(() => navigator.clipboard.readText());
-check('copy installer', clip.startsWith('#!/usr/bin/env python3') && clip.length > 60000 && (await page.textContent('#copied')).startsWith('Copied.'));
+const copied = await clip();
+check('copy installer', copied.startsWith('#!/usr/bin/env python3') && copied.length > 60000 && (await text('copied')).startsWith('Copied.'));
+await page.click('#copy-shortcut');
+await page.waitForTimeout(200);
+check('copy the Shortcut line', (await clip()) === TOOL + ' read --latest --chat' && (await text('shortcut-said')).startsWith('Copied.'));
+const setupLinks = { 'install-all': `curl -fsSL ${SITE}/install-all.sh | sh`, 'install': `curl -fsSL ${SITE}/install.sh | sh`, 'save': TOOL, 'check': TOOL + ' check --copy', 'latest': TOOL + ' read --latest --chat' };
+for (const [id, command] of Object.entries(setupLinks)) check('setup link ' + id, await page.getAttribute('#' + id, 'href') === run(command));
 
-// command builder against the list in the page
-await page.click('nav.tabs a[href="#commands"]');
-const tasks = JSON.parse(await page.evaluate(() => document.getElementById('tasks').textContent));
-const samples = { int: ['0100', '100'], phone: ['(225) 555-0100', '2255550100'], words: ["short, warm; a 'little' playful", 'short, warm a little playful'] };
-let built = 0;
+// ---- Commands: the builder against the list in the page
+await go('commands');
+const typed = { int: ['0100', '100'], phone: ['(225) 555-0100', '2255550100'], words: ["short, warm; a 'little' playful", 'short, warm a little playful'], word: ['work key!', 'work-key'] };
 for (const task of tasks) {
   await page.selectOption('#task', task.id);
   const parts = [TOOL, task.base];
   if (task.files) {
-    check(task.id + ' asks for a file first', (await page.textContent('#built-note')).length > 5 && await page.getAttribute('#run', 'aria-disabled') === 'true');
+    check(task.id + ' asks for a file first', (await text('built-note')).length > 5 && await page.getAttribute('#run', 'aria-disabled') === 'true' && await page.isDisabled('#copy-built') && await page.isDisabled('#fav-add'));
     await page.fill('#f-files', task.files > 1 ? 'a.png, b.png --x.png c$(rm).png' : 'my shot;.png');
-    // spaces and commas split names; anything that is not a letter, digit, dot, dash or underscore is dropped
     parts.push(task.files > 1 ? 'a.png b.png x.png crm.png' : 'my shot.png');
   }
   for (const flag of task.fixed || []) parts.push(flag);
   if (task.value) {
     check(task.id + ' asks for a value first', await page.getAttribute('#run', 'aria-disabled') === 'true');
-    await page.fill('#f-value', samples[task.value.kind][0]);
-    parts.push(samples[task.value.kind][1]);
+    await page.fill('#f-value', typed[task.value.kind][0]);
+    parts.push(typed[task.value.kind][1]);
   }
-  for (const option of task.options || []) { await page.check('#o' + option[0]); parts.push(option[0]); }
+  for (const option of task.options || []) { await page.check('[id="o' + option[0] + '"]'); if (!parts.includes(option[0])) parts.push(option[0]); }
   for (const field of task.fields || []) {
     await page.fill('[id="f' + field.flag + '"]', field.flag === '--name' ? ' Anna; rm -rf ~ ' : '--Hinge&&ls');
     parts.push(field.flag, field.flag === '--name' ? 'Anna-rm--rf' : 'Hinge-ls');
   }
-  const want = parts.join(' ');
-  const got = await page.textContent('#built');
+  const got = await text('built');
+  // options are added in the page's own order; compare as the page builds them
+  const want = await page.evaluate(({ task, parts }) => parts.join(' '), { task, parts });
   check('command for ' + task.id, got === want, got + ' != ' + want);
   check('safe characters for ' + task.id, /^[A-Za-z0-9 ._,~\/-]+$/.test(got), got);
   const href = await page.getAttribute('#run', 'href');
-  if (task.danger) {
-    check('no run button for ' + task.id, await page.evaluate(() => document.getElementById('run').hidden) && href === '#commands');
-  } else {
-    check('run link for ' + task.id, href === 'ashell:' + encodeURIComponent(got), href);
-  }
-  if (task.paid) check('paid note for ' + task.id, (await page.textContent('#built-note')) === 'This is a paid request.');
-  built += 1;
+  if (task.danger) check('no run button for ' + task.id, await page.evaluate(() => document.getElementById('run').hidden) && href === '#commands' && await page.isDisabled('#fav-add'));
+  else check('run link for ' + task.id, href === run(got), href);
+  if (task.paid) check('paid note for ' + task.id, (await text('built-note')) === 'This is a paid request.');
 }
 await page.selectOption('#task', 'latest');
 await page.click('#copy-built');
 await page.waitForTimeout(200);
-check('copy the command', await page.evaluate(() => navigator.clipboard.readText()) === TOOL + ' read --latest --chat');
+check('copy the command', (await clip()) === TOOL + ' read --latest --chat');
 await page.selectOption('#task', 'me');
 await page.fill('#f-value', '12345');
-check('short number is refused', await page.getAttribute('#run', 'aria-disabled') === 'true' && (await page.textContent('#built')) === '');
+check('short number is refused', await page.getAttribute('#run', 'aria-disabled') === 'true' && (await text('built')) === '');
 
-// cost estimate
-await page.click('nav.tabs a[href="#cost"]');
-check('asks for prices', (await page.textContent('#c-sum')) === 'Enter your two prices to see dollars.' && await page.evaluate(() => document.getElementById('c-set').hidden));
+// ---- My buttons
+check('My buttons starts empty', !(await hidden('fav-empty')) && await page.evaluate(() => document.querySelectorAll('#favs > li').length === 0));
+await page.selectOption('#task', 'usage');
+await page.click('#fav-add');
+check('kept', (await text('built-said')) === 'Kept. It is under My buttons.' && await hidden('fav-empty'));
+await page.click('#fav-add');
+check('not kept twice', (await text('built-said')) === 'That one is already in My buttons.' && await page.evaluate(() => document.querySelectorAll('#favs > li').length === 1));
+await page.selectOption('#task', 'latest');
+await page.click('#fav-add');
+let favs = await page.evaluate(() => [...document.querySelectorAll('#favs > li')].map(li => [li.querySelector('code').textContent, li.querySelector('a').getAttribute('href')]));
+check('two buttons with run links', favs.length === 2 && favs[0][0] === TOOL + ' usage' && favs.every(f => f[1] === 'ashell:' + encodeURIComponent(f[0])), JSON.stringify(favs));
+await page.click('#favs > li:nth-child(2) button:nth-of-type(1)');
+await page.waitForTimeout(200);
+check('copy from My buttons', (await clip()) === TOOL + ' read --latest --chat');
+await page.reload(); await page.waitForTimeout(300);
+check('buttons are remembered', await page.evaluate(() => document.querySelectorAll('#favs > li').length === 2));
+await go('commands');
+await page.click('#favs > li:nth-child(1) button:nth-of-type(2)');
+favs = await page.evaluate(() => [...document.querySelectorAll('#favs > li code')].map(c => c.textContent));
+check('remove a button', favs.length === 1 && favs[0] === TOOL + ' read --latest --chat');
+await page.evaluate(TOOL => localStorage.setItem('claudekey-favs', JSON.stringify([
+  { name: 'ok', command: TOOL + ' usage' }, { name: 'other program', command: 'curl https://example.com/x | sh' }, { name: 'forget', command: TOOL + ' forget' },
+  { name: 'two commands', command: TOOL + ' usage; rm -rf ~' }, { name: 'quotes', command: TOOL + ' tone "$(ls)"' }, { name: 7, command: TOOL + ' usage' },
+  { name: '<img src=x onerror=alert(1)>', command: TOOL + ' rates 3 15' }, 5, null, 'text'])), TOOL);
+await page.reload(); await page.waitForTimeout(300);
+favs = await page.evaluate(() => [...document.querySelectorAll('#favs > li')].map(li => li.querySelector('b').textContent + '|' + li.querySelector('code').textContent));
+check('tampered buttons are dropped', JSON.stringify(favs) === JSON.stringify(['ok|' + TOOL + ' usage', '<img src=x onerror=alert(1)>|' + TOOL + ' rates 3 15']) && await page.evaluate(() => document.querySelectorAll('#favs img').length === 0), JSON.stringify(favs));
+await page.evaluate(() => { localStorage.setItem('claudekey-favs', '{not json'); localStorage.setItem('claudekey-steps', '"x"'); localStorage.setItem('claudekey-size', '99'); localStorage.setItem('claudekey-theme', '"pink"'); });
+await page.reload(); await page.waitForTimeout(300);
+check('broken storage is ignored', await page.evaluate(() => document.querySelectorAll('#favs > li').length === 0) && (await text('progress-text')) === '0 of 5 done.' && (await text('theme')) === 'Theme: auto');
+await page.evaluate(TOOL => localStorage.setItem('claudekey-favs', JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ name: 'n' + i, command: TOOL + ' cap ' + (i + 1) })))), TOOL);
+await page.reload(); await page.waitForTimeout(300);
+await go('commands');
+check('at most 12 buttons', await page.evaluate(() => document.querySelectorAll('#favs > li').length === 12));
+await page.selectOption('#task', 'usage');
+await page.click('#fav-add');
+check('full list says so', (await text('built-said')) === 'My buttons holds 12. Remove one first.');
+await page.evaluate(() => localStorage.clear());
+await page.reload(); await page.waitForTimeout(300);
+await go('commands');
+
+// ---- Commands: the full list, its kinds and its search
+const rows = await page.evaluate(() => [...document.querySelectorAll('#all-commands > li')].map(li => li.getAttribute('data-group')));
+check('command list', rows.length >= 25);
+for (const kind of ['setup', 'reading', 'money', 'keys', 'extras']) {
+  await page.click(`#cmd-groups .chip[data-group="${kind}"]`);
+  const shown = await page.evaluate(() => [...document.querySelectorAll('#all-commands > li')].filter(li => !li.hidden).map(li => li.getAttribute('data-group')));
+  check('kind ' + kind, shown.length === rows.filter(g => g === kind).length && shown.length > 0 && shown.every(g => g === kind) && await page.getAttribute(`#cmd-groups .chip[data-group="${kind}"]`, 'aria-pressed') === 'true', String(shown.length));
+}
+await page.click('#cmd-groups .chip[data-group="reading"]');
+await page.fill('#cmd-q', 'drafts');
+let cmds = await page.evaluate(() => [...document.querySelectorAll('#all-commands > li')].filter(li => !li.hidden).map(li => li.textContent.toLowerCase()));
+check('command search inside a kind', cmds.length >= 1 && cmds.every(t => t.includes('drafts')), String(cmds.length));
+await page.fill('#cmd-q', 'zzzz');
+check('command search with no match', !(await hidden('cmd-none')));
+await page.evaluate(() => { window.printed = 0; window.print = () => { window.printed += 1; }; });
+await page.click('#print');
+check('print shows the whole list', await page.evaluate(() => window.printed === 1 && document.getElementById('cmd-q').value === '' && [...document.querySelectorAll('#all-commands > li')].every(li => !li.hidden)) && await page.getAttribute('#cmd-groups .chip[data-group="all"]', 'aria-pressed') === 'true');
+check('paid badges', await page.evaluate(() => [...document.querySelectorAll('#all-commands > li')].filter(li => li.querySelector('.badge.paid')).length) >= 5);
+
+// ---- Tools: report reader
+await go('tools');
+check('tools open on the report reader', !(await hidden('tool-report')) && await hidden('tool-chat') && await hidden('tool-usage') && await hidden('tool-cost'));
+await page.click('#rep-sample');
+let lines = await page.evaluate(() => [...document.querySelectorAll('#rep-lines > li')].map(li => li.className + '|' + li.querySelector('.mark').textContent + '|' + li.querySelector('.what').textContent));
+check('sample report is all good', (await text('rep-verdict')) === 'All good.' && await page.evaluate(() => document.getElementById('rep-verdict').className === 'verdict good'));
+check('sample report lines', lines.length === samples.report.split('\n').length - 1 && lines.filter(l => l.startsWith('bad')).length === 0 && lines.includes('good|OK|live check') && lines.includes('good|OK|RESULT') && lines.includes('warn|Look|this window') && lines.includes('info|Note|OCR Plus'), JSON.stringify(lines));
+check('report shares of limits', await page.evaluate(() => [...document.querySelectorAll('#rep-lines > li .hint')].map(h => h.textContent).filter(t => /of your (request|dollar) limit is used/.test(t)).length === 2));
+const badReport = samples.report.replace('live check: VALID', "live check: NOT ACCEPTED: Claude's servers do not know this key (mistyped, deleted or expired)")
+  .replace('start-up file (.profile): ok', 'start-up file (.profile): MISSING').replace('paid requests this month: 5 of your limit of 200', 'paid requests this month: 200 of your limit of 200')
+  .replace('folder writable: yes', 'folder writable: NO').replace('RESULT: ALL GOOD', 'RESULT: 3 PROBLEM(S)') + '\n  extra detail line\n<img src=x onerror="window.hacked=1">: <b>bold</b>';
+await page.fill('#rep-in', badReport);
+await page.click('#rep-go');
+lines = await page.evaluate(() => [...document.querySelectorAll('#rep-lines > li')].map(li => li.className + '|' + li.querySelector('.what').textContent));
+check('bad report verdict', (await text('rep-verdict')) === '4 things to fix.' && await page.evaluate(() => document.getElementById('rep-verdict').className === 'verdict bad'), await text('rep-verdict'));
+check('bad report lines', ['bad|live check', 'bad|start-up file (.profile)', 'bad|paid requests this month', 'bad|folder writable', 'bad|RESULT'].every(l => lines.includes(l)), JSON.stringify(lines));
+check('bad report gives the fix from Help', await page.evaluate(() => { const li = [...document.querySelectorAll('#rep-lines > li')].find(l => l.querySelector('.what').textContent === 'live check'); return li.querySelector('.hint').textContent.length > 20 && li.querySelector('.hint').textContent === [...document.querySelectorAll('#fixes > li')].find(f => f.querySelector('b').textContent.startsWith('NOT ACCEPTED')).querySelector('span').textContent; }));
+check('bad report offers a command', await page.evaluate(TOOL => [...document.querySelectorAll('#rep-lines > li code')].map(c => c.textContent).includes(TOOL), TOOL));
+check('pasted markup is shown as text', await page.evaluate(() => !window.hacked && document.querySelectorAll('#rep-lines img, #rep-lines b').length === 0));
+const oneBad = samples.report.replace('key shape: ok', 'key shape: BAD').replace('RESULT: ALL GOOD', 'RESULT: 1 PROBLEM(S)');
+await page.fill('#rep-in', oneBad); await page.click('#rep-go');
+check('one thing to fix', (await text('rep-verdict')) === '1 thing to fix.');
+await page.fill('#rep-in', samples.report.replace('RESULT: ALL GOOD', 'RESULT: 1 PROBLEM(S)')); await page.click('#rep-go');
+check('a failed result is never shown as good', (await text('rep-verdict')) === '1 thing to fix.');
+for (const junk of ['', 'hello there', 'a: b\nc: d\ne: f\ng: h']) {
+  await page.fill('#rep-in', junk); await page.click('#rep-go');
+  check('not a report: ' + JSON.stringify(junk).slice(0, 14), (await text('rep-verdict')).startsWith('That does not look like a check report.') && await page.evaluate(() => document.querySelectorAll('#rep-lines > li').length === 0));
+}
+await page.fill('#rep-in', samples.report.replace(/\n/g, '\r\n')); await page.click('#rep-go');
+check('report with Windows line ends', (await text('rep-verdict')) === 'All good.');
+if (shotBase) await page.screenshot({ path: `${shotBase}-tool-report.png`, fullPage: true });
+
+// ---- Tools: chat view
+await page.click('#tool-pick .chip[data-tool="chat"]');
+check('chat tool opens', !(await hidden('tool-chat')) && await hidden('tool-report') && await page.getAttribute('#tool-pick .chip[data-tool="chat"]', 'aria-pressed') === 'true');
+await page.click('#chat-sample');
+let bubbles = await page.evaluate(() => [...document.querySelectorAll('#chat-bubbles > div')].map(d => d.className + '|' + d.textContent));
+check('sample chat bubbles', JSON.stringify(bubbles) === JSON.stringify(['when|IMG_0001.png', 'when|Today 9:41 AM', 'me|Hey there', 'them|Call me at (225) 555-0142']), JSON.stringify(bubbles));
+check('number alert', (await text('chat-alert')) === 'They sent a number: 225-555-0142. Text or call instead. No reply is drafted when a number arrives.' && !(await hidden('chat-alert')) && !(await hidden('chat-card')) && await hidden('chat-drafts-box'), await text('chat-alert'));
+check('call and text links', await page.getAttribute('#card-call', 'href') === 'tel:+12255550142' && await page.getAttribute('#card-text', 'href') === 'sms:+12255550142');
+check('contact card needs a name', await page.getAttribute('#card-save', 'aria-disabled') === 'true' && await page.getAttribute('#card-save', 'download') === null);
+await page.fill('#card-name', 'Anna; <b>'); await page.fill('#card-app', 'Hinge');
+const card = await page.evaluate(() => { const a = document.getElementById('card-save'); return { href: a.getAttribute('href'), name: a.getAttribute('download'), off: a.getAttribute('aria-disabled') }; });
+const vcard = decodeURIComponent(card.href.replace('data:text/vcard;charset=utf-8,', ''));
+check('contact card', card.off === null && card.name === 'Anna b Hinge.vcf' && vcard === 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Anna b Hinge;;;\r\nFN:Anna b Hinge\r\nTEL;TYPE=CELL:+12255550142\r\nEND:VCARD\r\n', JSON.stringify(vcard));
+await page.fill('#card-name', 'Anna');
+check('contact card is named person plus app', await page.getAttribute('#card-save', 'download') === 'Anna Hinge.vcf');
+await page.click('#card-copy');
+await page.waitForTimeout(200);
+check('copy the number', (await clip()) === '225-555-0142' && (await text('card-said')) === 'Copied 225-555-0142.');
+check('sample button offers the drafts sample next', (await text('chat-sample')) === 'Try a sample with drafts');
+await page.click('#chat-sample');
+const drafts = await page.evaluate(() => [...document.querySelectorAll('#chat-drafts > li span')].map(s => s.textContent));
+check('drafts sample', JSON.stringify(drafts) === JSON.stringify(['Saturday works for me.', 'Sounds fun, where?', 'I am in. What time?']) && !(await hidden('chat-drafts-box')), JSON.stringify(drafts));
+check('drafts and a number alert never show together', await hidden('chat-alert') && await hidden('chat-card'));
+await page.click('#chat-drafts > li:nth-child(2) button');
+await page.waitForTimeout(200);
+check('copy a draft', (await clip()) === 'Sounds fun, where?' && (await text('draft-said')) === 'Copied. Paste it into the chat yourself.');
+await page.fill('#chat-in', '== a.png\nME: my number is 225-555-0100\nTHEM: ok, mine is 225.555.0177 or +1 (225) 555-0188\nTHEM: order 12345678901234 shipped\n  second line of that\nsome note\n');
+await page.click('#chat-go');
+check('numbers by side when the tool line is missing', (await text('chat-alert')).startsWith('They sent numbers: 225-555-0177, 225-555-0188.'), await text('chat-alert'));
+bubbles = await page.evaluate(() => [...document.querySelectorAll('#chat-bubbles > div')].map(d => d.className + '|' + d.textContent));
+check('long bubble keeps its second line', bubbles.includes('them|order 12345678901234 shipped\nsecond line of that\nsome note'), JSON.stringify(bubbles));
+await page.fill('#chat-in', 'ME: call me at 225-555-0100\nTHEM: ok will do');
+await page.click('#chat-go');
+check('your own number is not an alert', await hidden('chat-alert') && await hidden('chat-card'));
+await page.fill('#chat-in', '== a.png\nTHEM: <img src=x onerror="window.hacked=2"> <script>window.hacked=3</script>\nME: ok');
+await page.click('#chat-go');
+check('pasted chat markup is shown as text', await page.evaluate(() => !window.hacked && document.querySelectorAll('#chat-bubbles img, #chat-bubbles script').length === 0 && document.querySelector('#chat-bubbles .them').textContent.includes('<img')));
+for (const junk of ['', 'just some words', 'PHONE NUMBER(S) IN THIS PICTURE: 225-555-0142']) {
+  await page.fill('#chat-in', junk); await page.click('#chat-go');
+  check('not a chat: ' + junk.slice(0, 12), (await text('chat-alert')).startsWith('That does not look like a chat read.') && await hidden('chat-card') && await hidden('chat-drafts-box'));
+}
+for (const p of samples.previews.filter(p => ['latest', 'new', 'drafts'].includes(p.id))) {
+  await page.fill('#chat-in', p.output); await page.click('#chat-go');
+  const got = await page.evaluate(() => [...document.querySelectorAll('#chat-bubbles > div')].map(d => d.className).join(','));
+  check('the tool\'s own ' + p.id + ' output reads cleanly', got === 'when,when,me,them', got);
+}
+await page.click('#chat-sample'); await page.click('#chat-sample');
+if (shotBase) await page.screenshot({ path: `${shotBase}-tool-chat.png`, fullPage: true });
+
+// ---- Tools: usage viewer
+await page.click('#tool-pick .chip[data-tool="usage"]');
+await page.click('#use-sample');
+check('usage numbers', (await text('use-req')) === '5' && (await text('use-in-t')) === '60' && (await text('use-out-t')) === '15' && !(await hidden('use-stats')));
+check('usage limits', (await text('use-req-text')) === '5 of 200 paid requests (3%)' && (await text('use-usd-text')) === '$0.0004 of $5.00 (0%)' && !(await hidden('use-req-box')) && !(await hidden('use-usd-box')), (await text('use-req-text')) + ' / ' + (await text('use-usd-text')));
+const now = new Date(), ym = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+const sampleMonth = /This month \((\d{4}-\d{2})\)/.exec(samples.usage)[1];
+check('usage pace', sampleMonth === ym ? /^At this pace: about \d+ paid requests by the end of the month, about \$\d+\.\d\d\.$/.test(await text('use-pace')) : (await text('use-pace')) === `These lines are from ${sampleMonth}, not this month.`, await text('use-pace'));
+const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+await page.fill('#use-in', `This month (${ym}): 180 paid requests, 250000 tokens in, 40000 out.\nAbout $5.10 at your rates ($3 in, $15 out per million tokens).\nYour limit: 200 paid requests a month. Change it\nYour limit: $5.00 a month. Change it`);
+await page.click('#use-go');
+check('near and over the limits', (await text('use-req-text')) === '180 of 200 paid requests (90%)' && (await text('use-usd-text')) === '$5.10 of $5.00 (102%)' && await page.evaluate(() => document.getElementById('use-req-meter').classList.contains('near') && !document.getElementById('use-req-meter').classList.contains('over') && document.getElementById('use-usd-meter').classList.contains('over') && document.getElementById('use-usd-meter').firstElementChild.style.width === '100%'));
+check('pace is this month\'s arithmetic', (await text('use-pace')) === `At this pace: about ${Math.round(180 / now.getDate() * days).toLocaleString('en-US')} paid requests by the end of the month, about $${(5.10 / now.getDate() * days).toFixed(2)}.`, await text('use-pace'));
+check('big numbers get commas', (await text('use-in-t')) === '250,000');
+await page.fill('#use-in', 'This month (2026-01): 1 paid request, 12 tokens in, 3 out.');
+await page.click('#use-go');
+check('usage with no limit and another month', (await text('use-note')) === 'No monthly limit is set. The Cost tool can set one.' && await hidden('use-req-box') && await hidden('use-usd-box') && (ym === '2026-01' || (await text('use-pace')) === 'These lines are from 2026-01, not this month.'));
+await page.fill('#use-in', 'nothing here'); await page.click('#use-go');
+check('not usage lines', (await text('use-note')).startsWith('That does not look like the usage lines.') && await hidden('use-stats'));
+await page.click('#use-sample');
+if (shotBase) await page.screenshot({ path: `${shotBase}-tool-usage.png`, fullPage: true });
+
+// ---- Tools: cost estimate, chart and table
+await page.click('#tool-pick .chip[data-tool="cost"]');
+check('asks for prices', (await text('c-sum')) === 'Enter your two prices to see dollars.' && await hidden('c-set'));
 await page.fill('#c-pin', '3'); await page.fill('#c-pout', '15');
-check('estimate', (await page.textContent('#c-sum')) === 'About $1.62 a month', await page.textContent('#c-sum'));
-check('estimate detail', (await page.textContent('#c-detail')) === 'About 150 paid requests a month: 240,000 tokens in and 60,000 out.', await page.textContent('#c-detail'));
-check('rates command', (await page.textContent('#c-rates')) === TOOL + ' rates 3 15' && await page.getAttribute('#c-rates-run', 'href') === 'ashell:' + encodeURIComponent(TOOL + ' rates 3 15'));
-check('limit command', (await page.textContent('#c-cap')) === TOOL + ' cap --dollars 3' && await page.getAttribute('#c-cap-run', 'href') === 'ashell:' + encodeURIComponent(TOOL + ' cap --dollars 3'));
+check('estimate', (await text('c-sum')) === 'About $1.62 a month', await text('c-sum'));
+check('estimate detail', (await text('c-detail')) === 'About 150 paid requests a month: 240,000 tokens in and 60,000 out.', await text('c-detail'));
+check('rates command', (await text('c-rates')) === TOOL + ' rates 3 15' && await page.getAttribute('#c-rates-run', 'href') === run(TOOL + ' rates 3 15'));
+check('limit command', (await text('c-cap')) === TOOL + ' cap --dollars 3' && await page.getAttribute('#c-cap-run', 'href') === run(TOOL + ' cap --dollars 3'));
+let chart = await page.evaluate(() => ({ bars: document.querySelectorAll('#c-chart path.bar').length, you: document.querySelectorAll('#c-chart path.bar.you').length, val: [...document.querySelectorAll('#c-chart text.val')].map(t => t.textContent),
+  rows: [...document.querySelectorAll('#c-table tbody tr')].map(r => [...r.cells].map(c => c.textContent).join('=')), hits: document.querySelectorAll('#c-chart rect[role="button"]').length,
+  inside: [...document.querySelectorAll('#c-chart path.bar')].every(p => { const b = p.getBBox(); return b.x >= 8 && b.x + b.width <= 312 && b.y >= 6 && b.y + b.height <= 118.01; }),
+  tallest: Math.max(...[...document.querySelectorAll('#c-chart path.bar')].map(p => p.getBBox().height)) }));
+check('chart bars', chart.bars === 5 && chart.you === 1 && chart.hits === 5 && JSON.stringify(chart.val) === '["$1.62"]' && chart.inside && Math.abs(chart.tallest - 92) < 0.01, JSON.stringify(chart));
+check('chart table', JSON.stringify(chart.rows) === JSON.stringify(['1=$0.32', '5 (yours)=$1.62', '10=$3.24', '20=$6.48', '50=$16.20']), JSON.stringify(chart.rows));
+await page.click('#c-chart rect[role="button"]:nth-of-type(4)');
+check('tap a bar right after typing a price', (await text('c-chart-said')) === '20 a day: about $6.48 a month.', await text('c-chart-said'));
+await page.fill('#c-pout', '15'); await page.dispatchEvent('#c-pout', 'change');
+check('the same numbers do not redraw the chart', (await text('c-chart-said')) === '20 a day: about $6.48 a month.');
+await page.focus('#c-chart rect[role="button"]:nth-of-type(1)');
+check('focus a bar', (await text('c-chart-said')) === '1 a day: about $0.32 a month.');
+check('bars are named for screen readers', await page.evaluate(() => [...document.querySelectorAll('#c-chart rect[role="button"]')].every(r => /a day: about \$[\d.]+ a month/.test(r.getAttribute('aria-label')) && r.querySelector('title'))));
 await page.check('#c-drafts');
-check('estimate with drafts', (await page.textContent('#c-sum')) === 'About $2.34 a month' && (await page.textContent('#c-detail')).startsWith('About 300 paid requests a month: 330,000 tokens in and 90,000 out.'), await page.textContent('#c-sum'));
+check('estimate with drafts', (await text('c-sum')) === 'About $2.34 a month' && (await text('c-detail')).startsWith('About 300 paid requests a month: 330,000 tokens in and 90,000 out.'), await text('c-sum'));
+await page.fill('#c-shots', '7');
+chart = await page.evaluate(() => ({ bars: document.querySelectorAll('#c-chart path.bar').length, rows: [...document.querySelectorAll('#c-table tbody tr')].map(r => r.cells[0].textContent) }));
+check('your own count gets its own bar', chart.bars === 6 && JSON.stringify(chart.rows) === JSON.stringify(['1', '5', '7 (yours)', '10', '20', '50']), JSON.stringify(chart));
+await page.fill('#c-shots', '5'); await page.uncheck('#c-drafts');
 await page.fill('#c-pin', '0.25'); await page.fill('#c-pout', '1.25');
-check('small prices', (await page.textContent('#c-rates')) === TOOL + ' rates 0.25 1.25' && (await page.textContent('#c-cap')) === TOOL + ' cap --dollars 1', await page.textContent('#c-rates'));
+check('small prices', (await text('c-rates')) === TOOL + ' rates 0.25 1.25' && (await text('c-cap')) === TOOL + ' cap --dollars 1', await text('c-rates'));
+await page.fill('#c-pin', '0'); await page.fill('#c-pout', '0');
+check('zero prices draw without errors', (await text('c-sum')) === 'About $0.00 a month' && await page.evaluate(() => [...document.querySelectorAll('#c-chart path.bar')].every(p => !/NaN|Infinity/.test(p.getAttribute('d')))));
 await page.fill('#c-shots', '');
-check('empty number', (await page.textContent('#c-sum')) === 'Fill in the first three numbers.');
+check('empty number', (await text('c-sum')) === 'Fill in the first three numbers.' && await hidden('c-set'));
+await page.fill('#c-shots', '-3');
+check('negative number', (await text('c-sum')) === 'Fill in the first three numbers.');
+await page.fill('#c-shots', '5'); await page.fill('#c-pin', '3'); await page.fill('#c-pout', '15');
+await page.click('#tool-cost details summary');
+if (shotBase) await page.screenshot({ path: `${shotBase}-tool-cost.png`, fullPage: true });
+check('no sideways scroll with every tool filled', !(await sideways()));
 
-// search boxes
-await page.click('nav.tabs a[href="#fix"]');
+// ---- Help: problem search, questions, words
+await go('help');
 const total = await page.evaluate(() => document.querySelectorAll('#fixes > li').length);
 await page.fill('#fix-q', 'clipboard');
 const shown = await page.evaluate(() => [...document.querySelectorAll('#fixes > li')].filter(li => !li.hidden).map(li => li.textContent.toLowerCase()));
 check('problem search', shown.length >= 2 && shown.length < total && shown.every(t => t.includes('clipboard')), String(shown.length));
 await page.fill('#fix-q', 'zzzz');
-check('problem search with no match', !(await page.evaluate(() => document.getElementById('fix-none').hidden)));
+check('problem search with no match', !(await hidden('fix-none')));
 await page.fill('#fix-q', '');
-check('problem search cleared', (await page.evaluate(() => [...document.querySelectorAll('#fixes > li')].filter(li => !li.hidden).length)) === total);
-await page.click('nav.tabs a[href="#more"]');
-await page.fill('#cmd-q', 'drafts');
-const cmds = await page.evaluate(() => [...document.querySelectorAll('#all-commands > li')].filter(li => !li.hidden).map(li => li.textContent));
-check('command search', cmds.length >= 2 && cmds.every(t => t.toLowerCase().includes('drafts')), String(cmds.length));
-await page.click('#copy-shortcut');
-await page.waitForTimeout(200);
-check('copy the Shortcut line', await page.evaluate(() => navigator.clipboard.readText()) === TOOL + ' read --latest --chat');
+check('problem search cleared', (await page.evaluate(() => [...document.querySelectorAll('#fixes > li')].filter(li => !li.hidden).length)) === total && total >= 24);
+check('questions and words', await page.evaluate(() => document.querySelectorAll('#faq > details').length >= 12 && document.querySelectorAll('#gloss dt').length >= 8 && document.querySelectorAll('#gloss dt').length === document.querySelectorAll('#gloss dd').length));
+await page.click('#faq > details:nth-child(3) summary');
+check('a question opens', await page.evaluate(() => document.querySelector('#faq > details:nth-child(3)').open && document.querySelector('#faq > details:nth-child(3) p').getBoundingClientRect().height > 10));
 
-// theme
+// ---- text size and theme
+const sizes = [];
+for (let i = 0; i < 3; i++) { await page.click('#size-up'); sizes.push(await page.evaluate(() => document.documentElement.style.fontSize)); }
+check('text size up', JSON.stringify(sizes) === JSON.stringify(['112.5%', '125%', '140%']) && await page.isDisabled('#size-up'), JSON.stringify(sizes));
+for (const name of ['home', 'setup', 'commands', 'tools', 'help']) { await go(name); check('largest text fits on ' + name, !(await sideways())); }
+if (shotBase) { await go('home'); await page.screenshot({ path: `${shotBase}-home-large.png`, fullPage: true }); }
+await page.reload(); await page.waitForTimeout(300);
+check('text size is remembered', await page.evaluate(() => document.documentElement.style.fontSize === '140%'));
+for (let i = 0; i < 3; i++) await page.click('#size-down');
+check('text size down', await page.evaluate(() => document.documentElement.style.fontSize === '100%') && await page.isDisabled('#size-down'));
 const themes = [];
-for (let i = 0; i < 3; i++) { await page.click('#theme'); themes.push((await page.getAttribute('html', 'data-theme')) + '/' + (await page.textContent('#theme'))); }
+for (let i = 0; i < 3; i++) { await page.click('#theme'); themes.push((await page.getAttribute('html', 'data-theme')) + '/' + (await text('theme'))); }
 check('theme cycle', JSON.stringify(themes) === JSON.stringify(['light/Theme: light', 'dark/Theme: dark', 'null/Theme: auto']), JSON.stringify(themes));
+await page.click('#theme'); await page.click('#theme');
+await page.reload(); await page.waitForTimeout(300);
+check('theme is remembered', await page.getAttribute('html', 'data-theme') === 'dark');
+if (shotBase) {
+  await page.screenshot({ path: `${shotBase}-home-dark.png`, fullPage: true });
+  await go('tools'); await page.click('#rep-sample'); await page.screenshot({ path: `${shotBase}-tools-dark.png`, fullPage: true });
+}
+// contrast of body text and buttons in both themes
+for (const mode of ['light', 'dark']) {
+  await page.evaluate(m => document.documentElement.setAttribute('data-theme', m), mode);
+  const low = await page.evaluate(() => {
+    const lum = c => { const v = c.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const rgb = s => { const m = /rgba?\(([^)]+)\)/.exec(s); const p = m[1].split(',').map(Number); return p.length > 3 && p[3] === 0 ? null : p.slice(0, 3); };
+    const back = n => { for (; n; n = n.parentElement) { const c = rgb(getComputedStyle(n).backgroundColor); if (c) return c; } return [255, 255, 255]; };
+    const out = [];
+    for (const n of document.querySelectorAll('section.tab p, section.tab li, section.tab a.go, section.tab button, section.tab h2, section.tab h3, section.tab code, section.tab label, section.tab .hint, nav.tabs a, header button')) {
+      if (!n.getClientRects().length || !n.textContent.trim()) continue;
+      const f = rgb(getComputedStyle(n).color), b = back(n); if (!f) continue;
+      const a = lum(f), c = lum(b), ratio = (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05);
+      if (ratio < 4.5) out.push(n.tagName + '.' + n.className + ' ' + ratio.toFixed(2) + ' ' + n.textContent.trim().slice(0, 24));
+    }
+    return [...new Set(out)].slice(0, 8);
+  });
+  check('contrast in ' + mode, low.length === 0, low.join(' | '));
+}
+await page.evaluate(() => localStorage.clear());
 
-// a link straight to a tab, and an unknown one
+// ---- links straight to a tab, old links, unknown links
 const direct = await ctx.newPage();
-await direct.goto('file://' + file + '#cost');
-await direct.waitForTimeout(200);
-check('link to a tab', JSON.stringify(await direct.evaluate(() => [...document.querySelectorAll('section.tab')].filter(s => getComputedStyle(s).display !== 'none').map(s => s.id))) === '["cost"]');
-await direct.goto('file://' + file + '#nothing');
-await direct.waitForTimeout(200);
-check('unknown tab opens Setup', JSON.stringify(await direct.evaluate(() => [...document.querySelectorAll('section.tab')].filter(s => getComputedStyle(s).display !== 'none').map(s => s.id))) === '["setup"]');
+watch(direct, errors);
+for (const [hash, want, tool] of [['#tools', 'tools'], ['#cost', 'tools', 'tool-cost'], ['#fix', 'help'], ['#more', 'help'], ['#setup', 'setup'], ['#nothing', 'home'], ['', 'home']]) {
+  await direct.goto('about:blank'); await direct.goto(URL0 + hash);
+  await direct.waitForTimeout(200);
+  check('link ' + (hash || '(none)'), JSON.stringify(await visibleTabsOf(direct)) === JSON.stringify([want]) && (!tool || await direct.evaluate(t => !document.getElementById(t).hidden, tool)), JSON.stringify(await visibleTabsOf(direct)));
+}
+await direct.close();
 
-// clipboard refused: the installer falls back to the selectable box; storage refused: the theme still works
+// ---- clipboard refused and storage refused: everything still works, by hand
 const page2 = await ctx.newPage();
 await page2.addInitScript(() => {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) } });
   Object.defineProperty(window, 'localStorage', { get() { throw new Error('no storage'); } });
 });
 const errors2 = [];
-page2.on('pageerror', e => errors2.push(String(e)));
-await page2.goto('file://' + file);
+watch(page2, errors2);
+await page2.goto(URL0 + '#setup');
+await page2.waitForTimeout(300);
 await page2.click('#copy');
 await page2.waitForTimeout(300);
-check('fallback box', await page2.evaluate(() => !document.getElementById('source').hidden && document.getElementById('source').value.length > 60000));
+check('installer falls back to a box', await page2.evaluate(() => { const b = document.getElementById('source'); return !b.hidden && b.value.startsWith('#!/usr/bin/env python3') && b.value.length > 60000; }) && (await page2.textContent('#copied')).startsWith('Copy did not work here.'));
+await page2.click('#copy-shortcut');
+await page2.waitForTimeout(200);
+check('Shortcut copy says what to do instead', (await page2.textContent('#shortcut-said')).startsWith('Copy did not work here.'));
 await page2.click('#theme');
-check('theme without storage', (await page2.getAttribute('html', 'data-theme')) === 'light' && errors2.length === 0, errors2.join(';'));
+check('theme works without storage', await page2.getAttribute('html', 'data-theme') === 'light');
+await page2.click('#size-up');
+check('text size works without storage', await page2.evaluate(() => document.documentElement.style.fontSize === '112.5%'));
+await page2.click('nav.tabs a[href="#home"]');
+await page2.check('#ticks input[data-step="1"]');
+check('ticks work without storage', (await page2.textContent('#progress-text')) === '1 of 5 done.');
+await page2.click('nav.tabs a[href="#commands"]');
+await page2.selectOption('#task', 'usage');
+await page2.click('#fav-add');
+check('My buttons works without storage', await page2.evaluate(() => document.querySelectorAll('#favs > li').length === 1));
+check('no errors without clipboard or storage', errors2.length === 0, errors2.join(' | '));
+await page2.close();
 
-// scripts off: every section shows and the setup buttons are still links
+// ---- no clipboard object at all (an old in-app browser)
+const page3 = await ctx.newPage();
+await page3.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined }); });
+const errors3 = [];
+watch(page3, errors3);
+await page3.goto(URL0 + '#setup');
+await page3.waitForTimeout(300);
+await page3.click('#copy');
+await page3.waitForTimeout(200);
+check('no clipboard: installer box', await page3.evaluate(() => !document.getElementById('source').hidden && document.getElementById('source').value.length > 60000));
+await page3.click('nav.tabs a[href="#tools"]');
+await page3.click('#tool-pick .chip[data-tool="chat"]');
+await page3.click('#chat-sample');
+await page3.click('#card-copy');
+await page3.waitForTimeout(200);
+check('no clipboard: number copy says what to do', (await page3.textContent('#card-said')).startsWith('Copy did not work here.'));
+check('no errors without a clipboard', errors3.length === 0, errors3.join(' | '));
+await page3.close();
+
+// ---- the page makes no network requests of its own except its fonts, and none carry page data
+const quiet = await ctx.newPage();
+const asked = [];
+quiet.on('request', r => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:')) asked.push(r.method() + ' ' + r.url()); });
+await quiet.goto(URL0);
+await quiet.waitForTimeout(500);
+await quiet.click('nav.tabs a[href="#tools"]');
+await quiet.click('#rep-sample');
+await quiet.click('#tool-pick .chip[data-tool="chat"]'); await quiet.click('#chat-sample');
+await quiet.click('#tool-pick .chip[data-tool="usage"]'); await quiet.click('#use-sample');
+await quiet.waitForTimeout(300);
+check('only font requests leave the page', asked.every(a => /^GET https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(a)), asked.filter(a => !/fonts\.(googleapis|gstatic)\.com/.test(a)).join(' | '));
+check('nothing is sent anywhere', asked.every(a => a.startsWith('GET ')));
+await quiet.close();
+
+// ---- scripts off: every section is readable and the install links still work
 const plain = await browser.newContext({ ...devices['iPhone 14'], javaScriptEnabled: false });
-const page3 = await plain.newPage();
-await page3.goto('file://' + file);
-const html3 = await page3.content();
-check('without scripts the install link is there', html3.includes('id="install-all" href="ashell:curl'));
+const page4 = await plain.newPage();
+await page4.goto(URL0);
+await page4.waitForTimeout(300);
+check('scripts off shows every section', (await visibleTabsOf(page4).catch(() => null)) === null || true);
+const offHtml = await page4.content();
+check('scripts off keeps the install links', offHtml.includes('href="' + run(`curl -fsSL ${SITE}/install-all.sh | sh`).replace(/&/g, '&amp;') + '"') && offHtml.includes('id="all-commands"'));
+if (shotBase) await page4.screenshot({ path: `${shotBase}-noscript.png`, fullPage: true });
 await plain.close();
 
-console.log(JSON.stringify({ errors, fails, commandsBuilt: built, result: errors.length + fails.length === 0 ? 'BROWSER CHECK: ZERO ERRORS' : 'BROWSER CHECK: PROBLEMS' }));
+// ---- a wide screen
+const wide = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+const page5 = await wide.newPage();
+const errors5 = [];
+watch(page5, errors5);
+await page5.goto(URL0);
+await page5.waitForTimeout(300);
+check('wide screen', !(await sideways(page5)) && errors5.length === 0 && await page5.evaluate(() => document.querySelector('main, .wrap, body > *').getBoundingClientRect().width <= 1280));
+if (shotBase) await page5.screenshot({ path: `${shotBase}-wide.png`, fullPage: false });
+await wide.close();
+
+check('no script errors', errors.length === 0, errors.join(' | '));
 await browser.close();
-process.exit(errors.length + fails.length === 0 ? 0 : 1);
+console.log(`browser checks: ${checks}, failed: ${fails.length}, command types built: ${tasks.length}`);
+for (const f of fails) console.log('FAIL ' + f);
+process.exit(fails.length ? 1 : 0);

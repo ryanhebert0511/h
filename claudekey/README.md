@@ -15,20 +15,31 @@ Install claudekey and OCR Plus together:
 
     curl -fsSL https://ryanhebert0511.github.io/h/claudekey/install-all.sh | sh
 
-Status: version 1.3.0. Tested on Linux with Python 3.9 to 3.14. Not yet run on an iPhone.
+Status: tool version 1.3.0, website 2.0. Tested on Linux with Python 3.9 to 3.14 and in a phone-size Chromium. Not yet run on an iPhone.
+
+## The website
+
+- Home: whole-site search, a five-step setup checklist this browser remembers, one-tap buttons, and a preview of what each one prints
+- Setup: the six steps with their buttons, the no-download installer, and the Shortcuts recipe
+- Commands: a command builder, My buttons (commands kept in this browser), and every command with kind filters and a print view
+- Tools: a check-report reader, a chat view of a read (bubbles, number alert, contact card, drafts), usage meters, and a monthly cost estimate with a chart
+- Help: problem finder that quotes the tool's own messages, questions, word list, privacy, and how it was tested
+
+The page never asks for the key, sends nothing anywhere, and its only outside requests are its fonts.
 
 ## Files
 
 - `claudekey.py`: the tool (standard library only)
 - `install.sh`: the installer the Install button runs; it downloads the tool and the tool checks its own fingerprint before it replaces an older copy
 - `install-all.sh`: the same, and then claudekey downloads OCR Plus from https://ryanhebert0511.github.io/h/ocr/, checks it against that page's fingerprint and lets it install itself
-- `index.html`: the website, with the tool also packed inside it for the no-download button
+- `index.html`: the website (Home, Setup, Commands, Tools, Help), with the tool also packed inside it for the no-download button
+- `site/page.html`, `site/app.css`, `site/app.js`: the website's sources; `build_page.py` joins them into `index.html`
 - `icon-180.png`: Home Screen icon for the website
 - `report.json`: the counts from the last full test run, shown on the website
-- `build_page.py`: rebuilds `index.html`, both installers and the icon from `claudekey.py`
+- `build_page.py`: rebuilds `index.html`, both installers and the icon from `claudekey.py`; the previews and samples on the site are recorded by running the tool against its own practice server during the build
 - `tests/test_claudekey.py`: tool tests, all against practice servers on 127.0.0.1
 - `tests/test_page.py`: website tests, including each tap link, both installers run under `sh`, and every command the builder can produce
-- `tests/browser_check.mjs`: phone-size browser check of the tabs, command builder, cost estimate, search, theme and copy (needs Playwright)
+- `tests/browser_check.mjs`: phone-size browser check of every tab and tool: setup ticks, preview panel, command builder, My buttons, report reader, chat view, usage meters, cost chart, search, text size, theme, copy, and the page with the clipboard, storage or scripts turned off (needs Playwright)
 - `tests/planted_bugs.py`: plants one bug at a time and checks the tests notice
 
 ## Run the tests

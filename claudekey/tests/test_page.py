@@ -158,12 +158,15 @@ class PageShape(unittest.TestCase):
         script = DOC.scripts["inline"]
         for needed in ("navigator.clipboard.writeText", "catch", "addEventListener(\"click\"", "showBox"):
             self.assertIn(needed, script)
-        for banned in ("alert(", "confirm(", "prompt(", "window.open", "clipboard.read", "sessionStorage", "document.cookie"):
+        for banned in ("alert(", "confirm(", "prompt(", "window.open", "clipboard.read", "sessionStorage", "document.cookie",
+                       "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "EventSource", "importScripts", "innerHTML", "document.write", "eval("):
             self.assertNotIn(banned, script)
         stored = [line.strip() for line in script.split("\n") if "localStorage" in line]
-        self.assertEqual(len(stored), 2, "only the theme choice is remembered")
+        self.assertEqual(len(stored), 2, "storage is touched in two guarded helpers only")
         for line in stored:
-            self.assertTrue(line.startswith("try {") and "claudekey-theme" in line, line)
+            self.assertTrue(line.startswith("try {") and '"claudekey-" + name' in line and "catch (error)" in line, line)
+        self.assertEqual(sorted(set(re.findall(r'(?:recall|keep)\("([a-z]+)"', script))), ["favs", "size", "steps", "theme"],
+                         "only the theme, text size, setup ticks and saved buttons are remembered")
 
 
 SITE = "https://ryanhebert0511.github.io/h/claudekey"
@@ -235,6 +238,14 @@ class TapLinks(Phone):
     def test_every_link_is_the_exact_line_it_should_be(self):
         want = {"install": "curl -fsSL %s/install.sh | sh" % SITE,
                 "install-all": "curl -fsSL %s/install-all.sh | sh" % SITE,
+                "t-all": "curl -fsSL %s/install-all.sh | sh" % SITE,
+                "t-save": "python3 ~/Documents/claudekey.py",
+                "t-check": "python3 ~/Documents/claudekey.py check --copy",
+                "t-latest": "python3 ~/Documents/claudekey.py read --latest --chat",
+                "t-new": "python3 ~/Documents/claudekey.py read --new --chat",
+                "t-usage": "python3 ~/Documents/claudekey.py usage",
+                "t-selftest": "python3 ~/Documents/claudekey.py selftest",
+                "t-plus": "python3 ~/Documents/claudekey.py get-plus",
                 "save": "python3 ~/Documents/claudekey.py",
                 "check": "python3 ~/Documents/claudekey.py check --copy",
                 "latest": "python3 ~/Documents/claudekey.py read --latest --chat"}
@@ -424,7 +435,7 @@ class Website(Phone):
 
     def test_five_tabs_and_their_sections(self):
         hrefs = re.findall(r'<a href="#([a-z]+)"(?: class="on")?>([A-Za-z]+)</a>', HTML.split('<nav class="tabs"')[1].split("</nav>")[0])
-        self.assertEqual(hrefs, [("setup", "Setup"), ("commands", "Commands"), ("cost", "Cost"), ("fix", "Fix"), ("more", "More")])
+        self.assertEqual(hrefs, [("home", "Home"), ("setup", "Setup"), ("commands", "Commands"), ("tools", "Tools"), ("help", "Help")])
         sections = re.findall(r'<section class="tab(?: on)?" id="([a-z]+)">', HTML)
         self.assertEqual(sections, [name for name, _ in hrefs])
         self.assertEqual(HTML.count('<section class="tab on"'), 1, "without scripts the first tab is the open one")
@@ -504,8 +515,23 @@ class Website(Phone):
     def test_command_list_is_the_tools_own_help(self):
         listed = HTML.split('<ul class="found" id="all-commands">')[1].split("</ul>")[0]
         rows = bp.help_rows(TOOL)
-        self.assertEqual(listed.count("<li>"), len(rows))
+        self.assertEqual(listed.count("<li data-group="), len(rows))
         self.assertGreaterEqual(len(rows), 25)
+        groups = re.findall(r'<li data-group="([a-z]+)">', listed)
+        self.assertEqual(sorted(set(groups)), sorted(bp.GROUPS), "every kind chip has commands under it")
+        chips = re.findall(r'data-group="([a-z]+)" aria-pressed', HTML)
+        self.assertEqual(chips, ["all"] + list(bp.GROUPS))
+        for command, _ in rows:
+            words = command.split()
+            paid = ("paid", "paid request") in bp.command_badges(command)
+            self.assertEqual(paid, (len(words) > 2 and words[2] in ("read", "test")) or words[0] == "--drafts", command)
+        self.assertEqual(bp.command_group("python3 claudekey.py read --new --chat"), "reading")
+        self.assertEqual(bp.command_group("--drafts"), "reading")
+        self.assertEqual(bp.command_group("python3 claudekey.py cap --dollars 5"), "money")
+        self.assertEqual(bp.command_group("python3 claudekey.py use work"), "keys")
+        self.assertEqual(bp.command_group("python3 claudekey.py get-plus"), "extras")
+        self.assertEqual(bp.command_group("pbpaste | python3 claudekey.py --stdin"), "setup")
+        self.assertEqual(bp.command_group("python3 claudekey.py"), "setup")
         lines = [line for line in ck.HELP.split("\n")[2:] if line.startswith(("  python3", "  pbpaste", "      --"))]
         self.assertEqual(len(rows), len(lines), "every help line is on the page")
         for command, does in rows:
@@ -524,6 +550,79 @@ class Website(Phone):
             self.assertIn("%d tool tests and %d page tests passed on Python %s" % (r["tool_tests"], r["page_tests"], r["pythons"]), visible)
             self.assertIn("%d of %d planted bugs were caught" % (r["planted_caught"], r["planted"]), visible)
             self.assertEqual(r["planted_caught"], r["planted"])
+
+    def test_every_tap_link_on_the_page_is_a_known_command(self):
+        known = set(a_shell_command(DOC.links[name]) for name in ("install", "install-all", "install-offline", "save", "check", "latest"))
+        known |= set("python3 ~/Documents/claudekey.py " + rest for rest in ("read --new --chat", "usage", "selftest", "get-plus"))
+        found = re.findall(r'href="(ashell:[^"]+)"', HTML)
+        self.assertEqual(len(found), 14)
+        for link in found:
+            self.assertIn(a_shell_command(html_unescape(link)), known)
+        for other in re.findall(r'href="([a-z]+):', HTML):
+            self.assertIn(other, ("https", "ashell"), "the page itself carries no other kind of link")
+
+    def test_samples_are_real_tool_output(self):
+        samples = json.loads(DOC.scripts["samples"])
+        self.assertEqual([p["id"] for p in samples["previews"]], ["all", "save", "check", "latest", "drafts", "new", "usage", "selftest", "plus"])
+        everything = json.dumps(samples)
+        self.assertNotRegex(everything, r"sk-ant-[A-Za-z0-9_-]{20,}", "no key, real or practice, is in the page")
+        self.assertNotIn("/" + "tmp/", everything)
+        self.assertIn("sk-ant-...DEMO", everything)
+        self.assertIn("claudekey %s report" % ck.VERSION, samples["report"])
+        self.assertTrue(samples["report"].rstrip().endswith("RESULT: ALL GOOD"))
+        self.assertIn("THEM: Call me at (225) 555-0142", samples["chat"])
+        self.assertIn("PHONE NUMBER(S) IN THIS PICTURE: 225-555-0142", samples["chat"])
+        self.assertIn("THREE REPLY DRAFTS", samples["drafts"])
+        self.assertRegex(samples["usage"], r"This month \(\d{4}-\d{2}\): \d+ paid requests, \d+ tokens in, \d+ out\.")
+        self.assertIn("Your limit: 200 paid requests a month", samples["usage"])
+        self.assertIn("Your limit: $5.00 a month", samples["usage"])
+        by_id = dict((p["id"], p) for p in samples["previews"])
+        self.assertRegex(by_id["selftest"]["output"], r"PRACTICE RUN: (\d+) of \1 passed")
+        self.assertIn("INSTALL ALL: claudekey ok, OCR Plus ok", by_id["all"]["output"])
+        self.assertIn("OCR Plus is installed.", by_id["plus"]["output"])
+        for preview in samples["previews"]:
+            self.assertRegex(preview["command"], r"^(python3 ~/Documents/claudekey\.py|curl -fsSL https://ryanhebert0511\.github\.io/h/claudekey/install-all\.sh \| sh)")
+        # the report reader's rules name the same labels the tool writes
+        with open(TOOL, encoding="utf-8") as stream:
+            source = stream.read()
+        rules = re.findall(r'^    \["([^"]+)", function', DOC.scripts["inline"], re.M)
+        self.assertEqual(len(rules), 16)
+        for label in rules:
+            self.assertIn('"%s' % label, source, "the tool no longer writes a report line that starts with %r" % label)
+        for line in samples["report"].split("\n")[1:]:
+            label = line.split(": ")[0]
+            self.assertTrue(label == "device" or any(label.startswith(rule) for rule in rules), "no rule reads the line %r" % line)
+
+    def test_questions_and_words(self):
+        faq = HTML.split('id="faq">', 1)[1].split("</div>", 1)[0]
+        self.assertEqual(faq.count("<details><summary>"), len(bp.FAQ))
+        self.assertGreaterEqual(len(bp.FAQ), 12)
+        for question, answer in bp.FAQ:
+            self.assertTrue(question.endswith("?") and answer.endswith("."), question)
+            self.assertIn("<summary>%s</summary>" % question.replace("'", "&#x27;"), HTML)
+        self.assertEqual(HTML.count("<dt>"), len(bp.GLOSS))
+        self.assertEqual(len(set(word for word, _ in bp.GLOSS)), len(bp.GLOSS))
+
+    def test_page_is_built_from_the_site_files(self):
+        self.assertIn(bp.read_site("app.js").strip(), HTML)
+        self.assertIn(bp.read_site("app.css").strip(), HTML)
+        self.assertEqual(HTML.count("<script>"), 1)
+        self.assertEqual(HTML.count("<style>"), 1)
+        for needed in ("site-q", "progress-bar", "term-pick", "term-out", "task", "favs", "cmd-groups", "tool-pick", "rep-in", "chat-in",
+                       "use-in", "c-chart", "c-table", "fix-q", "faq", "gloss", "print", "size-up", "size-down", "theme"):
+            self.assertEqual(HTML.count('id="%s"' % needed), 1, needed)
+        ids = re.findall(r'\sid="([^"]+)"', HTML)
+        self.assertEqual(len(ids), len(set(ids)), "every id on the page is used once")
+        self.assertEqual(sorted(re.findall(r'data-step="(\d)"', HTML)), sorted(list("12345") * 2), "each setup tick is on Home and on its step")
+
+    def test_the_site_root_installer_can_still_read_ours(self):
+        # The "My iPhone tools" installer at the site's root reads this line from install.sh
+        # and then runs: claudekey.new finish-install <that fingerprint>
+        found = re.search(r'(?m)^CK_SHA="([0-9a-f]{64})"', INSTALL_SH)
+        self.assertTrue(found)
+        with open(TOOL, "rb") as stream:
+            self.assertEqual(found.group(1), hashlib.sha256(stream.read()).hexdigest())
+        self.assertIn("finish-install", ck.COMMANDS)
 
     def test_privacy_words_are_true_of_the_tool(self):
         with open(TOOL, encoding="utf-8") as stream:
