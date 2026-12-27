@@ -1,0 +1,25 @@
+Apple's list has 141 iPhone systems, 22 of them iOS 27 or newer.
+
+name                               version   build            GB  Xcode    macOS   kind
+iOS 27.3 Simulator Runtime         27.3      24C64           9.0                   cryptexDiskImage arm64
+iOS 27.3 beta 2 Simulator Runtime  27.3      24C5049d        9.0                   cryptexDiskImage arm64
+iOS 27.3 beta Simulator Runtime    27.3      24C5037i        8.5                   cryptexDiskImage arm64
+iOS 27.2 Simulator Runtime         27.2      24B91016s       8.3                   cryptexDiskImage arm64
+iOS 27.2 Release Candidate Simulat 27.2      24B91014        8.1                   cryptexDiskImage arm64
+iOS 27.2 beta 4 Simulator Runtime  27.2      24B91011        8.1                   cryptexDiskImage arm64
+iOS 27.2 Simulator Runtime         27.2      24B8117         8.3                   cryptexDiskImage arm64
+iOS 27.2 beta 4 Simulator Runtime  27.2      24B5110a        8.3                   cryptexDiskImage arm64
+iOS 27.2 beta 2 Simulator Runtime  27.2      24B5089g        8.2                   cryptexDiskImage arm64
+iOS 27.2 beta Simulator Runtime    27.2      24B5084k        8.2                   cryptexDiskImage arm64
+iOS 27.2 Release Candidate Simulat 27.2      24B114          8.3                   cryptexDiskImage arm64
+iOS 27.1 Simulator Runtime         27.1      24A94425        7.9                   cryptexDiskImage arm64
+iOS 27.1 beta Simulator Runtime    27.1      24A94401        7.9  27.1.0           cryptexDiskImage arm64
+iOS 27.1 Release Candidate Simulat 27.1      24A94232        7.9                   cryptexDiskImage arm64
+iOS 27.0 beta 6 Simulator Runtime  27.0      24A5423a        8.0                   cryptexDiskImage arm64
+iOS 27.0 beta 5 Simulator Runtime  27.0      24A5408d        8.0                   cryptexDiskImage arm64
+iOS 27.0 beta 4 Simulator Runtime  27.0      24A5390f        8.1                   cryptexDiskImage arm64
+iOS 27.0 beta 3 Simulator Runtime  27.0      24A5380i        8.0                   cryptexDiskImage arm64
+iOS 27.0 beta 3 Simulator Runtime  27.0      24A5380g        8.1                   cryptexDiskImage arm64
+iOS 27.0 beta 2 Simulator Runtime  27.0      24A5370g        8.4                   cryptexDiskImage arm64
+iOS 27.0 beta Simulator Runtime    27.0      24A5355p        8.4                   cryptexDiskImage arm64
+iOS 27.0 Simulator Runtime         27.0      24A434          8.1                   cryptexDiskImage arm64

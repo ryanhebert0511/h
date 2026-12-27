@@ -1,0 +1,222 @@
+[
+ {
+  "name": "iOS 27.3 Simulator Runtime",
+  "version": "27.3",
+  "build": "24C64",
+  "gb": 9.0,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.3 beta 2 Simulator Runtime",
+  "version": "27.3",
+  "build": "24C5049d",
+  "gb": 9.0,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.3 beta Simulator Runtime",
+  "version": "27.3",
+  "build": "24C5037i",
+  "gb": 8.5,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.2 Simulator Runtime",
+  "version": "27.2",
+  "build": "24B91016s",
+  "gb": 8.3,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.2 Release Candidate Simulator Runtime",
+  "version": "27.2",
+  "build": "24B91014",
+  "gb": 8.1,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.2 beta 4 Simulator Runtime",
+  "version": "27.2",
+  "build": "24B91011",
+  "gb": 8.1,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.2 Simulator Runtime",
+  "version": "27.2",
+  "build": "24B8117",
+  "gb": 8.3,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.2 beta 4 Simulator Runtime",
+  "version": "27.2",
+  "build": "24B5110a",
+  "gb": 8.3,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.2 beta 2 Simulator Runtime",
+  "version": "27.2",
+  "build": "24B5089g",
+  "gb": 8.2,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.2 beta Simulator Runtime",
+  "version": "27.2",
+  "build": "24B5084k",
+  "gb": 8.2,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.2 Release Candidate Simulator Runtime",
+  "version": "27.2",
+  "build": "24B114",
+  "gb": 8.3,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.1 Simulator Runtime",
+  "version": "27.1",
+  "build": "24A94425",
+  "gb": 7.9,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.1 beta Simulator Runtime",
+  "version": "27.1",
+  "build": "24A94401",
+  "gb": 7.9,
+  "xcode": "27.1.0",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.1 Release Candidate Simulator Runtime",
+  "version": "27.1",
+  "build": "24A94232",
+  "gb": 7.9,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.0 beta 6 Simulator Runtime",
+  "version": "27.0",
+  "build": "24A5423a",
+  "gb": 8.0,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.0 beta 5 Simulator Runtime",
+  "version": "27.0",
+  "build": "24A5408d",
+  "gb": 8.0,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.0 beta 4 Simulator Runtime",
+  "version": "27.0",
+  "build": "24A5390f",
+  "gb": 8.1,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.0 beta 3 Simulator Runtime",
+  "version": "27.0",
+  "build": "24A5380i",
+  "gb": 8.0,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.0 beta 3 Simulator Runtime",
+  "version": "27.0",
+  "build": "24A5380g",
+  "gb": 8.1,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.0 beta 2 Simulator Runtime",
+  "version": "27.0",
+  "build": "24A5370g",
+  "gb": 8.4,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.0 beta Simulator Runtime",
+  "version": "27.0",
+  "build": "24A5355p",
+  "gb": 8.4,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ },
+ {
+  "name": "iOS 27.0 Simulator Runtime",
+  "version": "27.0",
+  "build": "24A434",
+  "gb": 8.1,
+  "xcode": "",
+  "mac": "",
+  "from": "cryptexDiskImage",
+  "arch": "arm64"
+ }
+]
