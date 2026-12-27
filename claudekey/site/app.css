@@ -126,6 +126,7 @@ ul.lines .hint{color:var(--muted);font-size:.92rem}
 .verdict{font:700 1.25rem/1.2 var(--head)}
 .verdict.good{color:var(--good)}
 .verdict.bad{color:var(--bad)}
+.verdict.warn{color:var(--warn);font-size:1.05rem;line-height:1.35}
 .bubbles{display:flex;flex-direction:column;gap:.45rem}
 .bubbles>div{max-width:85%;padding:.55rem .8rem;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .bubbles>.me{align-self:flex-end;background:var(--steel);color:#fff;border-bottom-right-radius:4px}

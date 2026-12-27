@@ -19,6 +19,7 @@ import http.server
 import threading
 import json
 import urllib.parse
+from html import escape as html_escape
 from html import unescape as html_unescape
 from html.parser import HTMLParser
 
@@ -615,8 +616,19 @@ class Website(Phone):
         self.assertEqual(len(ids), len(set(ids)), "every id on the page is used once")
         self.assertEqual(sorted(re.findall(r'data-step="(\d)"', HTML)), sorted(list("12345") * 2), "each setup tick is on Home and on its step")
 
+    def test_every_live_check_message_has_a_fix(self):
+        # The report reader looks a failed live check up on the Help tab, so each one must be there.
+        keys = [fix[0] for fix in bp.FIXES]
+        for name, text in ck.VERDICTS.items():
+            if name == "valid":
+                continue
+            matching = [key for key in keys if key in text]
+            self.assertEqual(len(matching), 1, "live check %r needs exactly one fix on the Help tab, found %r" % (text, matching))
+            self.assertIn("<b>%s</b>" % html_escape(matching[0]), HTML)
+        self.assertEqual(len(keys), len(set(keys)), "no problem is listed twice")
+
     def test_the_site_root_installer_can_still_read_ours(self):
-        # The "My iPhone tools" installer at the site's root reads this line from install.sh
+        # The installer at the site's root (mytools.py) reads this line from install.sh
         # and then runs: claudekey.new finish-install <that fingerprint>
         found = re.search(r'(?m)^CK_SHA="([0-9a-f]{64})"', INSTALL_SH)
         self.assertTrue(found)

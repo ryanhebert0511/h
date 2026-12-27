@@ -20,8 +20,8 @@ __CSS__
 <div class="row">
 <span class="tag">claudekey __VERSION__. Tested on a computer, not yet on an iPhone.</span>
 <div class="tools">
-<button class="plain" id="size-down" type="button" aria-label="Smaller text">A-</button>
-<button class="plain" id="size-up" type="button" aria-label="Larger text">A+</button>
+<button class="plain" id="size-down" type="button" aria-label="A- smaller text">A-</button>
+<button class="plain" id="size-up" type="button" aria-label="A+ larger text">A+</button>
 <button class="plain" id="theme" type="button">Theme: auto</button>
 </div>
 </div>
@@ -76,6 +76,7 @@ __CSS__
 <details>
 <summary>What is new</summary>
 <ol class="log">
+<li><b>Site 2.1</b><span>Checked in the Safari engine too. Help now has a fix for every live-check message. The report reader says when a report is cut off or was made offline. Search results open even when a list is filtered.</span></li>
 <li><b>Site 2.0</b><span>Home with setup progress, one-tap buttons and the preview panel. Report reader, chat view and usage meter. Saved buttons, whole-site search, text size and a printable command sheet.</span></li>
 <li><b>Tool 1.3.0</b><span>Your own number and tone notes for drafts, read everything new, HEIC photos, screen recordings, OCR Plus install and Install all.</span></li>
 <li><b>Tool 1.2.0</b><span>Reply drafts, PDF reading, a dollar limit, named keys, the OCR Plus hand-off and the one-line installer.</span></li>
@@ -86,7 +87,7 @@ __CSS__
 
 <div class="panel">
 <h3>Your other tools on this site</h3>
-<p><a href="https://ryanhebert0511.github.io/h/">My iPhone tools</a> installs and tests every tool on the site in one go.</p>
+<p><a href="https://ryanhebert0511.github.io/h/">The site's front page</a> has Install everything, which installs and tests every tool on the site in one go.</p>
 <p><a href="https://ryanhebert0511.github.io/h/ocr/">OCR Plus</a> reads screenshots on the phone with no paid requests. Add <code>--plus</code> to a read to get its report too.</p>
 <p><a href="https://ryanhebert0511.github.io/h/ictrl/">iCTRL on this iPhone</a></p>
 <p>For a Home Screen icon, open this page in Safari, tap Share, then Add to Home Screen.</p>
@@ -312,7 +313,7 @@ __COMMANDS_HTML__
 <div id="c-set" hidden>
 <figure class="chart" id="c-chart-box" style="margin:0">
 <figcaption class="lead">Dollars a month by screenshots a day, at your prices. Tap a bar for its number.</figcaption>
-<svg id="c-chart" viewBox="0 0 320 150" role="img" aria-label="Monthly cost by screenshots a day"></svg>
+<svg id="c-chart" viewBox="0 0 320 150" role="group" aria-label="Monthly cost by screenshots a day. Each bar can be tapped."></svg>
 <p id="c-chart-said" role="status"></p>
 <details><summary>Show as a table</summary><table class="plain" id="c-table"><thead><tr><th>Screenshots a day</th><th>About a month</th></tr></thead><tbody></tbody></table></details>
 </figure>
@@ -352,7 +353,7 @@ __GLOSS_HTML__
 <div class="panel">
 <h3>What is kept, and where</h3>
 <p>The key, your own number, your tone notes and your limits are kept only in a-Shell's own folder on this iPhone. The key is sent only to api.anthropic.com. Pictures you read go to Claude's servers and nowhere else. Install all and <code>python3 claudekey.py get-plus</code> download OCR Plus from this site and send nothing.</p>
-<p>This page sends nothing anywhere. Your ticks, saved buttons, theme and text size are kept in this browser only.</p>
+<p>Nothing you type or paste on this page is sent anywhere. The only thing the page loads from outside is its fonts, from Google Fonts. Your ticks, saved buttons, theme and text size are kept in this browser only.</p>
 <p><code>python3 claudekey.py forget</code> removes every key, your number, your notes and your limits from this iPhone.</p>
 </div>
 

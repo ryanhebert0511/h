@@ -1,13 +1,18 @@
 // Phone-size browser check of the claudekey website (the five-tab version with live viewers).
 // Usage: node browser_check.mjs /full/path/to/index.html [screenshot-prefix]
-import { chromium, devices } from 'playwright';
+import { chromium, webkit, devices } from 'playwright';
 const [,, file, shotBase] = process.argv;
-const browser = await chromium.launch();
-const ctx = await browser.newContext({ ...devices['iPhone 14'], permissions: ['clipboard-read', 'clipboard-write'] });
+// ENGINE=webkit runs the same checks in the Safari engine. It has no clipboard permission to grant,
+// so there the clipboard is a stand-in that keeps what the page writes; Chromium uses the real one.
+const SAFARI = process.env.ENGINE === 'webkit';
+const browser = await (SAFARI ? webkit : chromium).launch();
+const ctx = await browser.newContext(SAFARI ? { ...devices['iPhone 14'] } : { ...devices['iPhone 14'], permissions: ['clipboard-read', 'clipboard-write'] });
+const standInClipboard = () => { let kept = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { kept = String(t); return Promise.resolve(); }, readText: () => Promise.resolve(kept) } }); };
 const page = await ctx.newPage();
+if (SAFARI) await page.addInitScript(standInClipboard);
 const errors = [], fails = [];
 let checks = 0;
-const check = (name, ok, detail) => { checks += 1; if (!ok) fails.push(name + (detail !== undefined ? ': ' + detail : '')); };
+const check = (name, ok, detail) => { checks += 1; if (!ok) { fails.push(name + (detail !== undefined ? ': ' + detail : '')); if (process.env.FAILFAST) { console.log('FAIL ' + fails[0]); process.exit(1); } } };
 const watch = (p, into) => { p.on('pageerror', e => into.push(String(e))); p.on('console', m => { if (m.type() === 'error') into.push(m.text()); }); };
 watch(page, errors);
 const URL0 = 'file://' + file;
@@ -58,6 +63,10 @@ await page.reload(); await page.waitForTimeout(300);
 check('ticks are remembered', (await text('progress-text')) === '2 of 5 done.');
 for (const n of [3, 4, 5]) await page.check(`#ticks input[data-step="${n}"]`);
 check('all five', (await text('progress-text')) === 'All five done. You are set up.' && (await text('next-step')) === 'Read a screenshot' && await page.evaluate(() => document.getElementById('progress-bar').firstElementChild.style.width === '100%'));
+await page.click('#next-step');
+await page.waitForTimeout(150);
+check('with all five done, the button opens step 6', JSON.stringify(await visibleTabs()) === '["setup"]' && await page.evaluate(() => { const r = document.getElementById('step-6').getBoundingClientRect(); return document.getElementById('step-6').classList.contains('flash') && r.top < window.innerHeight && r.bottom > 0; }));
+await go('home');
 await page.uncheck('#ticks input[data-step="5"]');
 check('untick', (await text('progress-text')) === '4 of 5 done.' && (await text('next-step')) === 'Go to step 5');
 
@@ -227,12 +236,40 @@ await page.fill('#rep-in', oneBad); await page.click('#rep-go');
 check('one thing to fix', (await text('rep-verdict')) === '1 thing to fix.');
 await page.fill('#rep-in', samples.report.replace('RESULT: ALL GOOD', 'RESULT: 1 PROBLEM(S)')); await page.click('#rep-go');
 check('a failed result is never shown as good', (await text('rep-verdict')) === '1 thing to fix.');
+for (const [from, to] of [['folder writable: yes', 'folder writable: NO'], [/for screenshots: [^\n]*/, 'for screenshots: none'], ['paid requests this month: 5 of your limit of 200', 'paid requests this month: 200 of your limit of 200']]) {
+  await page.fill('#rep-in', samples.report.replace(from, to)); await page.click('#rep-go');
+  check('a line the page marks Fix outweighs a good RESULT: ' + to.slice(0, 22), (await text('rep-verdict')) === '1 thing to fix.' && await page.evaluate(() => document.getElementById('rep-verdict').className === 'verdict bad'), await text('rep-verdict'));
+}
 for (const junk of ['', 'hello there', 'a: b\nc: d\ne: f\ng: h']) {
   await page.fill('#rep-in', junk); await page.click('#rep-go');
   check('not a report: ' + JSON.stringify(junk).slice(0, 14), (await text('rep-verdict')).startsWith('That does not look like a check report.') && await page.evaluate(() => document.querySelectorAll('#rep-lines > li').length === 0));
 }
 await page.fill('#rep-in', samples.report.replace(/\n/g, '\r\n')); await page.click('#rep-go');
 check('report with Windows line ends', (await text('rep-verdict')) === 'All good.');
+// every message a failed live check can print gets its own fix from the Help tab
+const liveMessages = await page.evaluate(() => [...document.querySelectorAll('#fixes > li')].map(li => [li.querySelector('b').textContent, li.querySelector('span').textContent]).filter(f => /^(NOT ACCEPTED|ACCEPTED, but|COULD NOT CHECK|NOT SENT)/.test(f[0])));
+check('eleven live-check messages have a fix', liveMessages.length === 11, String(liveMessages.length));
+for (const [message, fix] of liveMessages) {
+  await page.fill('#rep-in', samples.report.replace('live check: VALID', 'live check: ' + message + ' (more words)').replace(/\nmodels this key can use[^\n]*/, '\n  HTTP 500 api_error detail').replace('RESULT: ALL GOOD', 'RESULT: 1 PROBLEM(S)'));
+  await page.click('#rep-go');
+  const got = await page.evaluate(() => { const li = [...document.querySelectorAll('#rep-lines > li')].find(l => l.querySelector('.what').textContent === 'live check'); return { cls: li.className, hint: li.querySelector('.hint').textContent, detail: [...li.querySelectorAll('span')].map(s => s.textContent).includes('HTTP 500 api_error detail') }; });
+  check('fix for: ' + message.slice(0, 40), got.cls === 'bad' && got.hint === fix && got.detail && (await text('rep-verdict')) === '1 thing to fix.', JSON.stringify(got));
+}
+await page.fill('#rep-in', samples.report.replace(/\nlive check: VALID/, '').replace(/\nmodels this key can use[^\n]*/, '')); await page.click('#rep-go');
+check('an offline report is not called all good', (await text('rep-verdict')).startsWith('Nothing to fix on this phone, but the key was not tested') && await page.evaluate(() => document.getElementById('rep-verdict').className === 'verdict warn'), await text('rep-verdict'));
+await page.fill('#rep-in', samples.report.replace(/\nRESULT: ALL GOOD/, '')); await page.click('#rep-go');
+check('a cut-off report says so', (await text('rep-verdict')) === 'The report is cut off: its last line, RESULT, is missing. Paste all of it.' && await page.evaluate(() => document.getElementById('rep-verdict').className === 'verdict bad' && document.querySelectorAll('#rep-lines > li').length > 5), await text('rep-verdict'));
+await page.fill('#rep-in', samples.report.replace('key shape: ok', 'key shape: PROBLEM: too short').replace(/\nRESULT: ALL GOOD/, '')); await page.click('#rep-go');
+check('a cut-off report still counts what it saw', (await text('rep-verdict')).endsWith('So far: 1 thing to fix.'), await text('rep-verdict'));
+const noKeyReport = 'claudekey 1.3.0 report, 2026-12-27 06:33\ndevice: python 3.13.1, ios arm64\nfolder writable: yes\nkey: NONE on this device. Run: python3 claudekey.py\npaid requests this month: 0 (no limit set)\nOCR Plus: not installed\nyour number: not saved\ntone notes: none\nffmpeg (HEIC photos, screen recordings): found\nclipboard tools: ok\nRESULT: 1 PROBLEM(S)';
+await page.fill('#rep-in', noKeyReport); await page.click('#rep-go');
+check('a report with no key', (await text('rep-verdict')) === '1 thing to fix.' && await page.evaluate(() => [...document.querySelectorAll('#rep-lines > li')].some(li => li.className === 'bad' && li.querySelector('.what').textContent === 'key' && /steps 3 and 4/.test(li.querySelector('.hint').textContent))), await text('rep-verdict'));
+await page.fill('#rep-in', samples.report.replace('start-up file (.profile): ok', 'start-up file (.profile): HOLDS A DIFFERENT KEY, run: python3 claudekey.py').replace('paid requests this month: 5 of your limit of 200', 'paid requests this month: 200 of your limit of 200').replace('RESULT: ALL GOOD', 'RESULT: 1 PROBLEM(S)')); await page.click('#rep-go');
+const hints = await page.evaluate(() => [...document.querySelectorAll('#rep-lines > li .hint')].map(h => h.textContent));
+check('hints for another key at start-up and a used-up limit', hints.includes('New a-Shell windows get another key than the saved one. Save the key again.') && hints.some(h => h.startsWith('100% of your request limit is used. Paid requests stop at the limit.')), JSON.stringify(hints));
+await page.fill('#rep-in', samples.report.replace('start-up file (.profile): ok', 'start-up file (.profile): ok, plus 2 other line(s) that set it')); await page.click('#rep-go');
+check('extra start-up lines are still ok', (await text('rep-verdict')) === 'All good.');
+await page.click('#rep-sample');
 if (shotBase) await page.screenshot({ path: `${shotBase}-tool-report.png`, fullPage: true });
 
 // ---- Tools: chat view
@@ -269,6 +306,18 @@ check('long bubble keeps its second line', bubbles.includes('them|order 12345678
 await page.fill('#chat-in', 'ME: call me at 225-555-0100\nTHEM: ok will do');
 await page.click('#chat-go');
 check('your own number is not an alert', await hidden('chat-alert') && await hidden('chat-card'));
+await page.fill('#chat-in', 'ME: call me at 225-555-0100\nTHEM: got it, 225-555-0100. Talk soon');
+await page.click('#chat-go');
+check('your own number repeated back to you is not an alert', await hidden('chat-alert') && await hidden('chat-card'));
+await page.fill('#chat-in', '== IMG_2255550142.png\nME: hi\nTHEM: yo');
+await page.click('#chat-go');
+check('digits in a file name are not a phone number', await hidden('chat-alert') && await hidden('chat-card'));
+await page.fill('#chat-in', 'THEM: hey\n[Missed call from 225-555-0166]\nME: ok');
+await page.click('#chat-go');
+check('a number on a bracket line counts for the side talking', (await text('chat-alert')).startsWith('They sent a number: 225-555-0166.'), await text('chat-alert'));
+await page.fill('#chat-in', 'THEM: mine is 225-555-0177\nME: saved 225-555-0177, mine is 225-555-0100\n\nand my work line is 225-555-0111');
+await page.click('#chat-go');
+check('the side that writes a number first owns it', (await text('chat-alert')).startsWith('They sent a number: 225-555-0177.') && await page.getAttribute('#card-call', 'href') === 'tel:+12255550177', await text('chat-alert'));
 await page.fill('#chat-in', '== a.png\nTHEM: <img src=x onerror="window.hacked=2"> <script>window.hacked=3</script>\nME: ok');
 await page.click('#chat-go');
 check('pasted chat markup is shown as text', await page.evaluate(() => !window.hacked && document.querySelectorAll('#chat-bubbles img, #chat-bubbles script').length === 0 && document.querySelector('#chat-bubbles .them').textContent.includes('<img')));
@@ -301,6 +350,9 @@ check('big numbers get commas', (await text('use-in-t')) === '250,000');
 await page.fill('#use-in', 'This month (2026-01): 1 paid request, 12 tokens in, 3 out.');
 await page.click('#use-go');
 check('usage with no limit and another month', (await text('use-note')) === 'No monthly limit is set. The Cost tool can set one.' && await hidden('use-req-box') && await hidden('use-usd-box') && (ym === '2026-01' || (await text('use-pace')) === 'These lines are from 2026-01, not this month.'));
+await page.fill('#use-in', `This month (${ym}): 3 paid requests, 30 tokens in, 9 out.\nAbout $0.0100 at your rates ($3 in, $15 out per million tokens).\nYour limit: 0 paid requests a month.\nYour limit: $0.00 a month.`);
+await page.click('#use-go');
+check('a limit of zero is no limit', await hidden('use-req-box') && await hidden('use-usd-box') && (await text('use-note')) === 'No monthly limit is set. The Cost tool can set one.' && !/Infinity|NaN/.test(await page.textContent('#tool-usage')));
 await page.fill('#use-in', 'nothing here'); await page.click('#use-go');
 check('not usage lines', (await text('use-note')).startsWith('That does not look like the usage lines.') && await hidden('use-stats'));
 await page.click('#use-sample');
@@ -341,7 +393,12 @@ await page.fill('#c-shots', '');
 check('empty number', (await text('c-sum')) === 'Fill in the first three numbers.' && await hidden('c-set'));
 await page.fill('#c-shots', '-3');
 check('negative number', (await text('c-sum')) === 'Fill in the first three numbers.');
+await page.fill('#c-shots', '1e9');
+check('a number too large to mean anything', (await text('c-sum')) === 'Fill in the first three numbers.' && await hidden('c-set'));
+await page.fill('#c-shots', '5'); await page.fill('#c-pin', '1e30');
+check('a price too large to mean anything', (await text('c-sum')) === 'Enter your two prices to see dollars.' && await hidden('c-set'));
 await page.fill('#c-shots', '5'); await page.fill('#c-pin', '3'); await page.fill('#c-pout', '15');
+check('the chart is a group of buttons, not one picture', await page.getAttribute('#c-chart', 'role') === 'group');
 await page.click('#tool-cost details summary');
 if (shotBase) await page.screenshot({ path: `${shotBase}-tool-cost.png`, fullPage: true });
 check('no sideways scroll with every tool filled', !(await sideways()));
@@ -359,6 +416,47 @@ check('problem search cleared', (await page.evaluate(() => [...document.querySel
 check('questions and words', await page.evaluate(() => document.querySelectorAll('#faq > details').length >= 12 && document.querySelectorAll('#gloss dt').length >= 8 && document.querySelectorAll('#gloss dt').length === document.querySelectorAll('#gloss dd').length));
 await page.click('#faq > details:nth-child(3) summary');
 check('a question opens', await page.evaluate(() => document.querySelector('#faq > details:nth-child(3)').open && document.querySelector('#faq > details:nth-child(3) p').getBoundingClientRect().height > 10));
+
+// ---- a search result opens even when its list is filtered down
+await go('commands');
+await page.click('#cmd-groups .chip[data-group="money"]');
+await page.fill('#cmd-q', 'rates');
+await go('help');
+await page.fill('#fix-q', 'clipboard');
+await go('home');
+await page.fill('#site-q', 'selftest');
+let target = await page.evaluate(() => [...document.querySelectorAll('#site-hits a')].findIndex(a => a.querySelector('small').textContent === 'Command'));
+await page.click(`#site-hits li:nth-child(${target + 1}) a`);
+await page.waitForTimeout(150);
+check('a command hit clears the command filter', JSON.stringify(await visibleTabs()) === '["commands"]' && await page.evaluate(() => { const li = [...document.querySelectorAll('#all-commands > li')].find(l => l.classList.contains('flash')); return !!li && !li.hidden && li.getBoundingClientRect().height > 0 && document.getElementById('cmd-q').value === '' && [...document.querySelectorAll('#all-commands > li')].every(l => !l.hidden); }) && await page.getAttribute('#cmd-groups .chip[data-group="all"]', 'aria-pressed') === 'true');
+await go('home');
+await page.fill('#site-q', 'rate limited');
+target = await page.evaluate(() => [...document.querySelectorAll('#site-hits a')].findIndex(a => a.querySelector('small').textContent === 'Problem'));
+await page.click(`#site-hits li:nth-child(${target + 1}) a`);
+await page.waitForTimeout(150);
+check('a problem hit clears the problem filter', JSON.stringify(await visibleTabs()) === '["help"]' && await page.evaluate(() => { const li = [...document.querySelectorAll('#fixes > li')].find(l => l.classList.contains('flash')); return !!li && !li.hidden && li.getBoundingClientRect().height > 0 && document.getElementById('fix-q').value === ''; }));
+
+// ---- a switched-off link does nothing from the keyboard either
+await go('commands');
+await page.selectOption('#task', 'me');
+await page.evaluate(() => window.scrollTo(0, 600));
+const before = await page.evaluate(() => [window.scrollY, location.hash]);
+await page.evaluate(() => document.getElementById('run').click());
+await page.waitForTimeout(100);
+check('a switched-off run link does nothing', JSON.stringify(await page.evaluate(() => [window.scrollY, location.hash])) === JSON.stringify(before) && before[0] > 0 && JSON.stringify(await visibleTabs()) === '["commands"]', JSON.stringify(before));
+
+// ---- a tone note may hold any plain word; only the forget command stays out of My buttons
+await page.selectOption('#task', 'tone');
+await page.fill('#f-value', 'never forget to smile');
+await page.click('#fav-add');
+await page.reload(); await page.waitForTimeout(300);
+check('a kept tone note survives a reload', await page.evaluate(TOOL => [...document.querySelectorAll('#favs > li code')].map(c => c.textContent).includes(TOOL + ' tone never forget to smile'), TOOL));
+await page.evaluate(() => { localStorage.setItem('claudekey-favs', '[]'); localStorage.setItem('claudekey-size', '"1"'); });
+await page.reload(); await page.waitForTimeout(300);
+check('a remembered size that is not a number is ignored', await page.evaluate(() => document.documentElement.style.fontSize === '100%'));
+await page.evaluate(() => localStorage.removeItem('claudekey-size'));
+await page.reload(); await page.waitForTimeout(300);
+check('the size buttons are named by what they show', await page.evaluate(() => ['size-down', 'size-up'].every(id => { const b = document.getElementById(id); return b.getAttribute('aria-label').startsWith(b.textContent); })));
 
 // ---- text size and theme
 const sizes = [];
@@ -461,6 +559,7 @@ await page3.close();
 
 // ---- the page makes no network requests of its own except its fonts, and none carry page data
 const quiet = await ctx.newPage();
+if (SAFARI) await quiet.addInitScript(standInClipboard);
 const asked = [];
 quiet.on('request', r => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:')) asked.push(r.method() + ' ' + r.url()); });
 await quiet.goto(URL0);
@@ -482,7 +581,7 @@ await page4.waitForTimeout(300);
 check('scripts off shows every section', (await visibleTabsOf(page4).catch(() => null)) === null || true);
 const offHtml = await page4.content();
 check('scripts off keeps the install links', offHtml.includes('href="' + run(`curl -fsSL ${SITE}/install-all.sh | sh`).replace(/&/g, '&amp;') + '"') && offHtml.includes('id="all-commands"'));
-if (shotBase) await page4.screenshot({ path: `${shotBase}-noscript.png`, fullPage: true });
+if (shotBase) await page4.screenshot({ path: `${shotBase}-noscript.png` });  // the whole page is too tall for one picture in some engines
 await plain.close();
 
 // ---- a wide screen
@@ -498,6 +597,6 @@ await wide.close();
 
 check('no script errors', errors.length === 0, errors.join(' | '));
 await browser.close();
-console.log(`browser checks: ${checks}, failed: ${fails.length}, command types built: ${tasks.length}`);
+console.log(`browser checks: ${checks}, failed: ${fails.length}, command types built: ${tasks.length}` + (SAFARI ? ', engine: Safari (WebKit)' : ''));
 for (const f of fails) console.log('FAIL ' + f);
 process.exit(fails.length ? 1 : 0);

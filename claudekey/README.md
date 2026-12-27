@@ -15,7 +15,7 @@ Install claudekey and OCR Plus together:
 
     curl -fsSL https://ryanhebert0511.github.io/h/claudekey/install-all.sh | sh
 
-Status: tool version 1.3.0, website 2.0. Tested on Linux with Python 3.9 to 3.14 and in a phone-size Chromium. Not yet run on an iPhone.
+Status: tool version 1.3.0, website 2.1. Tested on Linux with Python 3.9 to 3.14, and in phone-size Chromium and WebKit (the Safari engine). Not yet run on an iPhone.
 
 ## The website
 
@@ -25,7 +25,7 @@ Status: tool version 1.3.0, website 2.0. Tested on Linux with Python 3.9 to 3.14
 - Tools: a check-report reader, a chat view of a read (bubbles, number alert, contact card, drafts), usage meters, and a monthly cost estimate with a chart
 - Help: problem finder that quotes the tool's own messages, questions, word list, privacy, and how it was tested
 
-The page never asks for the key, sends nothing anywhere, and its only outside requests are its fonts.
+The page never asks for the key and sends nothing you type or paste. Its only outside requests are its fonts, from Google Fonts.
 
 ## Files
 
@@ -40,7 +40,10 @@ The page never asks for the key, sends nothing anywhere, and its only outside re
 - `tests/test_claudekey.py`: tool tests, all against practice servers on 127.0.0.1
 - `tests/test_page.py`: website tests, including each tap link, both installers run under `sh`, and every command the builder can produce
 - `tests/browser_check.mjs`: phone-size browser check of every tab and tool: setup ticks, preview panel, command builder, My buttons, report reader, chat view, usage meters, cost chart, search, text size, theme, copy, and the page with the clipboard, storage or scripts turned off (needs Playwright)
-- `tests/planted_bugs.py`: plants one bug at a time and checks the tests notice
+- `tests/planted_bugs.py`: plants one bug at a time in the tool and checks the tests notice
+- `tests/planted_site_bugs.py`: plants one bug at a time in the website's script and checks the browser check notices
+- `tests/fuzz_site.mjs`: throws thousands of odd pastes at the website's report reader, chat view, usage meters, cost form and command builder
+- `tests/fuzz_tool.py`: runs the tool hundreds of times with odd arguments against its practice server; it must never crash, hang or show the key
 
 ## Run the tests
 
@@ -48,6 +51,10 @@ The page never asks for the key, sends nothing anywhere, and its only outside re
     python3 tests/test_page.py
     python3 tests/planted_bugs.py claudekey.py tests/test_claudekey.py
     node tests/browser_check.mjs "$PWD/index.html"
+    ENGINE=webkit node tests/browser_check.mjs "$PWD/index.html"     the same checks in the Safari engine
+    python3 tests/planted_site_bugs.py "$PWD/index.html" "$PWD/tests/browser_check.mjs"
+    node tests/fuzz_site.mjs "$PWD/index.html" 3000
+    python3 tests/fuzz_tool.py claudekey.py 400
 
 Two tool tests run the OCR Plus file from `../ocr/` when it is there. The
 screen recording tests need ffmpeg and are skipped without it.

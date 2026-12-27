@@ -102,6 +102,10 @@ FIXES = [
     ("COULD NOT CHECK: the request was turned down", "This is often a spend limit or no credit. Look at Billing and Limits in the Claude Console, then run the check again.", "python3 claudekey.py check"),
     ("COULD NOT CHECK: no connection to api.anthropic.com", "The phone is offline or a filter blocks the address. Check Wi-Fi or cellular, then run the check again.", "python3 claudekey.py check"),
     ("COULD NOT CHECK: the secure connection failed", "Set the date and time to automatic in Settings, then run the check again.", "python3 claudekey.py check"),
+    ("ACCEPTED, but this key is not allowed to list models", "The key is real, but its workspace or organization blocks this request. In the Claude Console, look at the key's workspace and what it may use, or create a key in another workspace.", ""),
+    ("COULD NOT CHECK: Claude's servers are busy or down", "Nothing is wrong on your side. Wait a few minutes, then run the check again.", "python3 claudekey.py check"),
+    ("COULD NOT CHECK: the connection timed out", "The connection is slow or blocked. Move to a better signal or another Wi-Fi, then run the check again.", "python3 claudekey.py check"),
+    ("COULD NOT CHECK: unexpected reply", "Claude's servers sent something the tool did not expect. The line under it in the report has the HTTP code. Run the check again. If it repeats, paste the report to Claude.", "python3 claudekey.py check"),
     ("ACCEPTED, but you are being rate limited right now", "Wait a minute and try again. Nothing is wrong with the key.", ""),
     ("NOT SENT: your own monthly limit is used up", "Your own limit stopped it. See the count, then raise the limit or switch it off.", "python3 claudekey.py usage"),
     ("This key cannot use any model that fits.", "The key's workspace does not allow a model that reads pictures. Check the workspace in the Claude Console.", ""),
@@ -196,7 +200,12 @@ def report_html(folder):
             r = json.load(stream)
         browser = ""
         if r.get("browser_checks"):
-            browser = " A phone-size browser ran %d checks on this page with no errors." % int(r["browser_checks"])
+            browser = " A phone-size browser ran %d checks on this page with no errors%s." % (
+                int(r["browser_checks"]), ", in Chromium and again in the Safari engine (WebKit)" if r.get("safari_engine") else "")
+        if r.get("site_planted"):
+            browser += " %d of %d bugs planted in this page's script were caught by those checks." % (int(r["site_planted_caught"]), int(r["site_planted"]))
+        if r.get("fuzz_rounds"):
+            browser += " %d odd pastes were thrown at the readers on the Tools tab without a wrong answer or an error." % int(r["fuzz_rounds"])
         return ("<p>Last full test run, %s: %d tool tests and %d page tests passed on Python %s. "
                 "%d of %d planted bugs were caught by the tests.%s</p>" % (
                     html.escape(str(r["date"])), int(r["tool_tests"]), int(r["page_tests"]), html.escape(str(r["pythons"])),
@@ -225,7 +234,7 @@ FAQ = [
     ("Do I need Developer Mode or a beta iOS?", "No. a-Shell is an ordinary App Store app and nothing in the tool uses Developer Mode. It has not been tried on an iPhone yet, so your first practice run is the real test."),
     ("Is the API key part of my Claude app plan?", "No. API use is billed by itself in the Claude Console. A Claude app plan does not pay for it."),
     ("Where is my key kept?", "Only in a-Shell's own folder on this iPhone. The tool prints just the last 4 characters and never writes the key into a report."),
-    ("Can this website see my key?", "No. No box on this site takes a key, and the site sends nothing anywhere. The tool reads the key from the clipboard inside a-Shell."),
+    ("Can this website see my key?", "No. No box on this site takes a key, and nothing you type or paste here is sent anywhere. The tool reads the key from the clipboard inside a-Shell."),
     ("What does one read cost?", "It depends on your prices and the size of the picture. The Cost tool gives a monthly estimate, and the usage command shows the real count."),
     ("What happens when she sends her number?", "The tool prints it on a line by itself, makes a contact card when you gave her name and app, and writes no reply."),
     ("Does it send messages for me?", "No. It writes drafts and you paste the one you pick."),

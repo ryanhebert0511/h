@@ -41,6 +41,15 @@
     copy($("shortcut-line").textContent, $("shortcut-said"), "Copied. Paste it into the Execute Command action.");
   });
 
+  /* A link that is switched off does nothing, by tap or by keyboard. */
+  doc.addEventListener("click", function (event) {
+    var node = event.target;
+    while (node && node !== doc) {
+      if (node.nodeName === "A" && node.getAttribute("aria-disabled") === "true") { event.preventDefault(); return; }
+      node = node.parentNode;
+    }
+  });
+
   /* Tabs. Old links to #cost, #fix and #more still land in the right place. */
   var tabs = all("section.tab"), navs = all("nav.tabs a");
   var moved = { cost: ["tools", "cost"], fix: ["help"], more: ["help"] };
@@ -92,7 +101,7 @@
   });
   paint();
   var sizes = [100, 112.5, 125, 140], size = recall("size", 0);
-  if (sizes[size] === undefined) { size = 0; }
+  if (typeof size !== "number" || sizes[size] === undefined) { size = 0; }
   function resize(step) {
     size = Math.max(0, Math.min(sizes.length - 1, size + step));
     root.style.fontSize = sizes[size] + "%";
@@ -237,7 +246,7 @@
   if (!Array.isArray(favs)) { favs = []; }
   favs = favs.filter(function (fav) {
     return fav && typeof fav.name === "string" && typeof fav.command === "string" &&
-      fav.command.indexOf(TOOL + " ") === 0 && SAFE.test(fav.command) && fav.command.indexOf(" forget") < 0;
+      fav.command.indexOf(TOOL + " ") === 0 && SAFE.test(fav.command) && fav.command.slice(TOOL.length + 1).split(" ")[0] !== "forget";
   }).slice(0, 12);
   function drawFavs() {
     var list = $("favs");
@@ -295,9 +304,7 @@
   });
   $("fix-q").addEventListener("input", function () { filterList("fix-q", "fixes", "fix-none"); });
   $("print").addEventListener("click", function () {
-    $("cmd-q").value = ""; group = "all";
-    all("#cmd-groups .chip").forEach(function (chip) { chip.setAttribute("aria-pressed", String(chip.getAttribute("data-group") === "all")); });
-    filterCommands();
+    allCommands();
     try { window.print(); } catch (error) { /* no printer here */ }
   });
 
@@ -312,7 +319,9 @@
   }
   function share(used, limit, unit) {
     var part = limit > 0 ? used / limit : 0;
-    return { state: part >= 1 ? "bad" : part >= 0.8 ? "warn" : "good", hint: Math.round(part * 100) + "% of your " + unit + " limit is used." };
+    var hint = Math.round(part * 100) + "% of your " + unit + " limit is used.";
+    if (part >= 1) { hint += " Paid requests stop at the limit. Raise it with the Cost tool, or wait for next month."; }
+    return { state: part >= 1 ? "bad" : part >= 0.8 ? "warn" : "good", hint: hint };
   }
   var OK = { state: "good" };
   function say(state, hint, command) { return { state: state, hint: hint || "", command: command || "" }; }
@@ -321,7 +330,10 @@
     ["key shape", function (v) { return v === "ok" ? OK : say("bad", "The saved key is damaged. Copy the key again and tap Save my key."); }],
     ["key saved", function (v) { return /over \d+ days/.test(v) ? say("warn", "This key is old. Think about making a fresh one and deleting this one in the Claude Console.") : OK; }],
     ["key", function (v) { return /^NONE/.test(v) ? say("bad", "No key is saved yet. Do steps 3 and 4 on the Setup tab.") : OK; }],
-    ["start-up file", function (v) { return /^ok/.test(v) ? OK : say("bad", "New a-Shell windows will not have the key. Save the key again.", TOOL); }],
+    ["start-up file", function (v) {
+      if (/^ok/.test(v)) { return OK; }
+      return say("bad", /DIFFERENT/.test(v) ? "New a-Shell windows get another key than the saved one. Save the key again." : "New a-Shell windows will not have the key. Save the key again.", TOOL);
+    }],
     ["this window", function (v) {
       if (/matches/.test(v)) { return OK; }
       return /DIFFERENT/.test(v) ? say("bad", "This window holds another key. Close it and open a new a-Shell window.")
@@ -346,7 +358,7 @@
   ];
   var marks = { good: "OK", warn: "Look", bad: "Fix", info: "Note" };
   function readReport(text) {
-    var list = $("rep-lines"), verdict = $("rep-verdict"), count = 0, bad = 0, result = "";
+    var list = $("rep-lines"), verdict = $("rep-verdict"), count = 0, bad = 0, result = null, live = false, noKey = false;
     list.textContent = "";
     text.replace(/\r/g, "").split("\n").forEach(function (line) {
       var m = /^([A-Za-z][^:]*): (.*)$/.exec(line), last = list.lastElementChild;
@@ -357,6 +369,8 @@
       var label = m[1], value = m[2].trim(), verdictFor = say("info", "");
       rules.some(function (rule) { if (label.indexOf(rule[0]) === 0) { verdictFor = rule[1](value); return true; } return false; });
       if (label === "RESULT") { result = value; }
+      if (label === "live check") { live = true; }
+      if (label === "key" && /^NONE/.test(value)) { noKey = true; }
       if (verdictFor.state === "bad" && label !== "RESULT") { bad += 1; }
       var item = make("li", verdictFor.state);
       item.appendChild(make("span", "mark", marks[verdictFor.state]));
@@ -373,9 +387,16 @@
       verdict.textContent = "That does not look like a check report. Tap Run the check on the Setup tab, then paste all of what it prints.";
       return;
     }
+    if (result === null) {
+      verdict.className = "verdict bad";
+      verdict.textContent = "The report is cut off: its last line, RESULT, is missing. Paste all of it." + (bad ? " So far: " + bad + (bad > 1 ? " things to fix." : " thing to fix.") : "");
+      return;
+    }
     var good = result === "ALL GOOD" && bad === 0;
-    verdict.className = "verdict " + (good ? "good" : "bad");
-    verdict.textContent = good ? "All good." : (bad || 1) + (bad > 1 ? " things to fix." : " thing to fix.");
+    verdict.className = "verdict " + (good ? (live || noKey ? "good" : "warn") : "bad");
+    if (!good) { verdict.textContent = (bad || 1) + (bad > 1 ? " things to fix." : " thing to fix."); }
+    else if (live || noKey) { verdict.textContent = "All good."; }
+    else { verdict.textContent = "Nothing to fix on this phone, but the key was not tested with Claude's servers (an offline check). Run the check again without --offline."; }
   }
   $("rep-go").addEventListener("click", function () { readReport($("rep-in").value); });
   $("rep-sample").addEventListener("click", function () { $("rep-in").value = samples.report; readReport(samples.report); });
@@ -397,7 +418,7 @@
       var t = line.trim(), who, draft;
       if (/^THREE REPLY DRAFTS/.test(t)) { mode = "drafts"; last = null; return; }
       if (/^== OCR Plus report/.test(t)) { mode = "skip"; last = null; return; }
-      if (/^== /.test(t)) { mode = "chat"; last = null; items.push({ kind: "when", text: t.slice(3) }); return; }
+      if (/^== /.test(t)) { mode = "chat"; last = null; items.push({ kind: "when", text: t.slice(3), header: true }); return; }
       if (skipLine.test(t) || mode === "skip") { last = null; return; }
       if (mode === "drafts") {
         draft = /^(\d)[.)]\s+(.*)$/.exec(t);
@@ -438,16 +459,21 @@
       $("chat-card").hidden = true; $("chat-drafts-box").hidden = true;
       return;
     }
+    /* Whose number it is follows the tool's own rule: the side that writes a number first owns it. */
+    var side = "them";
     parsed.items.forEach(function (item) {
       box.appendChild(make("div", item.kind, item.text));
-      if (item.kind === "me") { mine = mine.concat(numbersIn(item.text)); }
-      if (item.kind === "them") { theirs = theirs.concat(numbersIn(item.text)); }
+      if (item.header) { return; }  /* a file name is not part of the chat */
+      if (item.kind === "me" || item.kind === "them") { side = item.kind; }
+      numbersIn(item.text).forEach(function (n) {
+        if (mine.indexOf(n) < 0 && theirs.indexOf(n) < 0) { (side === "me" ? mine : theirs).push(n); }
+      });
     });
     /* The tool decides whose number it is (it knows your own number). Its own line wins; drafts mean it found none of theirs. */
     var told = [], line = /PHONE NUMBER\(S\) IN THIS PICTURE: ([^\n]*)/g, said;
     while ((said = line.exec(text))) { told = told.concat(numbersIn(said[1])); }
     if (told.length) { theirs = told; } else if (parsed.drafts.length) { theirs = []; }
-    theirs = theirs.filter(function (n, i) { return theirs.indexOf(n) === i && (told.length > 0 || mine.indexOf(n) < 0); });
+    theirs = theirs.filter(function (n, i) { return theirs.indexOf(n) === i; });
     alertBox.hidden = theirs.length === 0;
     $("chat-card").hidden = theirs.length === 0;
     if (theirs.length) {
@@ -493,6 +519,8 @@
     var used = Number(m[3]);
     $("use-note").textContent = "";
     $("use-req").textContent = commas(used); $("use-in-t").textContent = commas(Number(m[4])); $("use-out-t").textContent = commas(Number(m[5]));
+    if (capReq && Number(capReq[1]) === 0) { capReq = null; }
+    if (capUsd && !(Number(capUsd[1]) > 0)) { capUsd = null; }
     if (capReq) {
       $("use-req-box").hidden = false;
       $("use-req-text").textContent = commas(used) + " of " + commas(Number(capReq[1])) + " paid requests (" + Math.round(used / Number(capReq[1]) * 100) + "%)";
@@ -518,7 +546,7 @@
   $("use-sample").addEventListener("click", function () { $("use-in").value = samples.usage; showUsage(samples.usage); });
 
   /* Cost estimate. A reply draft is counted as one more request of about 600 tokens in and 200 out. */
-  function number(id) { var v = parseFloat($(id).value); return isFinite(v) && v >= 0 ? v : NaN; }
+  function number(id) { var v = parseFloat($(id).value); return isFinite(v) && v >= 0 && v <= 1e6 ? v : NaN; }
   function tidy(v) { return String(+v.toFixed(4)); }
   function month(shots, tin, tout, pin, pout, drafts) {
     var reads = Math.round(shots * 30), extra = drafts ? reads : 0;
@@ -583,8 +611,14 @@
 
   /* Whole-site search: commands, problems, questions, words, setup steps and the four tools. */
   var entries = [];
-  all("#all-commands > li").forEach(function (item) { entries.push({ tab: "commands", node: item, title: item.querySelector("code").textContent, text: item.querySelector("span").textContent, kind: "Command" }); });
-  all("#fixes > li").forEach(function (item) { entries.push({ tab: "help", node: item, title: item.querySelector("b").textContent, text: item.querySelector("span").textContent, kind: "Problem" }); });
+  function allCommands() {
+    $("cmd-q").value = ""; group = "all";
+    all("#cmd-groups .chip").forEach(function (chip) { chip.setAttribute("aria-pressed", String(chip.getAttribute("data-group") === "all")); });
+    filterCommands();
+  }
+  function allFixes() { $("fix-q").value = ""; filterList("fix-q", "fixes", "fix-none"); }
+  all("#all-commands > li").forEach(function (item) { entries.push({ tab: "commands", node: item, title: item.querySelector("code").textContent, text: item.querySelector("span").textContent, kind: "Command", before: allCommands }); });
+  all("#fixes > li").forEach(function (item) { entries.push({ tab: "help", node: item, title: item.querySelector("b").textContent, text: item.querySelector("span").textContent, kind: "Problem", before: allFixes }); });
   all("#faq > details").forEach(function (item) { entries.push({ tab: "help", node: item, title: item.querySelector("summary").textContent, text: item.textContent, kind: "Question", before: function () { item.open = true; } }); });
   all("#gloss > dt").forEach(function (item) { entries.push({ tab: "help", node: item.parentNode.parentNode, title: item.textContent, text: item.nextElementSibling.textContent, kind: "Word", before: function () { item.parentNode.parentNode.open = true; } }); });
   all("ol.steps > li").forEach(function (item) { entries.push({ tab: "setup", node: item, title: item.querySelector("h3").textContent, text: item.textContent, kind: "Setup step" }); });
