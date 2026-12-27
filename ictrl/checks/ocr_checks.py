@@ -1048,8 +1048,8 @@ def times():
 
 @feature(62)
 def amounts():
-    eq(text_only("--amounts", lines=["$1,234.50 and $5", "-$3.25 ($7.00)", "USD 40", "12.99", "3.14159", "10.50%", "Lot 45.123", "1.2.34", "$1.5"]),
-       ["$1,234.50", "$5.00", "-$3.25", "-$7.00", "$40.00", "$12.99"])
+    eq(text_only("--amounts", lines=["$1,234.50 and $5", "-$3.25 ($7.00)", "USD 40", "12.99", "3.14159", "10.50%", "Lot 45.123", "1.2.34", "$1.5", "COUPON 5.00-", "Credit (6.00)", "fee (8.00 a month)", "1.00-2.00"]),
+       ["$1,234.50", "$5.00", "-$3.25", "-$7.00", "$40.00", "$12.99", "-$5.00", "-$6.00", "$8.00", "$1.00"])
 
 
 @feature(63)
@@ -1356,8 +1356,8 @@ def contact():
 
 @feature(96)
 def redact():
-    lines = ["Call 225-555-0142 or ann@example.com", "SSN 123-45-6789", "Card 4111 1111 1111 1111 exp 12/28", "Your code is 482913", "Order 4111 1111 1111 1112"]
-    eq(text_only("--redact", lines=lines), ["Call [phone] or [email]", "SSN [SSN]", "Card [card] exp 12/28", "Your code is [code]", "Order 4111 1111 1111 1112"])
+    lines = ["Call 225-555-0142 or ann@example.com", "SSN 123-45-6789", "Card 4111 1111 1111 1111 exp 12/28", "Your code is 482913", "Order 4111 1111 1111 1112", "Order 9111 1111 1111 1111", "Account number", "00123456789", "DOB 04/05/1980"]
+    eq(text_only("--redact", lines=lines), ["Call [phone] or [email]", "SSN [SSN]", "Card [card] exp 12/28", "Your code is [code]", "Order [card]", "Order 9111 1111 1111 1111", "Account number", "[account]", "DOB [birth date]"])
     with Phone() as phone:
         phone.draw("a.png", lines[:2])
         for how in ((), ("--json",), ("--html",), ("--csv",)):
@@ -2985,7 +2985,7 @@ def _coming_up():
         eq(phone.lines("coming"), ["2091-02-01  Payment due 02/01/2091  [b.png]", "2091-03-03  Respond by March 3, 2091  [a.png]"])
         phone.lines("coming", "--calendar")
         text = open(phone.path("dates.ics"), encoding="utf-8").read()
-        assert text.count("BEGIN:VEVENT") == 2 and text.count("TRIGGER:-P2D") == 2 and "DTSTART;VALUE=DATE:20910201" in text, text
+        assert text.count("BEGIN:VEVENT") == 2 and text.count("TRIGGER:-P1DT15H") == 2 and "DTSTART;VALUE=DATE:20910201" in text, text
 
 
 @feature(212)
@@ -3014,6 +3014,69 @@ def _():
         assert phone.lines("--help")[-1].startswith("212 ")
         eq(phone.lines("--version"), ["ictrl-ocr " + module["VERSION"]])
         assert max(len(x) for x in phone.lines("features")) <= 80
+
+
+@also("private details in every way they are written, and a thousand made-up pages: nothing private is left after blanking")
+def _():
+    module = runpy.run_path(TOOL, run_name="x")
+    for lines in (["SSN 123\u201345\u20136789"], ["SSN: 123 - 45 - 6789"], ["Social Security Number", "123-45-6789"], ["SSN 123456789"], ["XXX-XX-6789"], ["4111 1111 1111 1112"], ["3782 822463 10005"],
+                  ["447 88 991 4111111111111111"], ["Account number", "00123456789"], ["Member ID: XYZ 12345678"], ["Date of birth", "04/05/1980"], ["Born March 3, 1980"], ["Call 225\u2013555\u20130142"], ["Call 225 - 555 - 0142"]):
+        out = module["redacted"](lines)
+        assert not re.search(r"\d{4}", " ".join(out)), (lines, out)
+        opts = module["parsed"](["x"])
+        opts = opts[1] if isinstance(opts, tuple) else opts
+        assert module["private_lines"](lines, opts), lines
+    eq(module["redacted"](["Order 1234 5678 of 2026-12-20", "Total $1,234.56 on 12/20/2026", "Return policy: 30 - 45 days"]), ["Order 1234 5678 of 2026-12-20", "Total $1,234.56 on 12/20/2026", "Return policy: 30 - 45 days"])
+    eq([v for _, v, _ in module["tracking"](["FedEx tracking 1234\u00a05678\u20289012"], None)], ["FedEx 123456789012"])   # odd spaces stopped the tool once
+    dice = random.Random(20261227)
+    parts = [lambda: dice.choice("the rent due by account number date of birth SSN total Dear Ann PIN is password: code \u201ccourt\u201d don\u2019t caf\u00e9 \U0001f44d [x] ____ .... : ? $ \u2028 a@b.co www.b.org | - ( )".split(" ")), lambda: "%d.%02d" % (dice.randrange(9999), dice.randrange(100)),
+             lambda: "%d/%d/%d" % (dice.randint(1, 14), dice.randint(1, 33), dice.randint(1900, 2100)), lambda: "%s%s%s%s%s" % (dice.randint(200, 999), dice.choice("-\u2013. "), dice.randint(200, 999), dice.choice("-\u2013. "), dice.randint(1000, 9999)),
+             lambda: "%03d%s%02d%s%04d" % (dice.randrange(1000), "-", dice.randrange(100), "-", dice.randrange(10000)), lambda: "4111 1111 1111 1111", lambda: str(dice.randrange(10 ** 14)), lambda: "%d Main Street" % dice.randint(1, 9999), lambda: "March %d" % dice.randint(1, 31)]
+    opts = module["parsed"](["x"])
+    opts = opts[1] if isinstance(opts, tuple) else opts
+    for _ in range(1000):
+        lines = [dice.choice(["", " ", " ", " "]).join(dice.choice(parts)() for _ in range(dice.randrange(7))) for _ in range(dice.randrange(9))]
+        out = module["redacted"](lines)
+        left = [x for x in module["identifying"](out)] + list(module["phones"](out, opts))
+        assert len(out) == len(lines) and not left, (lines, out, left)
+        for _name, finder in module["FINDERS"]:
+            list(finder(lines, opts))
+        page = module["Pdf"]("t")
+        for line in lines:
+            page.text(line)
+        page.data()
+        if lines and lines[0].strip():
+            word = lines[0].split()[0]
+            assert module["matcher"](word, opts)(lines[0]), (word, lines[0])
+
+
+@also("evidence keeps what a page says as it says it: &, picture letters, and the odd line break some apps use")
+def _():
+    with Phone() as phone:
+        phone.draw("a.png", GREETING)
+        phone.lines("evidence", "a.png", "--note", "Smith & Sons <said> no\u2028then yes \U0001f44d")
+        phone.lines("evidence", "a.png", "--note", "again", "--case", "two")
+        r = phone.run("evidence", "verify")
+        assert r.returncode == 0, r.stdout + r.stderr
+        phone.draw("b.png", ["Another page"])
+        phone.lines("evidence", "b.png", "--note", "second")                  # a log called damaged takes nothing more
+        phone.lines("evidence", "export", "--pdf")
+        name = [n for n in os.listdir(phone.docs) if n.endswith(".pdf")][0]
+        text = subprocess.run(["pdftotext", "-layout", phone.path(name), "-"], capture_output=True, text=True).stdout if shutil.which("pdftotext") else ""
+        assert not text or ("Smith & Sons <said> no then yes [emoji]" in " ".join(text.split()) and "&amp;" not in text), text
+
+
+@also("a date without a year belongs to the year its page was written in, or the next")
+def _():
+    module = runpy.run_path(TOOL, run_name="x")
+    day = module["datetime"].date
+    eq([module["with_year"](v, day.fromisoformat(n)) for v, n in (("01-05", "2026-12-14"), ("12-30", "2027-01-04"), ("06-01", "2026-05-01"), ("02-29", "2027-01-02"))], ["2027-01-05", "2026-12-30", "2026-06-01", "02-29"])
+    today = day.today()
+    soon = today + module["datetime"].timedelta(days=20)
+    with Phone() as phone:
+        phone.draw("a.png", ["Date of birth: 04/05/1980", "Written %s" % today.strftime("%m/%d/%Y"), "Please respond by %s %d" % (soon.strftime("%B"), soon.day)])
+        phone.lines("a.png")
+        eq(phone.lines("coming"), ["%s  Please respond by %s %d  [a.png]" % (soon.isoformat(), soon.strftime("%B"), soon.day)])
 
 
 @also("an a-Shell without the ocr command: told to update, not left with an empty page")
