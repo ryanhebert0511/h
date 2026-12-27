@@ -1,7 +1,8 @@
 // Pictures, recordings, sound and pages of paper -> words. Python runs in a worker, Tesseract reads the letters, Whisper hears speech. All of it on this phone.
 import { local } from "./core.js";
-let worker, calls = new Map(), n = 0, ocr, boot;
+let worker, calls = new Map(), n = 0, boot, lens, used = 0, mode = "6";
 export function python(cmd, args = [], move = []) {
+  if (!worker) return getReady().then(() => python(cmd, args, move));                 // it was closed to make room: open it again
   return new Promise((yes, no) => { calls.set(++n, { yes, no }); worker.postMessage({ id: n, cmd, args }, move); });
 }
 export function getReady() {
@@ -11,18 +12,35 @@ export function getReady() {
     worker = new Worker("reader.js?v=@@BUILD@@", { type: "module" });
     worker.onmessage = (e) => { const c = calls.get(e.data.id); calls.delete(e.data.id); if (c) "bad" in e.data ? c.no(new Error(e.data.bad)) : c.yes(e.data.ok); };
     worker.onerror = (e) => { calls.forEach((c) => c.no(new Error(e.message || "the reader could not start"))); calls.clear(); };
-    const here = new URL("./lib/", document.baseURI).href;
-    const make = Tesseract.createWorker("eng", 1, { workerPath: here + "worker.min.js", corePath: here, langPath: here, workerBlobURL: false, gzip: true });
-    const [version, w] = await Promise.all([python("ready"), make]);
-    ocr = w;
-    await ocr.setParameters({ tessedit_pageseg_mode: "6" });
-    return version;
-  })().catch((e) => { boot = undefined; throw e; });
+    return (await Promise.all([python("ready"), letters()]))[0];
+  })().catch(async (e) => { boot = undefined; worker?.terminate(); worker = undefined; if (ear && noRoom(e)) { quiet(); await rest(1500); return getReady(); } throw e; });
   return boot;
 }
-let mode = "6";
+// The reader of letters. Its memory only ever grows, so after a long video or a pile of pictures it is closed, and opens fresh for the next one.
+function letters() {
+  lens ??= (async () => {
+    const here = new URL("./lib/", document.baseURI).href, o = await Tesseract.createWorker("eng", 1, { workerPath: here + "worker.min.js", corePath: here, langPath: here, workerBlobURL: false, gzip: true });
+    await o.setParameters({ tessedit_pageseg_mode: "6" }); mode = "6"; used = 0;
+    return o;
+  })().catch((e) => { lens = undefined; throw e; });
+  return lens;
+}
+async function shutLetters(after = 0) { if (!lens || used <= after) return; const l = lens; lens = undefined; try { await (await l).terminate(); } catch { /* already gone */ } }
+// An iPhone gives a page only so much memory, and each reader sets a lot of it aside. When one no longer fits, the others are closed; they open again by themselves.
+const rest = (ms) => new Promise((k) => setTimeout(k, ms));
+export const noRoom = (e) => /out of memory|memory access|cannot enlarge memory|allocation failed/i.test(e?.message || String(e));
+export let turn = 0;                                    // goes up each time the readers are closed: what they held has to be handed over again
+export async function letGo() {
+  if (!boot) return false;
+  const b = boot, w = worker; try { await b; } catch { /* it never opened */ }
+  if (boot !== b) return true;
+  boot = worker = undefined; turn++;
+  calls.forEach((c) => c.no(new Error("the reader was closed"))); calls.clear(); w?.terminate(); await shutLetters();
+  return true;
+}
 async function readAll(req) {
   while (req) {
+    const ocr = await letters(); used++;
     if (req.psm !== mode) await ocr.setParameters({ tessedit_pageseg_mode: (mode = req.psm) });
     const { data } = await ocr.recognize(new Blob([req.png], { type: "image/png" }), {}, { text: false, tsv: true });
     req = await python("feed", [data.tsv || ""]);
@@ -75,33 +93,38 @@ let enough = false;
 export const stop = () => { enough = true; };
 export const stopped = () => enough;
 export const freshStart = () => { enough = false; };
+async function startVideo(v, url) {                    // opens a clip and stops it at its start
+  for (let go = 1, t0 = Date.now(); ; go++) {           // a video sometimes fails to open the first time, most of all on a phone that has just started
+    const loaded = once(v, "loadeddata", 40000);
+    v.src = url; v.play().catch(() => {});
+    try { await loaded; break; } catch (e) { if (go === 4 || Date.now() - t0 > 60000) throw e; v.removeAttribute("src"); v.load(); await new Promise((k) => setTimeout(k, 150 * go)); }
+  }
+  await new Promise((k) => setTimeout(k, 200));
+  v.pause();
+}
 export async function readVideo(file, name, say) {
   const v = document.createElement("video"), url = URL.createObjectURL(file);
   // Safari hands over blank frames from a video that is off the page or was never started, so it sits in a corner and is started once
   v.muted = v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto"; v.className = "peek"; v.setAttribute("aria-hidden", "true");
   document.body.append(v);
   try {
-    for (let go = 1; ; go++) {                            // a video sometimes fails to open the first time
-      const t0 = Date.now(), loaded = once(v, "loadeddata", 30000);
-      v.src = url; v.play().catch(() => {});
-      try { await loaded; break; } catch (e) { if (go === 4 || Date.now() - t0 > 9000) throw e; v.removeAttribute("src"); v.load(); await new Promise((k) => setTimeout(k, 150 * go)); }
-    }
-    await new Promise((k) => setTimeout(k, 200));
-    v.pause();
+    await startVideo(v, url);
     const seek = async (t) => { const s = once(v, "seeked"); v.currentTime = t; await s; if (v.requestVideoFrameCallback) await Promise.race([new Promise((k) => v.requestVideoFrameCallback(k)), new Promise((k) => setTimeout(k, 60))]); };
     if (!isFinite(v.duration)) await seek(1e7);          // some recorders leave the length out until the end was visited
     const long = v.duration, tall = v.videoHeight > v.videoWidth, chatty = tall && long <= 130;
     const step = chatty ? 1 / 6 : Math.max(0.5, long / 960), w = long <= 240 ? 240 : 160, h = Math.round(v.videoHeight * w / v.videoWidth);
+    // the first pictures can come back blank until the phone has caught up: a blank one is taken again, up to about five seconds over the whole video
+    let spare = 50; const flat = (d) => { for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[0]) > 3 || Math.abs(d[i + 1] - d[1]) > 3) return false; return true; };
+    const small = board(w, h), seen = async () => { for (;;) { small.drawImage(v, 0, 0, w, h); const d = small.getImageData(0, 0, w, h).data; if (!flat(d) || spare-- <= 0) return d; await new Promise((k) => setTimeout(k, 100)); } };
     const at = (t) => Math.min(t + 0.02, Math.max(0, long - 0.03)), grab = async (t, W) => {
       const H = Math.round(v.videoHeight * W / v.videoWidth), big = board(W, H);
-      await seek(at(t)); big.drawImage(v, 0, 0, W, H);
-      return [pixels(big.canvas, W, H), W, H];
+      await seek(at(t)); await seen(); big.drawImage(v, 0, 0, W, H);
+      const p = pixels(big.canvas, W, H); big.canvas.width = big.canvas.height = 0; return [p, W, H];
     };
     await python("video");
-    const count = Math.max(1, Math.ceil(long / step - 0.01)), grey = new Uint8Array(w * h * count), g = board(w, h);
+    const count = Math.max(1, Math.ceil(long / step - 0.01)), grey = new Uint8Array(w * h * count);
     for (let k = 0; k < count && !enough; k++) {
-      await seek(at(k * step)); g.drawImage(v, 0, 0, w, h);
-      const d = g.getImageData(0, 0, w, h).data;
+      await seek(at(k * step)); const d = await seen();
       for (let i = 1, o = k * w * h; i < d.length; i += 4) grey[o++] = d[i];
       if (k % 6 === 0) say(`looking through it, ${Math.round(100 * k / count)}%`);
     }
@@ -128,17 +151,23 @@ export async function readVideo(file, name, say) {
     }
     const note = enough ? "you stopped it early" : tall && !chatty ? "over two minutes, so it was read as plain words and not sorted into chats" : "";
     await python("words", [name, long, found, note]);
-  } finally { v.removeAttribute("src"); v.load(); v.remove(); URL.revokeObjectURL(url); }
+  } finally { await shutLetters(30); v.removeAttribute("src"); v.load(); v.remove(); URL.revokeObjectURL(url); }
 }
 
 
 export async function openVideoWords(file) {           // for the page's own check: one frame of a clip, as words
   const v = document.createElement("video"), url = URL.createObjectURL(file); v.muted = v.playsInline = true; v.setAttribute("playsinline", ""); v.className = "peek"; v.setAttribute("aria-hidden", "true"); document.body.append(v);
-  try { const l = once(v, "loadeddata", 20000); v.src = url; v.play().catch(() => {}); await l; await new Promise((k) => setTimeout(k, 200)); v.pause(); const s = once(v, "seeked"); v.currentTime = Math.min(1, v.duration / 2); await s; await new Promise((k) => setTimeout(k, 80)); return (await wordsIn(v, v.videoWidth, v.videoHeight, "6")).flat().map((x) => x.text).join(" "); }
+  try {
+    await startVideo(v, url); const s = once(v, "seeked"); v.currentTime = Math.min(1, v.duration / 2); await s;
+    for (let go = 0; ; go++) {                            // blank until the phone has caught up
+      await new Promise((k) => setTimeout(k, go ? 500 : 80)); const w = (await wordsIn(v, v.videoWidth, v.videoHeight, "6")).flat().map((x) => x.text).join(" "); if (w || go === 8) return w;
+    }
+  }
   finally { v.remove(); URL.revokeObjectURL(url); }
 }
 export async function readPicture(f, name) {
   const [p, head] = await Promise.all([openPicture(f), f.slice(0, 262144).arrayBuffer()]);
+  await shutLetters(200);
   await readAll(await python("start", [p.rgb, p.w, p.h, name, new Uint8Array(head), local(f.lastModified)], [p.rgb.buffer]));
 }
 // every word in a picture and where it stands, for plain text and for covering things up
@@ -148,7 +177,7 @@ export async function wordsIn(src, w, h, psm = "3") {
   const scale = Math.max(1, Math.min(2, 1600 / w)), k = scale > 1.05 ? board(Math.round(w * scale), Math.round(h * scale)) : c;
   if (k !== c) { k.imageSmoothingQuality = "high"; k.drawImage(src, 0, 0, k.canvas.width, k.canvas.height); }
   const blob = await new Promise((y) => k.canvas.toBlob(y, "image/png"));
-  await ocr.setParameters({ tessedit_pageseg_mode: (mode = psm) });
+  const ocr = await letters(); used++; await ocr.setParameters({ tessedit_pageseg_mode: (mode = psm) });
   const { data } = await ocr.recognize(blob, {}, { text: false, tsv: true }), s = k === c ? 1 : scale, lines = new Map();
   for (const row of (data.tsv || "").split("\n")) {
     const x = row.split("\t"); if (x[0] !== "5" || !x[11]?.trim() || +x[10] < 20) continue;
@@ -198,7 +227,8 @@ export async function readPaper(f, step) {             // -> the lines of a phot
 }
 
 // ---------------------------------------------------------------- speech
-let ear;
+let ear, idle;
+const quiet = () => { clearTimeout(idle); ear?.terminate(); ear = undefined; };
 async function soundOf(file) {
   const C = window.AudioContext || window.webkitAudioContext, c = new C(), raw = await file.arrayBuffer();
   let b;
@@ -216,10 +246,25 @@ async function soundOf(file) {
 }
 export async function hear(file, step) {                // step(text, done, all)
   step("Getting the sound out of the recording");
-  const sound = await soundOf(file), got = {};
-  step("Getting the speech reader ready");
+  const sound = await soundOf(file); let r;
+  clearTimeout(idle); step("Getting the speech reader ready");
+  for (let go = 1; ; go++) {
+    try { r = await listen(sound.slice(), step); break; }
+    catch (e) {
+      if (!noRoom(e)) throw e;
+      quiet(); if (go === 3) throw e;
+      step("Making room for the speech reader"); await letGo(); await rest(go * 1500);
+    }
+  }
+  idle = setTimeout(quiet, 90000);                      // it takes the most memory of all, so it doesn't stay open for nothing
+  const parts = r.parts.filter((p) => p.text && !/^[[(*].*[\])*]$/.test(p.text)).map((p) => ({ from: p.from || 0, to: p.to || 0, text: p.text }));
+  if (!parts.length) throw new Error("No words were heard in that recording.");
+  return parts;
+}
+function listen(sound, step) {
+  const got = {};
   ear ??= new Worker(new URL("voice/voice.js", document.baseURI), { type: "module" });
-  const r = await new Promise((yes, no) => {
+  return new Promise((yes, no) => {
     ear.onerror = (e) => { ear = undefined; no(new Error(e.message || "The speech reader could not start.")); };
     ear.onmessage = ({ data: d }) => {
       if (d.ok) return yes(d.ok);
@@ -231,7 +276,4 @@ export async function hear(file, step) {                // step(text, done, all)
     };
     ear.postMessage({ id: 1, sound }, [sound.buffer]);
   });
-  const parts = r.parts.filter((p) => p.text && !/^[[(*].*[\])*]$/.test(p.text)).map((p) => ({ from: p.from || 0, to: p.to || 0, text: p.text }));
-  if (!parts.length) throw new Error("No words were heard in that recording.");
-  return parts;
 }

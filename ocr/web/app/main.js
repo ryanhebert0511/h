@@ -93,7 +93,7 @@ addEventListener("visibilitychange", () => { if (!document.hidden && !locked && 
 
 window.ocr = { S, version: VERSION, read: add, paste, show: lineShow, get last() { return S.last; } };
 M.applyLook();
-async function begin() { locked = false; await load(); banner(); if (!handed()) show(); fillFacts().catch(() => {}); if (S.stale || S.last && S.last.result.version !== VERSION) redo(); }
+async function begin() { locked = false; await load(); banner(); if (!handed()) show(); fillFacts().catch(() => {}); if (S.cut) toast(S.cut === 1 ? "The page closed before one file was read. The rest is kept." : `The page closed before ${S.cut} files were read. The rest is kept.`, "Which?", () => { location.hash = "#files"; }); if (S.stale || S.last && S.last.result.version !== VERSION) redo(); }
 const { locked: shut } = await db.start();
 if (shut) { locked = true; $("nav").hidden = true; $("main").replaceChildren(M.lockedView(() => { $("nav").hidden = false; begin(); })); } else await begin();
 if ("serviceWorker" in navigator) {

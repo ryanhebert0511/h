@@ -1,6 +1,6 @@
 // Everything the page knows: the files it kept, what they add up to, and what you changed by hand.
 import * as db from "./db.js";
-import { python, getReady, readVideo, readPicture, isVideo, isChatFile, isPaper, isSound, hear, readPaper, stopped, freshStart } from "./engine.js";
+import { python, getReady, readVideo, readPicture, isVideo, isChatFile, isPaper, isSound, hear, readPaper, stopped, freshStart, turn, letGo, noRoom } from "./engine.js";
 import { local, low, today, dayDiff, plural, toast } from "./core.js";
 import { facts } from "./papers.js";
 
@@ -20,6 +20,8 @@ export async function load() {
   S.last = await db.get("last", null);
   S.files = (await db.get("files", [])) || [];
   S.problems = await db.get("problems", []);
+  const cut = await db.get("reading", null);             // the page was closed, by the phone or by hand, while it was still reading
+  if (cut?.length) { S.problems = cut.map((file) => ({ file, why: "the page was closed before this was read. Add it again" })); S.cut = cut.length; S.stale = true; await save("problems", S.problems); await save("reading", null); }
   bringOver();
   if (S.last && !S.last.result) S.last = null;
 }
@@ -33,13 +35,13 @@ function bringOver() {                               // what version 3 of this p
 }
 
 // ---------------------------------------------------------------- Python's copy of the library
-let handed = false;
+let handed = -1;                                        // the reader that was given everything kept; closing it to make room means giving it again
 async function handOver() {
   await getReady(); S.ready ||= await python("ready");
-  if (handed) return;
+  if (handed === turn) return;
   await python("clear");
   for (const f of S.files) if (f.kind === "chat" || f.kind === "video") { const t = await fileText(f); if (t) await python("keep", [f.id, t]); }
-  handed = true;
+  handed = turn;
 }
 const fileText = async (f) => S.demo ? f.text : await db.get("file:" + f.id, null).then((v) => v && JSON.stringify(v));
 export const fileData = async (f) => { const t = await fileText(f); return t ? JSON.parse(t) : null; };
@@ -96,6 +98,7 @@ export async function read(files, words = "", show = {}) {
     };
     const file = async (f, name) => {
       if (isSound(f)) { const parts = await hear(f, (t) => line(t)); words_++; return keep(f, "voice", { parts }, { lines: parts.length }); }
+      await handOver();
       if (isPaper(f) || f.asPaper) { const lines = await readPaper(f, line); const got = JSON.parse(await python("paper", [JSON.stringify(lines), ""])); if (!got.lines.length) throw new Error("no words were found in it"); return keep(f, "paper", { lines, ...got }, { lines: got.lines.length, facts: facts(got) }); }
       await python("begin");
       if (f.folder) { line(`Reading the messages in ${name}`); await python("folder", [name, f.folder, S.mine.prefs.number || "", local()]); }
@@ -117,12 +120,12 @@ export async function read(files, words = "", show = {}) {
     for (const [i, f] of files.entries()) {
       if (stopped()) break;
       const name = f.name || (isVideo(f) ? `video ${i + 1}` : `picture ${i + 1}`);
-      line(`Reading ${i + 1} of ${files.length}`);
-      try { await file(f, name); } catch (e) { S.problems.push({ file: name, why: e.message || "could not be opened" }); }
+      line(`Reading ${i + 1} of ${files.length}`); await save("reading", files.slice(i).map((x) => x.name || "a picture"));
+      try { await file(f, name); } catch (e) { if (noRoom(e)) await letGo(); S.problems.push({ file: name, why: noRoom(e) ? "the phone ran out of memory for it. Close other tabs, reload this page and add it again. Everything you have is kept" : e.message || "could not be opened" }); }
       bar(i + 1, files.length);
     }
     if (sum && (S.ready || slow)) { line("Adding it all up"); await work(true); } else changed("last");          // a page of paper or a voice message changes nothing about the chats
-    await save("problems", S.problems);
+    await save("problems", S.problems); await save("reading", null);
     return { kept, tried: files.length || 1 };
   } finally { awake?.release?.().catch(() => {}); S.busy = false; changed("busy"); }
 }
@@ -130,10 +133,10 @@ export async function remove(rid, quiet) {
   const at = S.files.findIndex((f) => f.id === rid), rec = S.files[at], data = quiet || !rec ? null : await fileData(rec).catch(() => null), pic = rec?.pic && !quiet ? await db.get("pic:" + rid, "").catch(() => "") : "", chat = rec && (rec.kind === "chat" || rec.kind === "video");
   S.files = S.files.filter((f) => f.id !== rid); held.delete(rid);
   if (!S.demo) { await db.del("file:" + rid); if (rec?.pic) await db.del("pic:" + rid); await save("files", S.files); }
-  if (handed) await python("drop", [rid]);
+  if (handed === turn) await python("drop", [rid]);
   if (quiet) return;
   if (chat) await redo(); else changed("files");
-  toast("Removed", data && "Undo", async () => { if (!S.demo) { await save("file:" + rid, data); if (pic) await save("pic:" + rid, pic); } S.files.splice(Math.min(at, S.files.length), 0, rec); await saveFiles(); if (handed && chat) await python("keep", [rid, JSON.stringify(data)]); if (chat) await redo("It's back"); else { changed("files"); toast("It's back"); } });
+  toast("Removed", data && "Undo", async () => { if (!S.demo) { await save("file:" + rid, data); if (pic) await save("pic:" + rid, pic); } S.files.splice(Math.min(at, S.files.length), 0, rec); await saveFiles(); if (handed === turn && chat) await python("keep", [rid, JSON.stringify(data)]); if (chat) await redo("It's back"); else { changed("files"); toast("It's back"); } });
 }
 
 // ---------------------------------------------------------------- people: notes, tags, pins, later, answered
@@ -192,7 +195,7 @@ export async function demo(text, more) {
   aside = { files: S.files, last: S.last, mine: S.mine, problems: S.problems };
   S.demo = true; S.files = []; S.mine = fresh(); S.problems = []; S.busy = true; changed("busy");
   try {
-    await getReady(); S.ready ||= await python("ready"); handed = true; await python("clear");
+    await getReady(); S.ready ||= await python("ready"); handed = turn; await python("clear");
     await python("source", [new File([text], "live.txt", { type: "text/plain" }), "", local()]);
     const t = await python("taken"), d = JSON.parse(t); await python("keep", ["demo", t]);
     S.files = [{ id: "demo", kind: "chat", name: "live.txt", size: text.length, added: local(), taken: local(), chats: d.screens.length, messages: d.screens.reduce((n, s) => n + s.messages.length, 0), rows: 0, lines: 0, apps: [...new Set(d.screens.map((s) => s.app))], text: t }, ...more];
@@ -201,7 +204,7 @@ export async function demo(text, more) {
 }
 export async function leaveDemo() {
   if (!S.demo) return;
-  Object.assign(S, aside, { demo: false }); aside = null; handed = false; changed("last");
+  Object.assign(S, aside, { demo: false }); aside = null; handed = -1; changed("last");
 }
 
 // ---------------------------------------------------------------- backup
@@ -215,9 +218,9 @@ export async function restore(b) {
   const m = b.mine || {}, o = S.mine;
   S.mine = { ...fresh(), ...m, ...o, meta: { ...m.meta, ...o.meta }, done: { ...m.done, ...o.done }, aliases: { ...m.aliases, ...o.aliases }, papers: { ...m.papers, ...o.papers }, lines: [...new Set([...(m.lines || []), ...(o.lines || [])])], hidden: [...new Set([...(m.hidden || []), ...(o.hidden || [])])], prefs: { ...m.prefs, ...Object.fromEntries(Object.entries(o.prefs).filter(([, v]) => v)) },
     fixes: [...(m.fixes || []), ...o.fixes.filter((x) => !(m.fixes || []).some((y) => JSON.stringify(x) === JSON.stringify(y)))], plans: [...(m.plans || []), ...o.plans.filter((x) => !(m.plans || []).some((y) => y.id === x.id))], carried: [...(o.carried || []), ...(m.carried || []).filter((x) => !(o.carried || []).some((y) => y.name === x.name && y.app === x.app))], known: o.known || m.known, news: o.news || {} };
-  await saveMine(); handed = false; S.adding = true; changed("busy");
+  await saveMine(); handed = -1; S.adding = true; changed("busy");
   try { await work(false); } finally { S.adding = false; changed("busy"); }
   return n;
 }
-export async function forgetAll() { await db.wipe(); S.files = []; S.last = null; S.mine = fresh(); S.problems = []; S.demo = false; handed = false; held.clear(); try { Object.keys(localStorage).filter((k) => k.startsWith("ocrplus.")).forEach((k) => localStorage.removeItem(k)); } catch { /* nothing kept */ } changed("last"); }
+export async function forgetAll() { await db.wipe(); S.files = []; S.last = null; S.mine = fresh(); S.problems = []; S.demo = false; handed = -1; held.clear(); try { Object.keys(localStorage).filter((k) => k.startsWith("ocrplus.")).forEach((k) => localStorage.removeItem(k)); } catch { /* nothing kept */ } changed("last"); }
 export const summary = (f) => f.kind === "voice" ? `voice message, ${plural(f.lines || 0, "line")}` : f.kind === "paper" ? `page of paper, ${plural(f.lines || 0, "line")}` : f.kind === "video" ? `video, ${plural(f.lines || 0, "line")} of words` : [f.chats && plural(f.chats, "chat"), f.messages && plural(f.messages, "message"), f.rows && plural(f.rows, "inbox row")].filter(Boolean).join(", ") || "nothing new";
