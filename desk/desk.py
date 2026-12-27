@@ -35,7 +35,7 @@ import re
 import shutil
 import sys
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 BASE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.dirname(BASE)
 OUT = os.path.join(BASE, "out")

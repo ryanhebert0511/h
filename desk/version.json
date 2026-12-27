@@ -1,7 +1,7 @@
 {
- "version": "1.1.0",
+ "version": "1.1.1",
  "files": {
-  "install_desk.py": "6533bf78096a713723d9586478117613447dd7f9e29e72d6499d6aa3a653bdf5",
-  "all.py": "2d1b92ec06012d9241d24ff6fb31746642eddc50265e5f342069044e812246e1"
+  "install_desk.py": "3e17dfad764c8aa78e2eb5fcb4858b7d8c8699415da5ae878fbba420b35abf83",
+  "all.py": "bd6d0b2ec6ad8d39aa6bd0ddba2d82c9ad36aa9f1194357a0ca7a7d1a2eb2146"
  }
 }

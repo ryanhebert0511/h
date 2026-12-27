@@ -19,7 +19,7 @@ import sys
 import time
 import urllib.request
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 DESK = (os.environ.get("DESK_BASE") or "https://raw.githubusercontent.com/ryanhebert0511/h/main/desk").rstrip("/")
 TOOLS = (os.environ.get("MYTOOLS_BASE") or "https://ryanhebert0511.github.io/h").rstrip("/")
 SIRI = (os.environ.get("SIRI_BASE") or "https://rcheber76-siri-find.static.hf.space").rstrip("/")

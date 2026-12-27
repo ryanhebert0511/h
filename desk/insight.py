@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import replydesk as rd  # noqa: E402
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
 _DAY = re.compile(r"\b(mon|tues?|wed(?:nes)?|thur?s?|fri|sat(?:ur)?|sun)(day)?s?\b", re.I)
@@ -287,7 +287,7 @@ def opener(cue="", used=(), limit=50, many=5):
     old = [rd.norm(u) for u in used if u]
     out = []
     for lab, t in rows:
-        if len(t) > (limit or 999) or any(rd.alike(rd.norm(t), o) for o in old) or t in [x["text"] for x in out]:
+        if len(t) > (limit or 999) or any(rd.alike(rd.norm(t), o) >= 0.86 for o in old) or t in [x["text"] for x in out]:
             continue
         out.append({"label": lab, "text": t})
     return out[:many]

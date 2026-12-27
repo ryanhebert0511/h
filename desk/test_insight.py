@@ -57,6 +57,15 @@ class T(unittest.TestCase):
         self.assertEqual(r, {"Length": True, "One question": False, "About her": False, "Easy to read": True, "Calm": False, "No emoji": False})
         self.assertFalse(any(x["ok"] for x in i.tone("")["rows"])); self.assertFalse(i.tone("x" * 60, 50)["rows"][-1]["ok"])
 
+    def test_openers_after_some_are_used(self):
+        """Using a few lines takes away those lines only, not every line with a few letters in common."""
+        one = [x["text"] for x in i.opener("two dogs, crawfish", many=5)]
+        two = [x["text"] for x in i.opener("two dogs, crawfish", used=one, many=5)]
+        self.assertEqual((len(one), len(two)), (5, 5))
+        self.assertFalse(set(one) & set(two))
+        self.assertNotIn("Who trained who, you or the dog?", [x["text"] for x in i.opener("dog", used=["who trained who... you, or the dog??"], many=99)])
+        self.assertGreater(len(i.opener("dog", used=["Gumbo with or without potato salad?"], many=99)), 9)
+
     def test_openers(self):
         self.assertEqual({x["label"] for x in i.opener("Two DOGS and a crawfish boil", many=6)}, {"Your dog", "Crawfish"})
         self.assertTrue(all(x["label"] == "Works for anybody" for x in i.opener("")))
