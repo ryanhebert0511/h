@@ -7,6 +7,7 @@ name: ictrl checks
 on:
   workflow_dispatch:
   push:
+    branches: [main]      # two checks compare with the published copy, so on a work branch they would always fail
     paths:
       - "ictrl/**"
       - ".github/workflows/ictrl-checks.yml"
