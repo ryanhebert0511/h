@@ -83,7 +83,7 @@ It also knows 1,397 lines these apps write themselves: reactions, missed and fin
 
 ## Tested on
 
-Every release runs through its own checks, then through Chromium and WebKit with an iPhone's screen, then in Mobile Safari on Apple's iPhone 18 Pro simulator with iOS 27.2. A simulator is not a phone: **More, Check that it works** runs the same checks on yours.
+Every release runs through its own checks, then through Chromium and WebKit with an iPhone's screen, then in Mobile Safari on Apple's iPhone 18 Pro simulator with iOS 27.2. 4.1.2 hasn't been in the simulator: it changes only how messages and settings are read, and the page around it is the one of 4.1.1. A simulator is not a phone: **More, Check that it works** runs the same checks on yours.
 
 ## What it knows
 
@@ -97,4 +97,4 @@ It struggles with small pictures, chat over a photo background, writing under a 
 - `install.sh`: the a-Shell install.
 - `version.json`: the version and SHA-256 that `--update` checks.
 - `NOTICES.txt`: credits and licences.
-- `web/`: the page's own source. The served copy, with its libraries, is on the `gh-pages` branch.
+- `web/`: the page's own source. The served copy, with its libraries, is on the `gh-pages` branch; `web/build.py` makes it from this source.
