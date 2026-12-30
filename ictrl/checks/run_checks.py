@@ -1442,7 +1442,7 @@ if not os.path.isfile(REAL):
     REAL = os.path.join(HERE, "..", "real", "load_real.py")
 
 
-@check("real siboot: the published 2.6.0 build and the 2.3.0 build both load through the setup, every call matching by signature")
+@check("real siboot: the published 2.6.1 build and the 2.3.0 build both load through the setup, every call matching by signature")
 def _():
     current = SIBOOT + "/bin/siboot.zip"
     r = run([sys.executable, REAL, PY, current])
@@ -1974,7 +1974,7 @@ def _():
     assert "LOOPBACK_PORT = int(os.environ.get(\"ICTRL_LOOPBACK_PORT\") or 51820)" in read(PY)
     main = read(SIBOOT + "/siboot/main.py")
     assert "siboot refresh  refresh your apps" in main and "siboot openjit APP [script]" in main and "def open_jit(name, script, there):" in main
-    assert 'VERSION = "2.6.0"' in read(SIBOOT + "/siboot/__init__.py")
+    assert 'VERSION = "2.6.1"' in read(SIBOOT + "/siboot/__init__.py")
     assert "def open_jit" not in siboot_at(SIBOOT_230, "siboot/main.py")
     net = read(SIBOOT + "/siboot/pairing/netinfo.py")
     assert "def mobile_only(self):" in net and "def links():\n    return links_of(run_ifconfig()[0])" in net
@@ -3204,8 +3204,8 @@ if not OFFLINE:
         m = setup_module()
         refs = remote_refs("FrizzleM/siboot")
         head = refs.get("HEAD", "")
-        if head != "6d7c253849307043b2ee098987f3d96929530c49":
-            moved.append("siboot's main branch moved to %s (checked: 6d7c253, 2.6.0)" % head[:7])
+        if head != "ab05266b37d5551d46a9788cd7eeb5709e04f45b":
+            moved.append("siboot's main branch moved to %s (checked: ab05266, 2.6.1)" % head[:7])
         tags = [r[10:] for r in remote_refs("OpenMinis/iCTRL") if re.fullmatch(r"refs/tags/v\d+(\.\d+){1,3}", r)]
         newest = max(tags, key=numbers)
         # v1.98.26: its source passes these checks too; the setup stays on the package whose checksum was compared with GitHub's own.

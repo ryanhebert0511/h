@@ -20,7 +20,7 @@ get() {
   git -C "$dir" checkout --quiet "$commit"
 }
 
-get "$UP/siboot_src/repo" FrizzleM/siboot 6d7c253849307043b2ee098987f3d96929530c49
+get "$UP/siboot_src/repo" FrizzleM/siboot ab05266b37d5551d46a9788cd7eeb5709e04f45b
 get "$UP/ictrl_src/repo" OpenMinis/iCTRL bd053710b614963fe9dfd50862b596ec791bc7f6
 get "$UP/sidestore_src" SideStore/SideStore 613382511840fe3a8bcbb604eeb16edee492ce8e \
   /SideStore/DeepLinks/URLHandler.swift /AltStore/Info.plist
