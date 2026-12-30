@@ -38,7 +38,7 @@ import zlib
 from collections import Counter
 from difflib import SequenceMatcher
 
-VERSION = "4.1.1"
+VERSION = "4.1.2"
 BASE = os.path.dirname(os.path.abspath(globals().get("__file__", "ocr_plus.py")))
 APP_DEFAULT = "Facebook Dating"
 ME, HER, UNK, SYS = "ME", "HER", "?", "SYSTEM"
@@ -6725,8 +6725,8 @@ def handles(text):
 
 
 def questions(text):
-    """Every question in a message, on its own."""
-    return [q.strip() for q in re.findall(r"[^.?!]*[^.?!\s][^.?!]*\?+", text) if re.search(r"\w", q)]
+    """Every question in a message, on its own. One pass: a long message without a full stop took minutes here."""
+    return [m.group().strip() for m in re.finditer(r"[^.?!]+(\?*)", text) if m.group(1) and re.search(r"\w", m.group())]
 
 
 def plan_times(text, ref=None):
@@ -6768,7 +6768,7 @@ def plan_days(text):
 def annotate(msg, my_number="", ref=None):
     if "event" not in msg and msg.get("kind", "text") == "text":
         tag_kind(msg)
-    t = msg["text"]
+    t, hid = msg["text"], False
     if msg.get("event") and msg["kind"] not in ("money", "link", "contact", "like"):
         msg["text"], hid = hide_secrets(t)  # the app's own words, or a message she only reacted to: no number, plan or question of hers
         msg["raw"] = hide_secrets(msg["raw"])[0] if hid else msg["raw"]
@@ -11321,8 +11321,8 @@ def read_source(path, opts=None):
     for t in source_threads(path, None, opts.get("my_names", ()), lost):
         msgs = []
         for r in t["msgs"]:
-            if not r["text"]:
-                continue
+            if not r["text"] or not str(r["text"]).strip():
+                continue                    # nothing in it, or only spaces
             old = since and r["ts"] and r["ts"] < since
             if old and (r.get("mine") or not find_phones(r["text"], opts.get("my_number", ""))):
                 continue                    # an old message is kept only when it holds her number
@@ -11758,6 +11758,16 @@ def load_config(path):
 CONFIG_KEYS = {"my_number": str, "me": str, "names": list, "app": str, "ignore": list, "contacts": str, "lang": str, "aliases": dict, "my_names": list, "remind": int, "usernames": dict, "days": int}
 
 
+def text_list(cfg, key):
+    """The texts in a list setting. Anything else there (null, a number, a bare word) counts as empty: config_problems says so."""
+    return [x for x in cfg[key] if isinstance(x, str)] if isinstance(cfg.get(key), list) else []
+
+
+def text_set(cfg, key):
+    """A setting that should be text, or "" when something else stands there."""
+    return cfg[key] if isinstance(cfg.get(key), str) else ""
+
+
 def config_problems(cfg):
     out = ["unknown setting: " + k for k in cfg if k not in CONFIG_KEYS]
     out += ["%s should be %s" % (k, "a list in [ ]" if t is list else "a table in { }" if t is dict else "a number" if t is int else "text in quotes") for k, t in CONFIG_KEYS.items() if k in cfg and not isinstance(cfg[k], t)]
@@ -12127,9 +12137,10 @@ def learn_names(result, config_path):
     cfg = load_config(config_path)
     fn = first_names()
     seen = [c["name"] for c in result["chats"]] + [r["name"] for r in result["inbox"]]
-    new = sorted({n for n in seen if NAME_TOK.match(n) and n.lower() in fn and n.lower() != "chat"} - set(cfg.get("names", [])))
+    have = [cfg["names"]] if isinstance(cfg.get("names"), str) and cfg["names"].strip() else text_list(cfg, "names")
+    new = sorted({n for n in seen if NAME_TOK.match(n) and n.lower() in fn and n.lower() != "chat"} - set(have))
     if new:
-        cfg["names"] = sorted(set(cfg.get("names", [])) | set(new))
+        cfg["names"] = sorted(set(have) | set(new))
         save_text(config_path, json.dumps(cfg, indent=1))
     return new
 
@@ -12202,7 +12213,7 @@ def connect_tool(args):
     folder = os.path.join(BASE, "connect")
     os.makedirs(folder, exist_ok=True)
     cfg = load_config(os.path.join(BASE, "ocr_plus_config.json"))
-    rows = connect_status(folder, default_opts(my_number=str(cfg.get("my_number", "")), my_names=[x for x in cfg.get("my_names", []) if isinstance(x, str)] if isinstance(cfg.get("my_names"), list) else []))
+    rows = connect_status(folder, default_opts(my_number=str(cfg.get("my_number") or ""), my_names=text_list(cfg, "my_names")))
     print("CONNECTED APPS (files go in %s)" % folder)
     for app, line in rows:
         print("  %-16s %s" % (app, line))
@@ -12294,24 +12305,24 @@ def main(argv=None):
     cfg = load_config(a.config)
     for p in config_problems(cfg):
         print("settings file: " + p, file=sys.stderr)
-    names = [x for x in cfg.get("names", []) if isinstance(x, str)] if isinstance(cfg.get("names", []), list) else []
-    book = {}
+    names, book = text_list(cfg, "names"), {}
     try:
         if a.names:
             names += load_names(a.names)
-        if a.contacts or cfg.get("contacts"):
-            book = contact_numbers(a.contacts or cfg["contacts"])
+        vcf = a.contacts or text_set(cfg, "contacts")
+        if vcf:
+            book = contact_numbers(vcf)
     except OSError as e:
         print("ERROR contacts or names: %s" % e, file=sys.stderr)
         return 2
     if a.date and not when_dt(a.date):
         print("ERROR --date should look like 2026-12-07 or 2026-12-07T20:10", file=sys.stderr)
         return 2
-    app = a.app or cfg.get("app") or APP_DEFAULT
-    opts = default_opts(app=APPS.get(str(app).lower(), str(app)), app_forced=bool(a.app), my_number=a.my_number or str(cfg.get("my_number", "")),
+    app = a.app or text_set(cfg, "app") or APP_DEFAULT
+    opts = default_opts(app=APPS.get(app.lower(), app), app_forced=bool(a.app), my_number=a.my_number or str(cfg.get("my_number") or ""),
                         names=names, state=a.state, history=a.history, engine=a.engine, force=a.force, archive=a.archive, all=a.all, limit=max(0, a.limit),
-                        dry=a.dry_run, date=a.date, lang=a.lang or cfg.get("lang", ""), contact_numbers=book,
-                        ignore=a.ignore + [x for x in cfg.get("ignore", []) if isinstance(x, str)])
+                        dry=a.dry_run, date=a.date, lang=a.lang or text_set(cfg, "lang"), contact_numbers=book,
+                        ignore=a.ignore + text_list(cfg, "ignore"))
     al = cfg.get("aliases") if isinstance(cfg.get("aliases"), dict) else {}
     for x in a.same:
         k, _, v = x.partition("=")
@@ -12323,8 +12334,8 @@ def main(argv=None):
     days = a.days if a.days is not None else cfg.get("days") if isinstance(cfg.get("days"), int) else KEEP_DAYS
     opts.update(sources=a.connect + given, days=max(0, days), usernames=cfg.get("usernames") if isinstance(cfg.get("usernames"), dict) else {})
     opts.update(aliases=al, texts=a.texts, remind=a.remind or (cfg.get("remind") if isinstance(cfg.get("remind"), int) else 0),
-                my_names=[x for x in cfg.get("my_names", []) if isinstance(x, str)] if isinstance(cfg.get("my_names", []), list) else [])
-    me = a.me or cfg.get("me") or "YOU"
+                my_names=text_list(cfg, "my_names"))
+    me = a.me or text_set(cfg, "me") or "YOU"
     text = tokens = None
     try:
         if a.text:
@@ -12873,6 +12884,8 @@ def more_tests(T, td, ph):
         fh.write("{oops")
     with contextlib.redirect_stderr(io.StringIO()) as buf:
         T(210, load_config(bj) == {} and "WARNING" in buf.getvalue() and config_problems({"my_number": "12", "names": "x", "zip": 1}) == ["unknown setting: zip", "names should be a list in [ ]", "my_number should have 10 digits"])
+    t0 = datetime.datetime.now()            # 1,600 letters and not one full stop: this took seconds, and a longer one minutes
+    T(175, questions("ok? sure. You free?? ... ? " + "so then we " * 145) == ["ok?", "You free??"] and (datetime.datetime.now() - t0).total_seconds() < 1, datetime.datetime.now() - t0)
     only = find_people(full, "cook")
     T(211, [c["name"] for c in only["chats"]] == ["Tessa"] and [i["name"] for i in only["waiting"]] == ["Tessa"] and [c["name"] for c in find_people(full, "jol", True)["chats"]] == ["Jolie"])
     G["_ashell"] = lambda args, timeout=0: subprocess.CompletedProcess(args, 1, "", "no access")
@@ -14187,6 +14200,12 @@ def connect_tests(T, td):
         z.writestr("your_facebook_activity/dating/your_dating_messages.json", json.dumps({"dating_messages": [{"recipient": "Ona", "messages": [{"body": "Hi Ona", "timestamp": ms(19, 8, 0) // 1000}]}]}))
     s = {x["name"]: x for x in read_source(dz, opts)}
     T(351, sorted(s) == ["Kim", "Ona", "Ruth"] and all(m["side"] == ME for x in s.values() for m in x["messages"]) and s["Kim"]["app"] == "Facebook Dating" and s["Kim"]["messages"][0]["ts"] == "2026-12-19T17:15", s)
+    bz = os.path.join(td, "blank.zip")      # a message of nothing but spaces is left out, and the rest is read
+    with zipfile.ZipFile(bz, "w") as z:
+        z.writestr("your_facebook_activity/dating/your_dating_messages.json", json.dumps({"dating_messages": [{"recipient": who, "messages": [{"body": b, "timestamp": ms(19, 8, k) // 1000} for k, b in enumerate(bodies)]}
+                   for who, bodies in (("Ona", ["Hi Ona", "  "]), ("Ruth", ["\n", "Hi Ruth", "\u00a0"]), ("Kim", [" "]))]}))
+    r, e, n = run([], dict(opts, sources=[bz], now=datetime.datetime(2026, 12, 26)))
+    T(351, sorted((c["name"], [m["text"] for m in c["messages"]]) for c in r["chats"]) == [("Ona", ["Hi Ona"]), ("Ruth", ["Hi Ruth"])] and not e, (r["chats"], e))
     r, e, n = run([], dict(opts, sources=[dz], now=datetime.datetime(2026, 12, 26)))
     T(351, len(r["chats"]) == 3 and not r["waiting"] and not r["quiet"] and not e, (r["quiet"], e))
     seen = {"type": "chat", "file": "s.png", "name": "Kim", "messages": [said("Thank you!", HER, "Facebook Dating")], "notes": [], "app": "Facebook Dating", "photo": None, "shot": "2026-12-20T09:30"}
@@ -14316,6 +14335,13 @@ def connect_tests(T, td):
         T(366, calls[-1].count('"') == 2 and " rm " not in calls[-1], calls[-1])
         T(368, "sms:" in to_html({"chats": [], "inbox": [], "waiting": [{"name": "D", "app": "Messages", "days": 1, "last": "x", "marks": [], "number": "+12255550142"}]}) and
           "sms:" not in to_html({"chats": [], "inbox": [], "waiting": [{"name": "D", "app": "Messages", "days": 1, "last": "x", "marks": [], "number": "+12255550142"}]}, redact=True))
+        for bad in (None, 3, "Greta", True, [None, 3], {"a": 1}):       # every setting of the wrong kind: said plainly, and the run goes on
+            save_text(os.path.join(home, "ocr_plus_config.json"), json.dumps({k: bad for k in CONFIG_KEYS if k != "contacts" or bad != "Greta"}))
+            got = [cmd("connect"), cmd(log, "--config", os.path.join(home, "ocr_plus_config.json"), "--days", "0", "--dry-run", "--learn", "--waiting")]
+            T(210, [g[0] for g in got] == [0, 0] and "settings file:" in got[1][2] and "Kim Lee" in got[1][1], (bad, got[1]))
+        save_text(os.path.join(home, "ocr_plus_config.json"), json.dumps({"names": "Greta"}))       # one name without the brackets is still one name, not five letters
+        got = learn_names({"chats": [{"name": "Kim"}], "inbox": [{"name": "Greta"}]}, os.path.join(home, "ocr_plus_config.json"))
+        T(210, got == ["Kim"] and load_config(os.path.join(home, "ocr_plus_config.json"))["names"] == ["Greta", "Kim"], (got, load_config(os.path.join(home, "ocr_plus_config.json"))))
         rc, out, _ = cmd(zp, "--days", "0", "--waiting")
         T(345, rc == 0 and "Ona Fay" in out and "Lights on Friday" not in out, out)
     finally:
