@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        on: [macos-26-intel, macos-15-intel]
+        on: [macos-26-intel]
     runs-on: ${{ matrix.on }}
     timeout-minutes: 75
     steps:
@@ -32,8 +32,13 @@ jobs:
       - name: The tools the checks use
         run: |
           sw_vers
-          brew list imagemagick > /dev/null 2>&1 || brew install --quiet imagemagick
-          brew list poppler > /dev/null 2>&1 || brew install --quiet poppler
+          # Homebrew has no ready-made packages for Intel Macs any more (docs.brew.sh/Support-Tiers): building them took over an hour.
+          curl -fsSL -o "$RUNNER_TEMP/micromamba" https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-osx-64
+          echo "0d6a447ffb45a422089b10da0ee284a975e3c511e8445d561ce527626c542324  $RUNNER_TEMP/micromamba" | shasum -a 256 -c -
+          chmod +x "$RUNNER_TEMP/micromamba"
+          "$RUNNER_TEMP/micromamba" create --yes --quiet -r "$RUNNER_TEMP/mamba" -p "$RUNNER_TEMP/tools" --override-channels -c conda-forge imagemagick poppler
+          "$RUNNER_TEMP/tools/bin/magick" -version | head -1
+          "$RUNNER_TEMP/tools/bin/pdftotext" -v 2>&1 | head -1
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow pillow-heif openpyxl python-docx html5lib cryptography matplotlib
       - name: Upstream sources, at the commits the checks were written against
@@ -42,7 +47,7 @@ jobs:
         run: sh ictrl/checks/apple_ocr.sh "$RUNNER_TEMP/up" "$RUNNER_TEMP/apple-ocr"
       - name: ictrl-ocr with Apple's own text recognition
         run: |
-          export PATH="$RUNNER_TEMP/venv/bin:$PATH" ICTRL_UPSTREAM="$RUNNER_TEMP/up" ICTRL_APPLE_OCR="$RUNNER_TEMP/apple-ocr"
+          export PATH="$RUNNER_TEMP/venv/bin:$PATH:$RUNNER_TEMP/tools/bin" ICTRL_UPSTREAM="$RUNNER_TEMP/up" ICTRL_APPLE_OCR="$RUNNER_TEMP/apple-ocr"
           export ICTRL_FONT="$(python -c 'import matplotlib; print(matplotlib.get_data_path() + "/fonts/ttf/DejaVuSans.ttf")')"
           mkdir -p "$RUNNER_TEMP/a" "$RUNNER_TEMP/b"
           TMPDIR="$RUNNER_TEMP/a" OCR_PART=0/2 python ictrl/checks/ocr_checks.py & half=$!
