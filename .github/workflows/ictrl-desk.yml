@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:  # a newer push ends the check of the one before it
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   safari:
     strategy:
@@ -21,7 +25,7 @@ jobs:
       matrix:
         include:
           - { part: engine, on: ubuntu-24.04 }
-          - { part: iphone, on: macos-26 }
+          - { part: iphone, on: macos-15-intel }  # so far there was always one free. Not xcode-27, the newest iPhone: often there is none, and then the run ends red with nothing wrong (github.com/actions/runner-images/issues/15553)
     runs-on: ${{ matrix.on }}
     timeout-minutes: 45
     steps:
@@ -41,5 +45,5 @@ jobs:
       - name: Mobile Safari on an iPhone simulator
         if: matrix.part == 'iphone'
         run: |
-          xcodebuild -version; xcrun simctl list runtimes | grep iOS
+          xcodebuild -version  # nothing here asks the simulators for anything: that can take minutes, and only the check itself sets a time limit
           python3 ictrl/checks/desk_iphone.py "$RUNNER_TEMP/pictures" --log-pictures
