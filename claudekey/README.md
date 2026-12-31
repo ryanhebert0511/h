@@ -7,42 +7,59 @@ screenshots, photos, PDFs and screen recordings with Claude.
 
 Website: https://ryanhebert0511.github.io/h/claudekey/
 
-Install claudekey, typed or pasted into a-Shell:
+Set up everything in one run (both tools, the key from the clipboard, the check, and the
+website with the result):
+
+    curl -fsSL https://ryanhebert0511.github.io/h/claudekey/go.sh | sh
+
+Install claudekey only, typed or pasted into a-Shell:
 
     curl -fsSL https://ryanhebert0511.github.io/h/claudekey/install.sh | sh
 
-Install claudekey and OCR Plus together:
+Install claudekey and OCR Plus together, without a key:
 
     curl -fsSL https://ryanhebert0511.github.io/h/claudekey/install-all.sh | sh
 
-Status: tool version 1.4.0, website 2.2. Tested on Linux with Python 3.9 to 3.14, and in phone-size Chromium and WebKit (the Safari engine). Not yet run on an iPhone.
+Status: tool version 1.5.0, website 3.0. Tested on Linux with Python 3.9 to 3.14, and in phone-size Chromium and WebKit (the Safari engine). Not yet run on an iPhone.
 
 ## The website
 
-- Home: whole-site search, a five-step setup checklist this browser remembers, one-tap buttons, and a preview of what each one prints
-- Setup: the six steps with their buttons, the no-download installer, and the Shortcuts recipe
+- Home: one red tag that does the whole setup, the result it brings back, one-tap buttons for everyday jobs, whole-site search, how to keep the site as an app, and a preview of what each button prints
+- Setup: the six steps one at a time, with ticks that fill in by themselves, the no-download installer, and the Shortcuts recipe
 - Commands: a command builder, My buttons (commands kept in this browser), and every command with kind filters and a print view
-- Tools: a check-report reader, a chat view of a read (bubbles, number alert, contact card, drafts), usage meters, and a monthly cost estimate with a chart
+- Tools: a check-report reader, a chat view of a read (bubbles, number alert, contact card, drafts), a reply request for the Claude app with a length counter, usage meters, a monthly cost estimate with a chart, calendar reminders, and a backup of what the page remembers
 - Help: problem finder that quotes the tool's own messages, questions, word list, privacy, and how it was tested
 
-The page never asks for the key and sends nothing you type or paste: a content security policy in the page blocks every request except its fonts, and a key pasted into any box is removed at once. Its only outside requests are its fonts, from Google Fonts.
+The red tag changes with the result: set up everything, finish with my key, try again,
+repair, update, check again, or read my newest screenshot.
+
+When setup ends, the tool opens the site with a short result after the # in the address:
+`#setup-VERSION-PASSED-TOTAL-PLUS-KEY`, for example `#setup-1.5.0-40-40-ok-valid`, or
+`#tested-ok` after the tiny test. It never holds the key. The page accepts only words on its
+own lists, remembers the result in this browser and cleans the address.
+
+The page never asks for the key and sends nothing you type or paste: a content security
+policy in the page blocks every request to another place, and a key pasted into any box is
+removed at once. It loads nothing from any other site. A small worker (`sw.js`) keeps a copy
+so it opens with no signal; it asks the internet first, so a new version shows at once.
 
 ## Files
 
 - `claudekey.py`: the tool (standard library only)
 - `install.sh`: the installer the Install button runs; it downloads the tool and the tool checks its own fingerprint before it replaces an older copy
 - `install-all.sh`: the same, and then claudekey downloads OCR Plus from https://ryanhebert0511.github.io/h/ocr/, checks it against that page's fingerprint and lets it install itself
+- `go.sh`: the same, and then claudekey installs OCR Plus, takes the key from the clipboard, checks it, saves it and opens the website with the result
 - `index.html`: the website (Home, Setup, Commands, Tools, Help), with the tool also packed inside it for the no-download button
-- `site/page.html`, `site/app.css`, `site/app.js`: the website's sources; `build_page.py` joins them into `index.html`
-- `icon-180.png`: Home Screen icon for the website
+- `site/page.html`, `site/app.css`, `site/app.js`, `site/sw.js`, `site/fonts/`: the website's sources; `build_page.py` joins them into `index.html` (the fonts are under the SIL Open Font License, in `site/fonts/LICENSE.txt`)
+- `manifest.webmanifest`, `sw.js`, `icon-180.png`, `icon-512.png`, `icon-maskable-512.png`: what makes the website an app on the Home Screen
 - `report.json`: the counts from the last full test run, shown on the website
-- `build_page.py`: rebuilds `index.html`, both installers and the icon from `claudekey.py`; the previews and samples on the site are recorded by running the tool against its own practice server during the build
+- `build_page.py`: rebuilds `index.html`, the three installers and the app files from `claudekey.py`; the previews and samples on the site are recorded by running the tool against its own practice server during the build
 - `tests/test_claudekey.py`: tool tests, all against practice servers on 127.0.0.1
-- `tests/test_page.py`: website tests, including each tap link, both installers run under `sh`, and every command the builder can produce
-- `tests/browser_check.mjs`: phone-size browser check of every tab and tool: setup ticks, preview panel, command builder, My buttons, report reader, chat view, usage meters, cost chart, search, text size, theme, copy, the key guard, blocked sending, the contact card download, printing, keyboard focus, six screen widths at two text sizes, and the page with the clipboard, storage or scripts turned off (needs Playwright)
+- `tests/test_page.py`: website tests, including each tap link, the installers and the whole one-tap setup run under `sh`, and every command the builder can produce
+- `tests/browser_check.mjs`: phone-size browser check of every tab and tool, over a local web server: the red tag in every state, results good, bad and forged, opening with no signal, updating, setup ticks, preview panel, command builder, My buttons, report reader, chat view, usage meters, cost chart, search, text size, theme, copy, the key guard, blocked sending, the contact card download, printing, keyboard focus, six screen widths at two text sizes, and the page with the clipboard, storage or scripts turned off (needs Playwright)
 - `tests/planted_bugs.py`: plants one bug at a time in the tool and checks the tests notice
 - `tests/planted_site_bugs.py`: plants one bug at a time in the website's script and checks the browser check notices
-- `tests/fuzz_site.mjs`: throws thousands of odd pastes at the website's report reader, chat view, usage meters, cost form and command builder
+- `tests/fuzz_site.mjs`: throws thousands of odd pastes odd addresses and odd backups at the website's readers, forms and command builder
 - `tests/fuzz_tool.py`: runs the tool hundreds of times with odd arguments against its practice server; it must never crash, hang or show the key
 
 ## Run the tests
@@ -61,10 +78,12 @@ screen recording tests need ffmpeg and are skipped without it.
 
 ## Commands
 
+    python3 ~/Documents/claudekey.py go              finish or repair the whole setup, then open the website
     python3 ~/Documents/claudekey.py                 set up from the clipboard
     python3 ~/Documents/claudekey.py check           report, key never shown
     python3 ~/Documents/claudekey.py test            one tiny paid message
     python3 ~/Documents/claudekey.py read shot.png --chat
+    python3 ~/Documents/claudekey.py read --latest --chat --page    also as a page with bubbles and copy buttons
     python3 ~/Documents/claudekey.py read --latest --chat --drafts
     python3 ~/Documents/claudekey.py read --new --chat      every picture saved since the last --new run
     python3 ~/Documents/claudekey.py read a.png b.png --join --chat --plus --app Hinge

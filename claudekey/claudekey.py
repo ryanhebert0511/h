@@ -4,6 +4,7 @@
 One file, standard library only. Runs in a-Shell on iPhone and on any
 computer with Python 3.8 or newer.
 
+    python3 ~/Documents/claudekey.py go         do all of the setup, then show the result on the website
     python3 ~/Documents/claudekey.py            take the key from the clipboard, check it, save it
     python3 ~/Documents/claudekey.py check      report on the setup (the key is never shown)
     python3 ~/Documents/claudekey.py test       send one tiny message to prove the key can be used
@@ -20,6 +21,7 @@ import contextlib
 import errno
 import getpass
 import hashlib
+import html
 import http.client
 import io
 import json
@@ -42,12 +44,13 @@ import warnings
 import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 ENV_NAME = "ANTHROPIC_API_KEY"
 API_HOST = "https://api.anthropic.com"
 API_VERSION = "2026-10-21"
 KEY_PAGE = "https://platform.claude.com/keys/api-keys"
 PLUS_PAGE = "https://ryanhebert0511.github.io/h/ocr/"
+SITE = "https://ryanhebert0511.github.io/h/claudekey/"
 BLOCK_START = "# >>> claudekey (managed block, edit with claudekey.py) >>>"
 BLOCK_END = "# <<< claudekey <<<"
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -386,14 +389,23 @@ def clip_tools():
     return not _missing(_run_raw(["pbpaste", "-h"]))
 
 
+PASTE_WAIT = 90  # seconds to answer iPhone's own question about pasting
+
+
 def clip_read():
-    """The clipboard's text, '' when it holds none, or None when it cannot be read here."""
-    done = _run_raw(["pbpaste"])
+    """The clipboard's text, '' when it holds none, or None when it cannot be read here.
+    iPhone may ask first, and the answer can take a while when the phone was put down."""
+    done = _run_raw(["pbpaste"], patience=PASTE_WAIT)
     if _missing(done):
         return None
     # a-Shell's pbpaste ends with code 1 and no output when there is no text to paste,
     # and prints (null) when iOS was told not to allow the paste.
     return None if done[1].strip() == "(null)" else done[1]
+
+
+def paste_please():
+    say("Reading the clipboard. If iPhone asks, tap Allow Paste.")
+    return clip_read()
 
 
 def clip_write(text):
@@ -1492,12 +1504,19 @@ def ask_for_key():
 
 
 def cmd_setup(args):
+    return setup_key(args)[0]
+
+
+def setup_key(args, pasted=""):
+    """Take, check and save a key. pasted is clipboard text that was read already.
+    Returns (exit code, what Claude's servers said about the key)."""
+    one_button = bool(pasted)  # the one-button setup says what comes next by itself
     force = "--save-anyway" in args
     ask = "--type" in args or "--stdin" in args
     say("claudekey %s" % VERSION)
-    key, source, pasted = "", "", ""
+    key, source = "", ""
     if not ask:
-        pasted = clip_read()
+        pasted = pasted or paste_please()
         if pasted and looks_like_key(pasted):
             key, source = clean_key(pasted), "clipboard"
     if not key:
@@ -1522,7 +1541,7 @@ def cmd_setup(args):
     if not ok:
         say("That does not look like a Claude API key: %s." % reason)
         say("Nothing was saved.")
-        return 1
+        return 1, "shape"
     say("1. Key found (%s): %s, %d characters." % (source, redact(key), len(key)))
     result = verify_key(key)
     verdict = result["verdict"]
@@ -1532,32 +1551,33 @@ def cmd_setup(args):
     if verdict == "needs_workspace":
         say("Nothing was saved. At %s make a new key," % KEY_PAGE)
         say("and under Scope pick one workspace, not Organization. Copy it and run this again.")
-        return 1
+        return 1, verdict
     if verdict == "bad_key":
         say("Nothing was saved. Copy the whole key again from %s" % KEY_PAGE)
-        return 1
+        return 1, verdict
     if verdict not in KEY_IS_REAL and not force:
         say("Nothing was saved, because the key could not be checked.")
         say("Run this again when you are online, or add --save-anyway to save it unchecked.")
-        return 1
+        return 1, verdict
     try:
         save_key(key)
     except OSError as error:
         say("3. NOT SAVED: this device could not write the key (%s). %s" % (why(error), next_step(error)))
-        return 1
+        return 1, "not_saved"
     try:
         profile_set(key)
     except OSError as error:
         say("3. The key is saved for this tool, but the start-up file (.profile) could not be written (%s)," % why(error))
         say("   so new a-Shell windows will not have %s set. %s" % (ENV_NAME, next_step(error)))
-        return 1
+        return 1, "not_saved"
     say("3. Saved on this device. Every new a-Shell window will have %s set." % ENV_NAME)
     _, others = profile_status(key)
     if others:
         say("Note: %d older line(s) in .profile also set %s. This one runs last, so it wins." % (others, ENV_NAME))
-    say("")
-    say("Next: open a NEW a-Shell window, then run")
-    say("  python3 ~/Documents/claudekey.py test")
+    if not one_button:
+        say("")
+        say("Next: open a NEW a-Shell window, then run")
+        say("  python3 ~/Documents/claudekey.py test")
     if source == "typed":
         say("")
         say("If the key is visible above, type: clear")
@@ -1568,7 +1588,81 @@ def cmd_setup(args):
             say("Clipboard cleared, so the key is not left there.")
         else:
             say("The key may still be on the clipboard. Copy something else over it.")
-    return 0
+    return 0, verdict
+
+
+# ---------------------------------------------------------------- one button for everything
+
+_practice = [0, 0]  # checks passed and run by the last practice run in this window
+
+GO_NEXT = {
+    "none": "One thing is left: your key. Make one at %s, copy it, then tap the same button again." % KEY_PAGE,
+    "blocked": "iPhone did not allow the paste. Tap the same button again, and tap Allow Paste when it asks.",
+    "shape": "Copy the whole Claude API key again, then tap the same button again.",
+    "not_saved": "The key works but could not be saved everywhere. The reason is above. Then tap the same button again.",
+    "bad_key": "Make a new key at %s, copy it, then tap the same button again." % KEY_PAGE,
+    "needs_workspace": "Make a new key at %s with Scope set to one workspace, copy it, then tap the same button again." % KEY_PAGE,
+}
+
+
+def open_site(mark):
+    """Open the website with a short result after the #. Nothing private is ever in it:
+    only the version, two counts, and one word each for OCR Plus and the key.
+    a-Shell's openurl rewrites a # unless the address already holds a % code, so one is always there."""
+    address = "%s#%s" % (SITE, mark.replace(".", "%2E"))
+    if "%" not in address:
+        address += "%2E"
+    if _missing(_run_raw(["openurl", address])):
+        say("Open this page to carry on: %s" % address)
+    else:
+        say("The website shows this result. If it did not open: %s" % address)
+
+
+def cmd_go(args):
+    """The one button: OCR Plus, the key and the start-up file, then back to the website.
+    Safe to run again at any time. It only does what is still missing."""
+    say("Setting up. Leave this open until the website comes back.")
+    say("")
+    plus = "ok"
+    if "fresh" in args or not plus_path():
+        plus = "ok" if cmd_get_plus([]) == 0 else "problem"
+        say("")
+    key, verdict = load_saved_key(), ""
+    remember_secret(key)
+    if key:
+        verdict = verify_key(key)["verdict"]
+        say("Your saved key (%s): %s" % (redact(key), VERDICTS[verdict]))
+        if verdict not in ("bad_key", "needs_workspace") and profile_status(key)[0] != "ok":  # a dead key is replaced below instead
+            try:
+                profile_set(key)
+                say("Put the key back into the start-up file (.profile).")
+            except OSError as error:
+                say("The start-up file (.profile) could not be written (%s). %s" % (why(error), next_step(error)))
+                verdict = "not_saved" if verdict in KEY_IS_REAL else verdict
+    if not key or verdict in ("bad_key", "needs_workspace"):
+        pasted = paste_please()
+        if pasted and looks_like_key(pasted) and clean_key(pasted) != key:
+            verdict = setup_key([], pasted=pasted)[1]
+        elif not key and pasted and "sk-ant-" in pasted:
+            verdict = "shape"
+            say("What you copied cannot be used: %s." % check_shape("sk-ant-" + clean_key(pasted).split("sk-ant-", 1)[-1])[1])  # the reason never holds the key
+        elif not key:
+            verdict = "blocked" if pasted is None else "none"
+            say("No key yet.")
+    ready = verdict in KEY_IS_REAL
+    say("")
+    say("SETUP: claudekey %s, OCR Plus %s, key %s" % (
+        "ok" if _practice[0] == _practice[1] else "PROBLEM", "ok" if plus == "ok" else "PROBLEM",
+        "ok" if verdict == "valid" else "SAVED" if ready else "MISSING" if verdict in ("none", "blocked") else "PROBLEM"))
+    if verdict in GO_NEXT:
+        say(GO_NEXT[verdict])
+    elif not ready:
+        say("The key could not be checked. Tap the same button again in a few minutes.")
+    elif verdict != "valid":
+        say("The key is saved. %s." % VERDICTS[verdict])
+    if "--stay" not in args:
+        open_site("setup-%s-%d-%d-%s-%s" % (VERSION, _practice[0], _practice[1], plus, verdict))
+    return 0 if ready and plus == "ok" and _practice[0] == _practice[1] else 1
 
 
 def cmd_check(args):
@@ -1679,12 +1773,21 @@ def _model_or_complain(key, need_images, need_pdf=False):
 
 
 def cmd_test(args):
+    """One tiny paid message. With --back the website opens again with the outcome."""
+    code, outcome = send_test()
+    if "--back" in args:
+        say("")
+        open_site("tested-%s" % outcome)
+    return code
+
+
+def send_test():
     key = _key_or_complain()
     if not key:
-        return 1
+        return 1, "none"
     model = _model_or_complain(key, need_images=False)
     if not model:
-        return 1
+        return 1, "no_model"
     say("Sending one tiny message to %s ..." % model)
     body = request_body(model, 1000, "Reply with the single word OK.")
     reply = paid_call(key, body)
@@ -1694,7 +1797,7 @@ def cmd_test(args):
         say("Used %s. The key works for real requests." % usage_line(reply["data"]))
         if cap_warning():
             say(cap_warning())
-        return 0
+        return 0, "ok"
     verdict = verdict_of(reply)
     say("It did not go through: %s" % VERDICTS.get(verdict, verdict))
     if verdict == "capped":
@@ -1704,11 +1807,11 @@ def cmd_test(args):
     if verdict in ("timeout", "cut_off"):
         say("It may have been billed all the same.")
     if verdict in ("billing", "rejected", "spend_limit"):
-        say("API use is paid separately from a Claude app plan. Add credit under Billing in the Claude Console.")
-    return 1
+        say("Add credit under Billing in the Claude Console. Max, Ultra and Team plans include API credits each month: claude.ai, Settings, Billing, API credits.")
+    return 1, verdict
 
 
-READ_FLAGS = ("--chat", "--no-save", "--join", "--latest", "--new", "--plus", "--clean", "--drafts")
+READ_FLAGS = ("--chat", "--no-save", "--join", "--latest", "--new", "--plus", "--clean", "--drafts", "--page")
 READ_VALUES = ("--name", "--app", "--skip")
 
 
@@ -1733,11 +1836,103 @@ def split_args(args, flags, valued):
     return on, values, others, ""
 
 
+PAGE_STYLE = """:root{color-scheme:light dark;--bg:#f4f7f7;--card:#fff;--ink:#0e2529;--soft:#4b6166;--line:#cfdcdc;--teal:#0b4f5c;--red:#c4321a}
+@media(prefers-color-scheme:dark){:root{--bg:#071c21;--card:#0f2a31;--ink:#e8f1f0;--soft:#a3b8ba;--line:#24434b;--teal:#7fd0dc;--red:#ff9a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,system-ui,sans-serif}
+main{max-width:40rem;margin:0 auto;padding:1rem 1rem 4rem}h1{font-size:1.5rem;margin:2rem 0 .5rem}h2{font-size:1.1rem;margin:1.6rem 0 .6rem}
+p{margin:.5rem 0}.soft{color:var(--soft);font-size:.92rem}.say{max-width:82%;width:fit-content;padding:.6rem .85rem;border-radius:1rem;margin:.4rem 0;background:var(--card);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+.me{margin-left:auto;background:#0b4f5c;color:#fff;border-color:#0b4f5c}.who{color:var(--soft);font-size:.8rem}.alert{border:2px solid var(--red);border-radius:.9rem;padding:.9rem;margin:1rem 0;background:var(--card)}
+.alert b{font-size:1.5rem;display:block}.plain,.draft{background:var(--card);border:1px solid var(--line);border-radius:.9rem;padding:.9rem;margin:.6rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+button{font-family:inherit;font-size:1rem;font-weight:700;min-height:2.9rem;padding:0 1.1rem;border-radius:.7rem;border:2px solid var(--teal);background:transparent;color:var(--teal);margin:.3rem .4rem .3rem 0}"""
+PAGE_SCRIPT = """document.addEventListener("click",function(e){var b=e.target;if(b.nodeName!=="BUTTON")return;var t=document.getElementById(b.getAttribute("data-copy"));
+var done=function(){b.textContent="Copied"};var old=function(){var a=document.createElement("textarea");a.value=t.textContent;document.body.appendChild(a);a.select();
+try{if(document.execCommand("copy"))done();else b.textContent="Press and hold the text to copy it"}catch(x){b.textContent="Press and hold the text to copy it"}a.remove()};
+if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t.textContent).then(done,old);else old()});"""
+
+
+def page_path():
+    return os.path.join(docs_dir(), "claudekey_page.html")
+
+
+def split_drafts(text):
+    """The numbered replies as a list, or the whole text as one when it is not numbered."""
+    parts = [part.strip() for part in re.split(r"(?m)^\s*\d[.)]\s+", text or "") if part.strip()]
+    return parts if len(parts) > 1 else [text.strip()] if (text or "").strip() else []
+
+
+def page_html(readings):
+    """The readings as one page that needs no internet. Every word from a picture or from
+    Claude is escaped, and only this page's own script, named by a one-time code, may run."""
+    code = base64.b64encode(os.urandom(18)).decode("ascii")
+    body, count = [], 0
+
+    def block(kind, text):
+        nonlocal count
+        count += 1
+        return '<div class="%s" id="t%d">%s</div>\n' % (kind, count, html.escape(text))
+
+    def copy_button(label, number):
+        return '<button type="button" data-copy="t%d">%s</button>\n' % (number, html.escape(label))
+
+    for item in readings:
+        body.append("<h1>%s</h1>\n" % html.escape(item["title"]))
+        if item["theirs"]:
+            body.append('<div class="alert">They sent a phone number<b>%s</b>' % html.escape(", ".join(item["theirs"])))
+            body.append('<span hidden id="n%d">%s</span>' % (count, html.escape(item["theirs"][0])))
+            body.append('<button type="button" data-copy="n%d">Copy the number</button>' % count)
+            body.append("<p>%s</p></div>\n" % html.escape(
+                "The contact card is saved. In Files, open the a-Shell folder and tap %s." % item["card"] if item["card"] else
+                "No reply was drafted. Text or call instead."))
+        if has_sides(item["text"]):
+            for line in item["text"].split("\n"):
+                found = re.match(r"^\s*(ME|THEM):\s?(.*)$", line, re.I)
+                if found:
+                    body.append('<div class="say%s">%s</div>\n' % (" me" if found.group(1).upper() == "ME" else "", html.escape(found.group(2))))
+                elif line.strip():
+                    body.append('<p class="who">%s</p>\n' % html.escape(line.strip()))
+            count += 1
+            body.append('<div hidden id="t%d">%s</div>' % (count, html.escape(item["text"])))
+        else:
+            body.append(block("plain", item["text"]))
+        body.append(copy_button("Copy all of it", count))
+        if item["drafts"]:
+            body.append("<h2>Reply drafts</h2>\n<p class=\"soft\">Nothing is sent for you. Copy one and paste it yourself.</p>\n")
+            for draft in split_drafts(item["drafts"]):
+                body.append(block("draft", draft))
+                body.append(copy_button("Copy this one", count))
+        if item["plus"]:
+            body.append("<h2>OCR Plus report</h2>\n" + block("plain", item["plus"]) + copy_button("Copy the report", count))
+        body.append('<p class="soft">%s</p>\n' % html.escape(item["note"]))
+    return ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\n'
+            '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'nonce-%s\'; script-src \'nonce-%s\'">\n'
+            '<title>What it says</title>\n<style nonce="%s">%s</style></head><body><main>\n%s</main>\n<script nonce="%s">%s</script></body></html>\n' % (
+                code, code, code, PAGE_STYLE, "".join(body), code, PAGE_SCRIPT))
+
+
+def show_page(readings):
+    """Write the page into the a-Shell folder and open it in a-Shell's own browser."""
+    if not readings:
+        return
+    say("")
+    try:
+        write_private(page_path(), scrub(page_html(readings)).encode("utf-8", "replace").decode("utf-8"))
+    except OSError as error:
+        say("The page could not be written (%s). The text is above." % why(error))
+        return
+    if _missing(_run_raw(["internalbrowser", page_path()])):
+        say("The page is saved as claudekey_page.html, but it could not be opened here. The text is above.")
+    else:
+        say("Opened as a page. Close it to come back to a-Shell. It is also saved as claudekey_page.html.")
+
+
 def _show_reading(text, note, out_path, options, values, key="", model=""):
-    """Print one transcript, then its numbers, contact card, drafts and saved copies."""
+    """Print one transcript, then its numbers, contact card, drafts and saved copies.
+    Returns the same things for the page."""
+    shown = {"title": os.path.basename(out_path)[:-4], "text": text, "note": note, "theirs": [], "card": "", "drafts": "", "plus": ""}
     say(text)
     skip = values.get("--skip", []) + ([load_my_number()] if load_my_number() else [])
     theirs, yours = numbers_by_side(text, skip=skip)
+    shown["theirs"] = theirs
     app = (values.get("--app") or [""])[-1]
     if theirs:
         say("")
@@ -1747,6 +1942,7 @@ def _show_reading(text, note, out_path, options, values, key="", model=""):
     person = contact_name((values.get("--name") or [""])[-1], app)
     if theirs and values.get("--name"):
         card = save_contact(person, theirs)
+        shown["card"] = card
         if card:
             say("CONTACT CARD saved: %s (in Files, open the a-Shell folder and tap it to add the contact)" % card)
         else:
@@ -1764,6 +1960,7 @@ def _show_reading(text, note, out_path, options, values, key="", model=""):
             if problem:
                 say("No drafts: %s" % problem)
             else:
+                shown["drafts"] = drafts
                 say("THREE REPLY DRAFTS (nothing is sent; you paste the one you pick):")
                 say(drafts)
                 say("(%s)" % used)
@@ -1783,8 +1980,10 @@ def _show_reading(text, note, out_path, options, values, key="", model=""):
         if problem:
             say("OCR Plus not run: %s." % problem)
         else:
+            shown["plus"] = report
             say("== OCR Plus report")
             say(report)
+    return shown
 
 
 def cmd_read(args):
@@ -1828,7 +2027,7 @@ def cmd_read(args):
     if not model:
         return 1
     chat = "--chat" in options
-    failures = 0
+    failures, shown = 0, []
     if "--join" in options:
         say("== %d pictures as one text" % len(paths))
         text, note, problem = read_pictures(key, model, paths, chat=chat)
@@ -1836,7 +2035,7 @@ def cmd_read(args):
             say("Could not read them: %s" % problem)
             failures += 1
         else:
-            _show_reading(text, note, paths[0] + ".joined.txt", options, values, key, model)
+            shown.append(_show_reading(text, note, paths[0] + ".joined.txt", options, values, key, model))
     else:
         for path in paths:
             say("== %s" % os.path.basename(path))
@@ -1864,12 +2063,14 @@ def cmd_read(args):
                     say("Stopped here. Run it again to carry on from this picture.")
                     break
                 continue
-            _show_reading(text, note, path + ".txt", options, values, key, model)
+            shown.append(_show_reading(text, note, path + ".txt", options, values, key, model))
             if path in marks:
                 mark_seen(*marks[path])
     if cap_warning():
         say("")
         say(cap_warning())
+    if "--page" in options:
+        show_page(shown)
     return 1 if failures else 0
 
 
@@ -2050,7 +2251,7 @@ def cmd_finish_install(args):
         with open(me, "rb") as stream:
             got = hashlib.sha256(stream.read()).hexdigest()
     except OSError:
-        say("Could not read the download. Tap Install again.")
+        say("Could not read the download. Tap the same button again.")
         return 1
     if want and got != want:
         if me != target:
@@ -2059,13 +2260,16 @@ def cmd_finish_install(args):
             except OSError:
                 pass
         say("The download does not match this page yet (the site may still be updating).")
-        say("Nothing was changed. Tap Install again in a few minutes.")
+        say("Nothing was changed. Tap the same button again in a few minutes.")
         return 1
     if me != target:
         os.replace(me, target)
     say("Installed claudekey %s. Running a practice run ..." % VERSION)
     say("")
     result = cmd_selftest([])
+    if "go" in args[1:]:
+        say("")
+        return cmd_go(["fresh"])
     if "all" in args[1:]:
         say("")
         extra = cmd_get_plus([])
@@ -2093,7 +2297,7 @@ def forget_everything():
     gone = len(names) - len(_saved_names())
     if gone:
         removed.append("%d named key(s)" % gone)
-    for extra in (usage_path(), cap_path(), dollar_cap_path(), rates_path(), me_path(), tone_path(), seen_path()):
+    for extra in (page_path(), usage_path(), cap_path(), dollar_cap_path(), rates_path(), me_path(), tone_path(), seen_path()):
         try:
             os.remove(extra)
         except OSError:
@@ -2336,6 +2540,8 @@ def cmd_selftest(args):
         check("wrong key is refused", verify_key(good + "BADKEY")["verdict"] == "bad_key")
         check("billing problem is named", verify_key(good + "BILLING")["verdict"] == "billing")
         check("rate limit is named", verify_key(good + "RATELIM")["verdict"] == "busy")
+        check("the results page keeps pictures' words as words", "<script>alert" not in page_html([{
+            "title": "a", "text": "THEM: <script>alert(1)</script>", "note": "", "theirs": [], "card": "", "drafts": "", "plus": ""}]))
         check("busy servers are named", api_call("GET", "/v1/models", good + "DOWNNOW")["status"] == 529)
         check("a key for the whole organization is named", verify_key(good + "ORGWIDE")["verdict"] == "needs_workspace")
         check("a broken connection is named", verify_key(good + "BROKEN")["verdict"] == "cut_off")
@@ -2433,6 +2639,7 @@ def cmd_selftest(args):
                 os.environ[name] = value
         _remove_tree(workdir)
     passed = sum(1 for _, ok in results if ok)
+    _practice[:] = [passed, len(results)]
     say("")
     say("PRACTICE RUN: %d of %d passed%s" % (passed, len(results), "" if passed == len(results) else "  <-- send this to Claude"))
     say("clipboard tools on this device: %s" % ("found" if clip_tools() else "not found (you will type the key instead)"))
@@ -2459,6 +2666,7 @@ def _remove_tree(path):
 
 HELP = """claudekey %s: Claude API key for iPhone (a-Shell)
 
+  python3 ~/Documents/claudekey.py go           do all of the setup and show the result on the website
   python3 ~/Documents/claudekey.py              set up: takes the key from the clipboard, checks it, saves it
   python3 ~/Documents/claudekey.py --type       set up by typing or pasting the key instead
   pbpaste | python3 ~/Documents/claudekey.py --stdin    set up when the clipboard cannot be read directly
@@ -2471,6 +2679,7 @@ HELP = """claudekey %s: Claude API key for iPhone (a-Shell)
       --name Anna --app Hinge                   save a contact card when her number is in the picture
       --skip 2255550100                         a number to ignore (your own)
       --drafts                                  three reply drafts to pick from (nothing is sent for you)
+      --page                                    show the result as a page inside a-Shell, with copy buttons
       --plus                                    also pass the chat to OCR Plus for its full report
   python3 ~/Documents/claudekey.py read letter.pdf      read a PDF the same way
   python3 ~/Documents/claudekey.py read clip.mov --chat    read a screen recording as up to 8 pictures (needs ffmpeg)
@@ -2488,7 +2697,7 @@ HELP = """claudekey %s: Claude API key for iPhone (a-Shell)
 Get a key: %s
 The key is never shown in full and never put in a report.""" % (VERSION, KEY_PAGE)
 
-COMMANDS = {"setup": cmd_setup, "check": cmd_check, "doctor": cmd_check, "test": cmd_test,
+COMMANDS = {"go": cmd_go, "setup": cmd_setup, "check": cmd_check, "doctor": cmd_check, "test": cmd_test,
             "read": cmd_read, "ocr": cmd_read, "forget": cmd_forget, "selftest": cmd_selftest,
             "usage": cmd_usage, "cap": cmd_cap, "rates": cmd_rates, "keys": cmd_keys,
             "save-as": cmd_save_as, "use": cmd_use, "finish-install": cmd_finish_install,

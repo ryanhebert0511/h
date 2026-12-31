@@ -816,7 +816,7 @@ class Program(Sandbox):
             server.server_close()
         self.assertEqual(code, 1)
         self.assertIn("credit balance is too low", out)
-        self.assertIn("paid separately", out)
+        self.assertIn("Max, Ultra and Team plans include API credits each month", out)
         self.assertFalse(os.path.exists(os.path.join(self.home, ".claudekey", "usage.json")), "a refused request is not counted")
 
     def test_read_command(self):
@@ -2603,6 +2603,318 @@ class Version14(Sandbox):
         finally:
             server.shutdown()
             server.server_close()
+
+
+class OneButton(Sandbox):
+    """go: the one button that does the whole setup and opens the website with the result."""
+
+    def setUp(self):
+        super().setUp()
+        self.opened = os.path.join(self.bin, "opened.txt")
+        self.stand_in("openurl", 'echo "$1" >> "%s"' % self.opened)
+        os.chmod(os.path.join(self.bin, "openurl"), 0o755)  # noqa: S103
+        os.makedirs(os.path.join(self.home, "ocrplus"))
+        with open(os.path.join(self.home, "ocrplus", "ocr_plus.py"), "w") as stream:
+            stream.write("print('here')\n")
+
+    def addresses(self):
+        if not os.path.exists(self.opened):
+            return []
+        with open(self.opened) as stream:
+            return stream.read().split()
+
+    def go(self, clip="", *args, **more):
+        self.set_clip(clip)
+        before = len(self.addresses())
+        code, out = self.run_tool("go", *args, **more)
+        new = self.addresses()[before:]
+        self.assertLessEqual(len(new), 1, "the website is opened once")
+        return code, out, new[0].rsplit("-", 1)[1] if new else ""
+
+    def paid(self):
+        return [s for s in ck.PracticeHandler.seen if s[1] == "/v1/messages"]
+
+    def test_each_outcome_is_named_once_and_nothing_is_paid(self):
+        for marker, want in (("BADKEY", "bad_key"), ("ORGWIDE", "needs_workspace"), ("BROKEN", "cut_off")):
+            code, out, word = self.go("sk-ant-api03-" + marker + "x" * 60)
+            self.assertEqual((code, word), (1, want), out)
+            self.assertIn("SETUP: claudekey ok, OCR Plus ok, key PROBLEM", out)
+            self.assertEqual(ck.load_saved_key(), "", "a key that failed is not kept")
+        for piece, reason in (("sk-ant-api03-short", "too short"), ("my key is sk-ant-api03-ab", "too short"), (GOOD[:24], "too short"),
+                              ("sk-ant-api03-abc...WXYZ" + "." * 40, "characters a key never contains"),
+                              ("sk-ant-admin01-" + "q" * 60, "Admin key"), (GOOD + GOOD2, "two keys run together")):
+            code, out, word = self.go(piece)
+            self.assertEqual((code, word), (1, "shape"), out)
+            self.assertIn("What you copied cannot be used: ", out)
+            self.assertIn(reason, out)
+            self.assertIn("Copy the whole Claude API key again", out)
+            self.assertNotIn(piece, out)
+        code, out, word = self.go("")
+        self.assertEqual((code, word), (1, "none"), out)
+        self.assertIn("One thing is left: your key.", out)
+        self.assertIn(ck.KEY_PAGE, out)
+        code, out, word = self.go("dinner at eight?")
+        self.assertEqual((code, word), (1, "none"), out)
+        self.assertEqual(self.get_clip(), "dinner at eight?")
+        code, out, word = self.go(GOOD)
+        self.assertEqual((code, word), (0, "valid"), out)
+        self.assertIn("SETUP: claudekey ok, OCR Plus ok, key ok", out)
+        self.assertNotIn("open a NEW a-Shell window", out, "one button never hands out homework")
+        self.assertEqual(self.get_clip(), "")
+        self.assertEqual(self.paid(), [], "setup never sends a paid request")
+        self.assert_key_never_shown()
+
+    def test_a_refused_paste_is_not_called_no_key(self):
+        self.stand_in("pbpaste", "echo '(null)'")
+        code, out = self.run_tool("go")
+        self.assertEqual(code, 1)
+        self.assertTrue(self.addresses()[0].endswith("-blocked"))
+        self.assertIn("tap Allow Paste", out)
+        self.assertNotIn("(null)", out)
+
+    def test_a_slow_answer_to_the_paste_question_is_waited_for(self):
+        self.assertGreaterEqual(ck.PASTE_WAIT, 60)
+        self.set_clip(GOOD)
+        self.stand_in("pbpaste", 'sleep 9\ncat "%s"' % self.clip)
+        code, out = self.run_tool("go")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.addresses()[0].endswith("-valid"))
+
+    def test_a_saved_key_is_checked_and_the_clipboard_left_alone(self):
+        self.go(GOOD)
+        reads = self.clipboard_reads()
+        code, out, word = self.go(GOOD2)
+        self.assertEqual((code, word), (0, "valid"), out)
+        self.assertEqual(ck.load_saved_key(), GOOD)
+        self.assertEqual(self.clipboard_reads(), reads, "no paste question when nothing is missing")
+        self.assertEqual(self.get_clip(), GOOD2)
+        self.assert_key_never_shown()
+
+    def test_a_dead_saved_key_is_replaced_by_the_new_one(self):
+        dead = "sk-ant-api03-BADKEY" + "y" * 60
+        ck.save_key(dead)
+        ck.profile_set(dead)
+        code, out, word = self.go("")
+        self.assertEqual((code, word), (1, "bad_key"), out)
+        self.assertIn("Make a new key", out)
+        code, out, word = self.go(dead)
+        self.assertEqual((code, word), (1, "bad_key"), "the same dead key again changes nothing")
+        code, out, word = self.go(GOOD)
+        self.assertEqual((code, word), (0, "valid"), out)
+        self.assertEqual(ck.load_saved_key(), GOOD)
+        self.assertEqual(ck.profile_status(GOOD), ("ok", 0))
+        self.assert_key_never_shown(GOOD, dead)
+
+    def test_a_missing_start_up_line_is_put_back(self):
+        self.go(GOOD)
+        os.remove(ck.profile_path())
+        code, out, word = self.go("")
+        self.assertEqual((code, word), (0, "valid"), out)
+        self.assertIn("Put the key back into the start-up file", out)
+        self.assertEqual(ck.profile_status(GOOD), ("ok", 0))
+
+    def test_a_start_up_file_that_cannot_be_written_is_named(self):
+        self.go(GOOD)
+        os.remove(ck.profile_path())
+        os.mkdir(ck.profile_path())  # nothing can be written there, not even by an owner with every right
+        code, out, word = self.go("")
+        self.assertEqual((code, word), (1, "not_saved"), out)
+        self.assertIn("The start-up file (.profile) could not be written", out)
+        self.assertIn("could not be saved everywhere", out)
+        self.assertEqual(ck.load_saved_key(), GOOD)
+        code, out, word = self.go("", root="http://127.0.0.1:9")
+        self.assertEqual((code, word), (1, "offline"), "a key that was not checked is not said to work")
+        self.assertNotIn("The key works", out)
+        self.assert_key_never_shown()
+
+    def test_a_dead_key_is_not_put_back_into_the_start_up_file(self):
+        dead = "sk-ant-api03-BADKEY" + "y" * 60
+        ck.save_key(dead)
+        code, out, word = self.go("")
+        self.assertEqual((code, word), (1, "bad_key"), out)
+        self.assertEqual(ck.profile_status(dead)[0], "missing")
+        os.mkdir(ck.profile_path())
+        code, out, word = self.go("")
+        self.assertEqual((code, word), (1, "bad_key"), "a full or locked start-up file does not hide a dead key")
+        self.assert_key_never_shown(dead)
+
+    def test_no_signal_keeps_the_saved_key(self):
+        self.go(GOOD)
+        code, out, word = self.go("", root="http://127.0.0.1:9")
+        self.assertEqual((code, word), (1, "offline"), out)
+        self.assertIn("could not be checked", out)
+        self.assertEqual(ck.load_saved_key(), GOOD)
+
+    def test_a_start_up_file_that_cannot_be_written(self):
+        os.mkdir(ck.profile_path())
+        code, out, word = self.go(GOOD)
+        self.assertEqual((code, word), (1, "not_saved"), out)
+        self.assertIn("The key works but could not be saved everywhere", out)
+
+    def test_ocr_plus_is_fetched_only_when_missing(self):
+        code, out, _ = self.go(GOOD, extra={"CLAUDEKEY_PLUS_URL": "http://127.0.0.1:9/"})
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("Downloading OCR Plus", out)
+        shutil.rmtree(os.path.join(self.home, "ocrplus"))
+        code, out, word = self.go("", extra={"CLAUDEKEY_PLUS_URL": "http://127.0.0.1:9/"})
+        self.assertEqual((code, word), (1, "valid"), out)
+        self.assertIn("OCR Plus PROBLEM, key ok", out)
+        self.assertIn("-problem-valid", self.addresses()[-1])
+
+    def test_the_downloaded_file_finishes_the_whole_setup(self):
+        arrived = os.path.join(self.home, "claudekey.new")
+        shutil.copyfile(TOOL, arrived)
+        self.set_clip(GOOD)
+        env = dict(os.environ, PATH=self.bin + ":/usr/bin:/bin", CLAUDEKEY_PLUS_URL="http://127.0.0.1:9/")
+        done = subprocess.run([sys.executable, arrived, "finish-install", "", "go"], env=env, cwd=self.home, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, universal_newlines=True, timeout=240, check=False)
+        self.assertIn("Installed claudekey %s." % ck.VERSION, done.stdout)
+        count = re.search(r"PRACTICE RUN: (\d+) of \1 passed", done.stdout).group(1)
+        self.assertIn("Downloading OCR Plus", done.stdout, "a fresh install brings OCR Plus up to date as well")
+        self.assertIn("SETUP: claudekey ok, OCR Plus PROBLEM, key ok", done.stdout)
+        self.assertTrue(self.addresses()[0].endswith("-%s-%s-problem-valid" % (count, count)), self.addresses())
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(ck.load_saved_key(), GOOD)
+        self.assertNotIn(GOOD, done.stdout)
+        self.assertFalse(os.path.exists(arrived))
+
+    def test_stay_does_not_leave_a_shell(self):
+        code, out, word = self.go(GOOD, "--stay")
+        self.assertEqual((code, word), (0, ""), out)
+        self.assertEqual(self.addresses(), [])
+        self.assertIn("SETUP:", out)
+
+    def test_the_address_holds_nothing_private(self):
+        self.run_tool("me", "2255550199")
+        self.go(GOOD)
+        self.run_tool("test", "--back")
+        for address in self.addresses():
+            self.assertRegex(address, r"^https://ryanhebert0511\.github\.io/h/claudekey/#(setup-\d+%2E\d+%2E\d+-0-0-ok-valid|tested-ok%2E)$")
+            self.assertIn("%", address, "without a % code a-Shell's openurl would rewrite the #")
+            for private in (GOOD, GOOD[-4:], "5550199", self.home):
+                self.assertNotIn(private, address)
+
+    def test_the_tiny_test_reports_back(self):
+        code, _ = self.run_tool("test", "--back")
+        self.assertEqual(code, 1)
+        self.assertTrue(self.addresses()[-1].endswith("#tested-none%2E"))
+        self.go(GOOD)
+        code, _ = self.run_tool("test")
+        self.assertEqual((code, len(self.addresses())), (0, 2), "without --back it stays in a-Shell")
+        code, _ = self.run_tool("test", "--back")
+        self.assertEqual(code, 0)
+        self.assertTrue(self.addresses()[-1].endswith("#tested-ok%2E"))
+        self.run_tool("cap", "2")
+        code, out = self.run_tool("test", "--back")
+        self.assertEqual(code, 1, out)
+        self.assertTrue(self.addresses()[-1].endswith("#tested-capped%2E"))
+        self.assertEqual(len(self.paid()), 2)
+
+    def test_without_openurl_the_address_is_printed(self):
+        os.remove(os.path.join(self.bin, "openurl"))
+        _, out, _ = self.go(GOOD)
+        self.assertRegex(out, r"Open this page to carry on: https://ryanhebert0511\.github\.io/h/claudekey/#setup-")
+
+
+class ReadAsAPage(Sandbox):
+    """read --page: the same reading as a page that opens in a-Shell's own browser."""
+
+    def setUp(self):
+        super().setUp()
+        self.shown = os.path.join(self.bin, "shown.txt")
+        self.stand_in("internalbrowser", 'echo "$1" >> "%s"' % self.shown)
+        os.chmod(os.path.join(self.bin, "internalbrowser"), 0o755)  # noqa: S103
+        self.set_clip(GOOD)
+        self.run_tool()
+
+    def page(self):
+        with open(ck.page_path(), encoding="utf-8") as stream:
+            return stream.read()
+
+    def test_page_has_the_chat_the_number_and_no_key(self):
+        self.png("IMG_1.png")
+        code, out = self.run_tool("read", "--latest", "--chat", "--page")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Opened as a page.", out)
+        self.assertIn("THEM: Call me at (225) 555-0142", out, "the text is printed as well")
+        with open(self.shown) as stream:
+            self.assertEqual(stream.read().strip(), ck.page_path())
+        page = self.page()
+        self.assertIn('<div class="say me">Hey there</div>', page)
+        self.assertIn('<div class="say">Call me at (225) 555-0142</div>', page)
+        self.assertIn("They sent a phone number<b>225-555-0142</b>", page)
+        self.assertNotIn(GOOD, page)
+        self.assertNotIn("http", re.sub(r'http-equiv="Content-Security-Policy"', "", page), "nothing on it points outside")
+        self.assertEqual(os.stat(ck.page_path()).st_mode & 0o077, 0, "only this app can read it")
+
+    def test_drafts_are_separate_and_only_when_no_number_came(self):
+        self.png("IMG_1.png")
+        self.run_tool("read", "IMG_1.png", "--chat", "--drafts", "--page")
+        self.assertNotIn("Reply drafts", self.page(), "she sent a number, so no reply")
+        self.run_tool("read", "IMG_1.png", "--chat", "--drafts", "--page", "--skip", "2255550142")
+        page = self.page()
+        self.assertEqual(page.count('class="draft"'), 3)
+        self.assertEqual(page.count("Copy this one"), 3)
+
+    def test_nothing_from_a_picture_can_run_on_the_page(self):
+        nasty = 'THEM: <img src=x onerror="alert(1)"></div><script>alert(2)</script>\nME: a & b "c"'
+        reading = {"title": "<b>IMG</b>.png", "text": nasty, "note": "<i>n</i>", "theirs": ["225-555-0142"], "card": "<u>x</u>.vcf",
+                   "drafts": "1. <script>a</script>\n2. two\n3. three", "plus": "<script>p</script>"}
+        page = ck.page_html([reading, reading])
+        self.assertEqual(page.count("<script"), 1, "only its own script")
+        for tag in ("<img", "<b>IMG", "<i>", "<u>"):
+            self.assertNotIn(tag, page)
+        ids = re.findall(r'\sid="([^"]+)"', page)
+        self.assertEqual(len(ids), len(set(ids)), "each copy button has its own text")
+        for wanted in re.findall(r'data-copy="([^"]+)"', page):
+            self.assertIn(wanted, ids)
+        codes = set(re.findall(r"nonce[-=]\"?([A-Za-z0-9+/]{24})", page))
+        self.assertEqual(len(codes), 1)
+        self.assertNotEqual(codes, set(re.findall(r"nonce[-=]\"?([A-Za-z0-9+/]{24})", ck.page_html([reading]))), "a new code each time")
+        self.assertIn("default-src 'none'", page)
+
+    def test_several_pictures_are_on_one_page_and_forget_removes_it(self):
+        for name in ("a.png", "b.png"):
+            self.png(name)
+        self.run_tool("read", "a.png", "b.png", "--chat", "--page")
+        page = self.page()
+        self.assertIn("a.png", page)
+        self.assertIn("b.png", page)
+        self.run_tool("forget")
+        self.assertFalse(os.path.exists(ck.page_path()))
+
+    def test_a_key_in_a_picture_is_hidden_on_the_page(self):
+        ck.remember_secret(GOOD2)
+        reading = {"title": "x.png", "text": "ME: my key is " + GOOD2, "note": "", "theirs": [], "card": "", "drafts": "", "plus": ""}
+        with contextlib.redirect_stdout(io.StringIO()):
+            ck.show_page([reading])
+        self.assertIn("my key is", self.page())
+        self.assertNotIn(GOOD2, self.page())
+
+    def test_no_page_when_nothing_was_read(self):
+        code, _ = self.run_tool("read", "missing.png", "--page")
+        self.assertEqual(code, 1)
+        self.assertFalse(os.path.exists(ck.page_path()))
+        self.assertFalse(os.path.exists(self.shown))
+
+    def test_without_internalbrowser_it_says_where_the_page_is(self):
+        os.remove(os.path.join(self.bin, "internalbrowser"))
+        self.png("IMG_1.png")
+        code, out = self.run_tool("read", "--latest", "--page")
+        self.assertEqual(code, 0)
+        self.assertIn("The page is saved as claudekey_page.html, but it could not be opened here.", out)
+
+    def test_the_page_is_never_read_as_a_new_picture(self):
+        self.png("IMG_1.png")
+        self.run_tool("read", "--new", "--page")
+        _, out = self.run_tool("read", "--new", "--page")
+        self.assertIn("No new pictures since the last run.", out)
+
+    def test_split_drafts(self):
+        self.assertEqual(ck.split_drafts("1. one\n2) two\nmore\n3. three"), ["one", "two\nmore", "three"])
+        self.assertEqual(ck.split_drafts("just one, no numbers"), ["just one, no numbers"])
+        self.assertEqual(ck.split_drafts(""), [])
+        self.assertEqual(ck.split_drafts(None or " "), [])
 
 
 if __name__ == "__main__":

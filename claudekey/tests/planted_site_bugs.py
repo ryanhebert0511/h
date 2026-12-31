@@ -1,16 +1,17 @@
 """Plant one bug at a time in the website's script and check the browser check notices.
 Usage: python3 planted_site_bugs.py /full/path/index.html /full/path/browser_check.mjs [part/parts]"""
-import os, subprocess, sys, tempfile
+import os, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 page, checker = sys.argv[1], sys.argv[2]
 src = open(page, encoding="utf-8").read()
+FILES = ("index.html", "sw.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-maskable-512.png")
 M = [
  ("saved buttons accept a second command", 'var SAFE = /^[A-Za-z0-9 ._,~\\/-]+$/;', 'var SAFE = /^[A-Za-z0-9 ._,~\\/;-]+$/;'),
  ("tap links are not encoded", 'function link(command) { return "ashell:" + encodeURIComponent(command); }', 'function link(command) { return "ashell:" + command; }'),
  ("a name can carry a semicolon", 'word: function (v) { return v.replace(/[^A-Za-z0-9_-]+/g, "-")', 'word: function (v) { return v.replace(/[^A-Za-z0-9_;-]+/g, "-")'),
  ("a short phone number is accepted", '(d.length === 11 && d[0] === "1")) ? d : ""; }', '(d.length === 11 && d[0] === "1")) ? d : d; }'),
  ("file names keep shell characters", 'return n.replace(/[^A-Za-z0-9._-]+/g, "").replace(/^-+/, ""); })', 'return n.replace(/[^A-Za-z0-9._$()-]+/g, "").replace(/^-+/, ""); })'),
- ("thirteen saved buttons", '}).slice(0, 12);\n  function drawFavs() {', '}).slice(0, 13);\n  function drawFavs() {'),
+ ("thirteen saved buttons", 'if (favs.length >= 12) {', 'if (favs.length >= 13) {'),
  ("forget can be a saved button", '.split(" ")[0] !== "forget";', '.split(" ")[0] !== "forgetx";'),
  ("a switched-off link still acts", 'node.getAttribute("aria-disabled") === "true") { event.preventDefault(); return; }', 'node.getAttribute("aria-disabled") === "true") { return; }'),
  ("report is good despite a bad line", 'var good = result === "ALL GOOD" && bad === 0;', 'var good = result === "ALL GOOD";'),
@@ -58,28 +59,84 @@ M = [
  ('the page may send things', "connect-src 'none'; ", 'connect-src *; '),
  ('the page may load pictures from anywhere', "img-src 'self'; ", 'img-src *; '),
  ('the page may load scripts from anywhere', "script-src 'unsafe-inline'; ", "script-src * 'unsafe-inline'; "),
- ("the fonts are blocked by the page's own rule", 'font-src https://fonts.gstatic.com; ', ''),
+ ("the fonts are blocked by the page's own rule", 'font-src data:; ', ''),
  ('step 3 leaves out Scope', 'With Organization the tool cannot use the key.', ''),
- ('the old key page is linked', 'href="https://platform.claude.com/keys/api-keys"', 'href="https://platform.claude.com/settings/keys"'),
+ ('the old key page is linked', 'href="https://platform.claude.com/keys/api-keys">Open the API keys page', 'href="https://platform.claude.com/settings/keys">Open the API keys page'),
  ('the cost guess is for an old model', 'min="0" value="4000"', 'min="0" value="1600"'),
- ('the page is wider than a small phone', 'main{max-width:36rem;', 'main{min-width:25rem;max-width:36rem;'),
+ ('the page is wider than a small phone', 'main{max-width:72rem;', 'main{min-width:25rem;max-width:72rem;'),
  ('a new message has no fix', '<b>NOT USABLE HERE: this key is for the whole organization</b>', '<b>something else</b>'),
  ('focus cannot be seen', ':focus-visible{outline:3px solid', ':focus-visible{outline:0 solid'),
  ('printing shows the whole site', 'section.tab:not(#commands),#commands>*:not(.sheet){display:none!important}', '#commands>*:not(.sheet){display:none!important}'),
- ('the contact card loses its file name', 'save.setAttribute("download",', 'save.setAttribute("data-download",'),
+ ('the contact card loses its file name', 'save.setAttribute("download", full + ".vcf");', 'save.setAttribute("data-download", full + ".vcf");'),
  ("the key notice covers the buttons for good", '  doc.addEventListener("click", function () { $("key-guard").hidden = true; }, true);\n', ''),
+ ("the tag is the wrong link after setup", 'sub: "One paid request, shown as a chat", href: READ_LINK', 'sub: "One paid request, shown as a chat", href: GO_LINK'),
+ ("the tag downloads everything again to check", 'if (!broken && !old) { tag.href = link(TOOL + " go"); }', ''),
+ ("an old tool is not offered the update", 'else if (old) { tag.title = "Update now"', 'else if (false) { tag.title = "Update now"'),
+ ("versions are compared as words", 'if (x[i] !== y[i]) { return x[i] < y[i]; }', 'if (x[i] !== y[i]) { return a < b; }'),
+ ("a failed OCR Plus is called ready", 'var broken = last.plus !== "ok" || last.passed !== last.total', 'var broken = last.passed !== last.total'),
+ ("a failed practice run is called ready", 'var broken = last.plus !== "ok" || last.passed !== last.total', 'var broken = last.plus !== "ok"'),
+ ("any word is taken as a result", 'typeof kept.key === "string" && has(KEY, kept.key)', 'typeof kept.key === "string"'),
+ ("built-in words count as results", 'return Object.prototype.hasOwnProperty.call(list, word);', 'return word in list;'),
+ ("more passed than there are is accepted", 'kept.passed <= kept.total &&', ''),
+ ("a bad address stops the page", 'try { words = decodeURIComponent(String(hash).slice(1)); } catch (error) { return false; }', 'words = decodeURIComponent(String(hash).slice(1));'),
+ ("the result stays in the address", 'if (takeResult(location.hash)) { setHash("home"); }', 'takeResult(location.hash);'),
+ ("the result is not remembered", '    keep("last", last);\n    var saved', '    var saved'),
+ ("the ticks do not follow the result", '    keep("steps", steps);\n    progress();\n    drawResult();', '    drawResult();'),
+ ("a good test is forgotten", 'if (last && last.tested === "ok" && found.key === "valid") { found.tested = "ok"; }', ''),
+ ("a refused test leaves the key line", 'else if (has(KEY, m[1]) && m[1] !== "valid") { last.key = m[1]; }', ''),
+ ("a short run wipes the practice count", 'if (last && last.version === found.version && !found.total) {', 'if (false) {'),
+ ("a missing key hides how to make one", '$("before").hidden = !needsKey;', '$("before").hidden = true;'),
+ ("the paid test does not say so", 'Send one tiny test (paid)', 'Send one tiny test'),
+ ("the test is offered with no key", '$("tiny").hidden = !saved ||', '$("tiny").hidden ='),
+ ("billing opens the keys page", 'billing: "https://platform.claude.com/settings/billing"', 'billing: "https://platform.claude.com/keys/api-keys"'),
+ ("a blocked paste is called no key", 'blocked: ["fix", "iPhone did not allow the paste"', 'blockedX: ["fix", "iPhone did not allow the paste"'),
+ ("a reply is written though she sent a number", 'if (numbers.length) {\n      box.textContent', 'if (false) {\n      box.textContent'),
+ ("the length limit is not asked for", 'if (limit) { rules.push("Each reply', 'if (false) { rules.push("Each reply'),
+ ("an emoji counts twice", 'Array.from($("re-count-in").value).length', '$("re-count-in").value.length'),
+ ("over the limit looks fine", 'over = limit > 0 && n > limit;', 'over = limit > 0 && n > limit + 5;'),
+ ("a past day makes a reminder", 'else if (end <= today)', 'else if (false)'),
+ ("the week-before reminder is on the wrong day", 'end.getDate() - 7);', 'end.getDate() - 6);'),
+ ("the monthly reminder comes once", '(repeat ? ["RRULE:FREQ=MONTHLY;BYMONTHDAY=1"] : [],', '([],'),
+ ("the calendar file has bare line ends", '["END:VCALENDAR"]).join("\\r\\n")', '["END:VCALENDAR"]).join("\\n")'),
+ ("one tap clears everything", 'if (button.textContent !== "Tap again to clear") { button.textContent = "Tap again to clear"; return; }', ''),
+ ("clearing leaves the memory", 'try { localStorage.removeItem("claudekey-" + name); }', 'try { localStorage.getItem("claudekey-" + name); }'),
+ ("a backup brings back unsafe buttons", 'favs = cleanFavs(kept.favs);', 'favs = kept.favs || [];'),
+ ("any text is taken as a backup", 'if (!kept || kept.claudekey !== 1)', 'if (!kept)'),
+ ("a backup is not kept after a reload", 'keep("steps", steps); keep("favs", favs); keep("last", last); keep("theme", theme); keep("size", size);', ''),
+ ("the app card stays inside the app", '$("app-card").hidden = standing;', ''),
+ ("no copy is kept for no signal", 'navigator.serviceWorker.register("sw.js")', 'Promise.resolve()'),
+ ("the tag is hidden without scripts", '<div class="shade" id="shade">', '<div class="shade" id="shade" hidden>'),
+ ("the key drawing widens a small phone", '.desk{overflow-x:clip;', '.desk{'),
+ ("the page opens scrolled past the tag", 'html.js section.tab{scroll-margin-top:200rem}', 'html.js section.tab{scroll-margin-top:0}\nhtml{scroll-behavior:auto}'),
+ ("the worker serves the old page first", 'return Promise.race([fresh, patience', 'return Promise.race([kept("./"), patience', 'sw.js'),
+ ("the worker clears other tools' copies", 'name.indexOf("claudekey-site-") === 0 && name !== CACHE', 'name !== CACHE', 'sw.js'),
+ ("the worker keeps every old copy", 'return caches.delete(name);', 'return name;', 'sw.js'),
+ ("the worker waits forever on a slow line", 'setTimeout(resolve, 5000)', 'setTimeout(resolve, 500000)', 'sw.js'),
+ ("the worker does not answer with no signal", 'reply || saved(); }, saved);', 'reply || saved(); });', 'sw.js'),
+ ("the calendar file loses its name", 'save.setAttribute("download", "claude-key-reminders.ics");', ''),
 ]
-if len(sys.argv) > 3:
+if len(sys.argv) > 3 and sys.argv[3].startswith("only:"):
+    M = [m for m in M if m[0] in sys.argv[3][5:].split("|")]
+elif len(sys.argv) > 3:
     part, parts = [int(x) for x in sys.argv[3].split("/")]
     M = M[part::parts]
 def one(item):
-    name, old, new = item
-    if src.count(old) != 1:
+    name, old, new = item[:3]
+    which = item[3] if item[3:] else "index.html"
+    text = open(os.path.join(os.path.dirname(os.path.abspath(page)), which), encoding="utf-8").read()
+    if text.count(old) != 1:
         return name, None
+    # the other files of the site go along, so a missing one cannot make a bug look caught
     folder = tempfile.mkdtemp()
+    for other in FILES:
+        shutil.copy(os.path.join(os.path.dirname(os.path.abspath(page)), other), folder)
     path = os.path.join(folder, "index.html")
-    open(path, "w", encoding="utf-8").write(src.replace(old, new))
-    r = subprocess.run(["node", checker, path], env=dict(os.environ, FAILFAST="1"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, cwd=os.path.dirname(checker), timeout=400)
+    open(os.path.join(folder, which), "w", encoding="utf-8").write(text.replace(old, new))
+    try:
+        r = subprocess.run(["node", checker, path], env=dict(os.environ, FAILFAST="1"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, cwd=os.path.dirname(checker), timeout=400)
+    except subprocess.TimeoutExpired:
+        print("  (the checks never finished with this one, so it counts as noticed: %s)" % name, flush=True)
+        return name, True
     return name, r.returncode != 0
 # A check that already fails would make every planted bug look caught, so the untouched page must pass first.
 clean = subprocess.run(["node", checker, page], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, cwd=os.path.dirname(checker), timeout=400)

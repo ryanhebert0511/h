@@ -82,12 +82,16 @@
     chip.addEventListener("click", function () { pickTool(chip.getAttribute("data-tool")); });
   });
   root.classList.add("js");
-  function fromHash() { show((location.hash || "#home").slice(1)); window.scrollTo(0, 0); }
+  function setHash(name) { try { history.replaceState(null, "", "#" + name); } catch (error) { /* stays as it is */ } }
+  function fromHash() {
+    if (takeResult(location.hash)) { setHash("home"); }
+    show((location.hash || "#home").slice(1));
+    window.scrollTo(0, 0);
+  }
   window.addEventListener("hashchange", fromHash);
-  fromHash();
   function goTo(tab, node, before) {
     show(tab);
-    if (location.hash !== "#" + tab) { try { history.replaceState(null, "", "#" + tab); } catch (error) { /* stays as it is */ } }
+    if (location.hash !== "#" + tab) { setHash(tab); }
     if (before) { before(); }
     if (node) {
       node.scrollIntoView({ block: "start" });
@@ -122,10 +126,9 @@
   $("size-up").addEventListener("click", function () { resize(1); });
   resize(0);
 
-  /* Setup progress: the same five ticks on Home and on the Setup steps. */
-  var steps = recall("steps", []);
-  if (!Array.isArray(steps)) { steps = []; }
-  steps = [1, 2, 3, 4, 5].map(function (n) { return steps[n - 1] === true; });
+  /* Setup progress: five ticks on the Setup steps. A result from a-Shell fills them in by itself. */
+  function cleanSteps(kept) { return [1, 2, 3, 4, 5].map(function (n) { return Array.isArray(kept) && kept[n - 1] === true; }); }
+  var steps = cleanSteps(recall("steps", []));
   function progress() {
     var done = steps.filter(Boolean).length, next = steps.indexOf(false) + 1;
     all("input[data-step]").forEach(function (box) { box.checked = steps[Number(box.getAttribute("data-step")) - 1]; });
@@ -147,6 +150,149 @@
     goTo("setup", $($("next-step").getAttribute("data-go")));
   });
   progress();
+
+  /* The result. When setup ends, a-Shell opens this page with a few words after the # in the address.
+     Only words on these two lists are accepted; anything else is ignored. */
+  var CONSOLE = { key: "https://platform.claude.com/keys/api-keys", billing: "https://platform.claude.com/settings/billing" };
+  var SAVED = ["valid", "busy", "billing", "spend_limit", "no_permission"];
+  var KEY = {
+    valid: ["ok", "Your key is saved and works", "Claude's servers accepted it. Every new a-Shell window has it."],
+    busy: ["ok", "Your key is saved", "Claude's servers asked for a short wait. Nothing is wrong with the key."],
+    billing: ["look", "Your key is saved, but the account needs credit", "Add credit, or claim the API credits in a Max, Ultra or Team plan. Then tap Check again.", "Open Billing", CONSOLE.billing],
+    spend_limit: ["look", "Your key is saved, but a spend limit is used up", "Raise it under Limits in the Claude Console, or wait until it starts over.", "Open Billing", CONSOLE.billing],
+    no_permission: ["look", "Your key is saved, but its workspace blocks the check", "Send one tiny test below. If that fails too, make a key in another workspace.", "Make another key", CONSOLE.key],
+    none: ["todo", "No key yet", "Make one, tap Copy, come back here and tap the red tag.", "Make a key", CONSOLE.key],
+    blocked: ["fix", "iPhone did not allow the paste", "Tap the red tag again. When iPhone asks, tap Allow Paste."],
+    shape: ["fix", "What was copied is not a whole key", "Copy the key again. It starts with sk-ant-. Then tap the red tag.", "Open the keys page", CONSOLE.key],
+    not_saved: ["fix", "The key works but could not be saved", "Free some space under Settings, General, iPhone Storage. Then tap the red tag."],
+    bad_key: ["fix", "Claude's servers do not know this key", "It was mistyped, deleted or has expired. Make a new one, copy it, then tap the red tag.", "Make a new key", CONSOLE.key],
+    needs_workspace: ["fix", "This key is for the whole organization", "Make another one with Scope set to one workspace, copy it, then tap the red tag.", "Make another key", CONSOLE.key],
+    rejected: ["look", "Claude's servers turned the check down", "This is often a spend limit or no credit. Look at Billing, then tap Check again.", "Open Billing", CONSOLE.billing],
+    service_down: ["look", "Claude's servers are busy or down", "Nothing is wrong on your side. Wait a few minutes, then tap Check again."],
+    offline: ["look", "The phone could not reach Claude's servers", "Check Wi-Fi or cellular, then tap Check again."],
+    timeout: ["look", "The connection was too slow", "Move to a better signal, then tap Check again."],
+    cut_off: ["look", "The connection dropped half way", "Tap Check again. If it repeats, try another Wi-Fi or switch a VPN off."],
+    tls: ["look", "The secure connection failed", "Set the date and time to automatic in Settings, then tap Check again."],
+    unexpected: ["look", "Claude's servers sent something unexpected", "Tap Check again. If it repeats, run Full check and paste the report to Claude."]
+  };
+  var TESTED = { ok: "Claude answered a real message", none: "The test needs a saved key first", no_model: "This key cannot use any model that fits", capped: "Your own monthly limit stopped the test" };
+  var PAGE_VERSION = doc.body.getAttribute("data-version");
+  var GO_LINK = $("go").getAttribute("href"), READ_LINK = $("t-latest").getAttribute("href");
+  function has(list, word) { return Object.prototype.hasOwnProperty.call(list, word); }
+  function older(a, b) {
+    var x = a.split(".").map(Number), y = b.split(".").map(Number), i;
+    for (i = 0; i < 3; i += 1) { if (x[i] !== y[i]) { return x[i] < y[i]; } }
+    return false;
+  }
+  function cleanLast(kept) {
+    var ok = kept && typeof kept === "object" && typeof kept.version === "string" && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(kept.version) && typeof kept.passed === "number" && typeof kept.total === "number" &&
+      kept.passed >= 0 && kept.passed <= kept.total && kept.total < 1000 && (kept.plus === "ok" || kept.plus === "problem") && typeof kept.key === "string" && has(KEY, kept.key);
+    if (!ok) { return null; }
+    return { version: kept.version, passed: kept.passed, total: kept.total, plus: kept.plus, key: kept.key, at: typeof kept.at === "number" && kept.at > 0 && kept.at < 8e15 ? kept.at : 0,
+      tested: typeof kept.tested === "string" && (has(TESTED, kept.tested) || has(KEY, kept.tested)) ? kept.tested : "" };
+  }
+  var last = cleanLast(recall("last", null));
+  function takeResult(hash) {
+    var words = "", m, found;
+    try { words = decodeURIComponent(String(hash).slice(1)); } catch (error) { return false; }
+    m = /^setup-(\d{1,3}\.\d{1,3}\.\d{1,3})-(\d{1,3})-(\d{1,3})-(ok|problem)-([a-z_]{2,20})$/.exec(words);
+    if (m) {
+      found = cleanLast({ version: m[1], passed: Number(m[2]), total: Number(m[3]), plus: m[4], key: m[5], at: Date.now(), tested: "" });
+      if (!found) { return false; }
+      if (last && last.version === found.version && !found.total) { found.passed = last.passed; found.total = last.total; }  /* the practice run was not repeated */
+      if (last && last.tested === "ok" && found.key === "valid") { found.tested = "ok"; }
+      last = found;
+    } else {
+      m = /^tested-([a-z_]{2,20})$/.exec(words);
+      if (!m || !last || !(has(TESTED, m[1]) || has(KEY, m[1]))) { return false; }
+      last.tested = m[1]; last.at = Date.now();
+      if (m[1] === "ok") { last.key = "valid"; } else if (has(KEY, m[1]) && m[1] !== "valid") { last.key = m[1]; }
+    }
+    keep("last", last);
+    var saved = SAVED.indexOf(last.key) >= 0;
+    steps = [true, last.passed === last.total, saved || last.key === "not_saved", saved, last.key === "valid" && last.plus === "ok" && last.passed === last.total];
+    keep("steps", steps);
+    progress();
+    drawResult();
+    return true;
+  }
+  function icon(name) { var node = doc.createElementNS("http://www.w3.org/2000/svg", "svg"), use = doc.createElementNS("http://www.w3.org/2000/svg", "use"); node.setAttribute("class", "ico"); node.setAttribute("aria-hidden", "true"); use.setAttribute("href", "#i-" + name); node.appendChild(use); return node; }
+  function facts() {
+    var ran = last.total > 0, good = last.passed === last.total, key = KEY[last.key], list = [];
+    list.push([good ? "ok" : "fix", "claudekey " + last.version + (good ? " is installed" : " has a problem"),
+      ran ? "Its practice run passed " + last.passed + " of " + last.total + "." + (good ? "" : " Tap the red tag to install it again.") : "The practice run was not repeated this time."]);
+    list.push(last.plus === "ok" ? ["ok", "OCR Plus is installed", "It reads screenshots on the phone with no paid requests."] : ["fix", "OCR Plus did not install", "Tap the red tag to try it again."]);
+    list.push([key[0], key[1], key[2]]);
+    if (last.tested) {
+      list.push(last.tested === "ok" ? ["ok", TESTED.ok, "The key works from end to end."]
+        : ["fix", "The tiny test did not go through", (has(TESTED, last.tested) ? TESTED[last.tested] : KEY[last.tested][1]) + "."]);
+    } else if (SAVED.indexOf(last.key) >= 0) { list.push(["todo", "No real message sent yet", "One tiny test proves the key from end to end. It costs a fraction of a cent."]); }
+    return list;
+  }
+  function drawResult() {
+    var tag = { title: "Set up everything", sub: "Tap Open, then Allow Paste", href: GO_LINK, ready: false };
+    var head = "Copy your key. Tap the tag.", text = "The tag installs everything in a-Shell, checks your Claude key, saves it, and brings you back here with the result.";
+    $("result").hidden = !last;
+    $("before").hidden = false;
+    $("n-1").textContent = "1";
+    if (last) {
+      var broken = last.plus !== "ok" || last.passed !== last.total, old = older(last.version, PAGE_VERSION), key = KEY[last.key], saved = SAVED.indexOf(last.key) >= 0;
+      var needsKey = ["none", "shape", "bad_key", "needs_workspace"].indexOf(last.key) >= 0, ready = last.key === "valid" || last.key === "busy";
+      if (!broken && !old) { tag.href = link(TOOL + " go"); }
+      if (needsKey) { tag.title = "Finish with my key"; tag.sub = "Copy it first, then tap here"; head = last.key === "none" ? "One thing left: your key." : "This key needs another try."; }
+      else if (last.key === "blocked") { tag.title = "Try again"; tag.sub = "Tap Allow Paste when it asks"; head = "Almost. Allow the paste."; }
+      else if (last.key === "not_saved") { tag.title = "Try again"; tag.sub = "Free some storage first"; head = "The key was not saved."; }
+      else if (broken) { tag.title = "Repair it"; tag.sub = "Installs both tools again"; head = "One part needs another try."; }
+      else if (old) { tag.title = "Update now"; tag.sub = "From " + last.version + " to " + PAGE_VERSION; head = "A newer version is ready."; }
+      else if (!ready) { tag.title = "Check again"; tag.sub = "Nothing is installed twice"; head = saved ? "Saved. One thing to look at." : "Almost there."; }
+      else { tag = { title: "Read my newest screenshot", sub: "One paid request, shown as a chat", href: READ_LINK, ready: true }; head = "You are set up."; }
+      text = tag.ready ? "In Photos, tap Share, Save to Files, a-Shell. Then tap the tag to read it."
+        : broken && !needsKey && last.key !== "blocked" && last.key !== "not_saved" ? "The list below says which part. Your saved key stays where it is."
+          : old && tag.title === "Update now" ? "The tag brings both tools up to date. Your saved key stays where it is." : key[2];
+      $("before").hidden = !needsKey;
+      $("n-1").textContent = "";
+      $("n-1").appendChild(icon("ok"));
+      $("result").className = "panel" + (tag.ready ? "" : key[0] === "fix" || broken ? " stop" : " look");
+      $("result-title").textContent = tag.ready ? "Everything is ready" : "What a-Shell reported";
+      $("result-when").textContent = last.at ? "Last result: " + new Date(last.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+      $("facts").textContent = "";
+      facts().forEach(function (fact) {
+        var item = make("li", fact[0]);
+        item.appendChild(icon(fact[0]));
+        item.appendChild(make("b", "", fact[1]));
+        item.appendChild(make("span", "", fact[2]));
+        $("facts").appendChild(item);
+      });
+      $("result-next").hidden = !key[3];
+      $("result-next").textContent = key[3] || "";
+      $("result-next").setAttribute("href", key[4] || "#home");
+      $("tiny").hidden = !saved || last.tested === "ok";
+      $("result-said").textContent = "";
+    }
+    $("hello-title").textContent = head;
+    $("hello-text").textContent = text;
+    $("go-title").textContent = tag.title;
+    $("go-sub").textContent = tag.sub;
+    $("go").setAttribute("href", tag.href);
+    $("shade").classList.toggle("ready", tag.ready);
+  }
+  $("copy-result").addEventListener("click", function () {
+    var lines = ["My claudekey setup result, " + $("result-when").textContent.replace("Last result: ", "")];
+    facts().forEach(function (fact) { lines.push("- " + { ok: "OK", look: "LOOK", fix: "FIX", todo: "TO DO" }[fact[0]] + ": " + fact[1] + ". " + fact[2]); });
+    copy(lines.join("\n"), $("result-said"), "Copied. Paste it into your Claude chat.");
+  });
+  drawResult();
+
+  /* This site as an app: a small worker keeps a copy for when there is no signal. */
+  var standing = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  $("app-card").hidden = standing;
+  var offer = null;
+  window.addEventListener("beforeinstallprompt", function (event) { event.preventDefault(); offer = event; $("app-install").hidden = false; });
+  $("app-install").addEventListener("click", function () { if (offer) { offer.prompt(); offer = null; $("app-install").hidden = true; } });
+  window.addEventListener("appinstalled", function () { $("app-card").hidden = true; });
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "127.0.0.1")) {
+    navigator.serviceWorker.register("sw.js").catch(function () { /* the site works without it */ });
+  }
 
   /* Terminal preview: recorded output of a practice run, picked by name. */
   var samples = JSON.parse($("samples").textContent);
@@ -251,12 +397,13 @@
   });
 
   /* My buttons: commands kept in this browser. Anything that is not a plain claudekey command is dropped on load. */
-  var favs = recall("favs", []);
-  if (!Array.isArray(favs)) { favs = []; }
-  favs = favs.filter(function (fav) {
-    return fav && typeof fav.name === "string" && typeof fav.command === "string" &&
-      fav.command.indexOf(TOOL + " ") === 0 && SAFE.test(fav.command) && fav.command.slice(TOOL.length + 1).split(" ")[0] !== "forget";
-  }).slice(0, 12);
+  function cleanFavs(kept) {
+    return (Array.isArray(kept) ? kept : []).filter(function (fav) {
+      return fav && typeof fav.name === "string" && typeof fav.command === "string" &&
+        fav.command.indexOf(TOOL + " ") === 0 && SAFE.test(fav.command) && fav.command.slice(TOOL.length + 1).split(" ")[0] !== "forget";
+    }).slice(0, 12).map(function (fav) { return { name: fav.name.slice(0, 60), command: fav.command }; });
+  }
+  var favs = cleanFavs(recall("favs", []));
   function drawFavs() {
     var list = $("favs");
     list.textContent = "";
@@ -264,7 +411,7 @@
     favs.forEach(function (fav, index) {
       var item = make("li"), acts = make("div", "acts");
       var run = make("a", "", "Run"), copyIt = make("button", "", "Copy"), drop = make("button", "", "Remove");
-      item.appendChild(make("b", "", fav.name.slice(0, 60)));
+      item.appendChild(make("b", "", fav.name));
       item.appendChild(make("code", "", fav.command));
       run.setAttribute("href", link(fav.command));
       copyIt.type = "button"; drop.type = "button";
@@ -336,7 +483,7 @@
   function say(state, hint, command) { return { state: state, hint: hint || "", command: command || "" }; }
   var rules = [
     ["folder writable", function (v) { return v === "yes" ? OK : say("bad", "a-Shell cannot write in its folder. Free some storage, then run the check again."); }],
-    ["key shape", function (v) { return v === "ok" ? OK : say("bad", "The saved key is damaged. Copy the key again and tap Save my key."); }],
+    ["key shape", function (v) { return v === "ok" ? OK : say("bad", "The saved key is damaged. Copy the key again and tap Save a key on Home."); }],
     ["key saved", function (v) { return /over \d+ days/.test(v) ? say("warn", "This key is old. Think about making a fresh one and deleting this one in the Claude Console.") : OK; }],
     ["key", function (v) { return /^NONE/.test(v) ? say("bad", "No key is saved yet. Do steps 3 and 4 on the Setup tab.") : OK; }],
     ["start-up file", function (v) {
@@ -393,7 +540,7 @@
     if (count < 3 || !/claudekey [\d.]+ report/.test(text)) {
       list.textContent = "";
       verdict.className = "verdict bad";
-      verdict.textContent = "That does not look like a check report. Tap Run the check on the Setup tab, then paste all of what it prints.";
+      verdict.textContent = "That does not look like a check report. Tap Full check on Home, then paste all of what it prints.";
       return;
     }
     if (result === null) {
@@ -420,7 +567,7 @@
     }
     return found;
   }
-  var skipLine = /^(PHONE NUMBER\(S\)|CONTACT CARD|\(saved as|\([\d?]+ tokens|STOPPED:|\(your own side|They sent a phone number|OCR Plus not run|Heads up:|No drafts:|Replies are only drafted|Could not read it|Skipped:|Stopped here|First run:|To make a contact card|\d+ more new pictures|\(\d+ pictures?)/;
+  var skipLine = /^(PHONE NUMBER\(S\)|CONTACT CARD|\(saved as|\([\d?]+ tokens|STOPPED:|\(your own side|They sent a phone number|OCR Plus not run|Heads up:|No drafts:|Replies are only drafted|Could not read it|Skipped:|Stopped here|First run:|To make a contact card|\d+ more new pictures|\(\d+ pictures?|Opened as a page|The page is saved as|The page could not be written)/;
   function parseRead(text) {
     var items = [], drafts = [], mode = "chat", last = null;
     text.replace(/\r/g, "").split("\n").forEach(function (line) {
@@ -442,6 +589,21 @@
     });
     return { items: items, drafts: drafts.slice(0, 3) };
   }
+  /* Whose number it is follows the tool's own rule: the side that writes a number first owns it.
+     The tool knows your own number, so its own line wins; drafts mean it found none of theirs. */
+  function numbersTheySent(text, parsed) {
+    var side = "them", theirs = [], mine = [], told = [], line = /PHONE NUMBER\(S\) IN THIS PICTURE: ([^\n]*)/g, said;
+    parsed.items.forEach(function (item) {
+      if (item.header) { return; }  /* a file name is not part of the chat */
+      if (item.kind === "me" || item.kind === "them") { side = item.kind; }
+      numbersIn(item.text).forEach(function (n) {
+        if (mine.indexOf(n) < 0 && theirs.indexOf(n) < 0) { (side === "me" ? mine : theirs).push(n); }
+      });
+    });
+    while ((said = line.exec(text))) { told = told.concat(numbersIn(said[1])); }
+    if (told.length) { theirs = told; } else if (parsed.drafts.length) { theirs = []; }
+    return theirs.filter(function (n, i) { return theirs.indexOf(n) === i; });
+  }
   var cardNumber = "";
   function cardName(value) { return value.replace(/[^A-Za-z0-9 .'-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40); }
   function drawCard() {
@@ -457,7 +619,7 @@
     save.setAttribute("download", full + ".vcf");
   }
   function showChat(text) {
-    var parsed = parseRead(text), box = $("chat-bubbles"), alertBox = $("chat-alert"), theirs = [], mine = [];
+    var parsed = parseRead(text), box = $("chat-bubbles"), alertBox = $("chat-alert"), theirs;
     box.textContent = "";
     $("chat-drafts").textContent = "";
     $("card-said").textContent = ""; $("draft-said").textContent = "";
@@ -468,21 +630,8 @@
       $("chat-card").hidden = true; $("chat-drafts-box").hidden = true;
       return;
     }
-    /* Whose number it is follows the tool's own rule: the side that writes a number first owns it. */
-    var side = "them";
-    parsed.items.forEach(function (item) {
-      box.appendChild(make("div", item.kind, item.text));
-      if (item.header) { return; }  /* a file name is not part of the chat */
-      if (item.kind === "me" || item.kind === "them") { side = item.kind; }
-      numbersIn(item.text).forEach(function (n) {
-        if (mine.indexOf(n) < 0 && theirs.indexOf(n) < 0) { (side === "me" ? mine : theirs).push(n); }
-      });
-    });
-    /* The tool decides whose number it is (it knows your own number). Its own line wins; drafts mean it found none of theirs. */
-    var told = [], line = /PHONE NUMBER\(S\) IN THIS PICTURE: ([^\n]*)/g, said;
-    while ((said = line.exec(text))) { told = told.concat(numbersIn(said[1])); }
-    if (told.length) { theirs = told; } else if (parsed.drafts.length) { theirs = []; }
-    theirs = theirs.filter(function (n, i) { return theirs.indexOf(n) === i; });
+    parsed.items.forEach(function (item) { box.appendChild(make("div", item.kind, item.text)); });
+    theirs = numbersTheySent(text, parsed);
     alertBox.hidden = theirs.length === 0;
     $("chat-card").hidden = theirs.length === 0;
     if (theirs.length) {
@@ -618,7 +767,107 @@
   });
   cost();
 
-  /* Whole-site search: commands, problems, questions, words, setup steps and the four tools. */
+  /* Reply: writes a request for the Claude app out of a pasted chat. Nothing is sent from here. */
+  function askFor(chat) {
+    var limit = Number($("re-limit").value), rules = [];
+    if (limit) { rules.push("Each reply is at most " + limit + " characters, counting spaces."); }
+    rules.push("Sound " + $("re-tone").value + ".", "Answer what she said last. No generic compliments and no pet names.", "Do not make up facts about me or her.");
+    rules.push($("re-meet").checked ? "End each one with one easy plan to meet." : "Do not push for a date yet.");
+    rules.push("Give three different replies, numbered, and nothing else.");
+    return "Below is a chat from a dating app, newest line last. Write the next message I could send.\n\nRules:\n- " + rules.join("\n- ") + "\n\nThe chat:\n" + chat;
+  }
+  function writeRequest(text) {
+    var chat = text.replace(/\r/g, "").trim().slice(-6000), parsed = parseRead(chat), talk = parsed.items.some(function (item) { return item.kind === "me" || item.kind === "them"; });
+    var numbers = talk ? numbersTheySent(chat, parsed) : numbersIn(chat), box = $("re-alert");
+    $("re-said").textContent = "";
+    $("re-box").hidden = true;
+    box.hidden = false;
+    if (!chat) { box.textContent = "Paste the chat first."; return; }
+    if (numbers.length) {
+      box.textContent = "There is a phone number in here: " + numbers.join(", ") + ". Text or call her instead, so no reply is written." + (talk ? "" : " If it is your own, start your lines with ME: and hers with THEM:.");
+      return;
+    }
+    box.hidden = true;
+    $("re-out").textContent = askFor(chat);
+    $("re-box").hidden = false;
+  }
+  $("re-go").addEventListener("click", function () { writeRequest($("re-in").value); });
+  $("re-sample").addEventListener("click", function () {
+    $("re-in").value = "THEM: ok but you still owe me a verdict on the best crawfish in town\nME: I need more data first\nTHEM: haha convenient. how much data";
+    writeRequest($("re-in").value);
+  });
+  $("re-copy").addEventListener("click", function () { copy($("re-out").textContent, $("re-said"), "Copied. Open Claude and paste it."); });
+  function counted() {
+    var n = Array.from($("re-count-in").value).length, limit = Number($("re-limit").value), over = limit > 0 && n > limit;
+    $("re-count").classList.toggle("over", over);
+    $("re-count").textContent = n + (limit ? " of " + limit : "") + (n === 1 && !limit ? " character" : " characters") + (over ? ". Cut " + (n - limit) + "." : "");
+  }
+  $("re-count-in").addEventListener("input", counted);
+  $("re-limit").addEventListener("change", function () { counted(); if (!$("re-box").hidden) { writeRequest($("re-in").value); } });
+  $("re-tone").addEventListener("change", function () { if (!$("re-box").hidden) { writeRequest($("re-in").value); } });
+  $("re-meet").addEventListener("change", function () { if (!$("re-box").hidden) { writeRequest($("re-in").value); } });
+  counted();
+
+  /* Remind: a calendar file made on this phone. All-day events with an alert at 9 in the morning. */
+  function two(n) { return (n < 10 ? "0" : "") + n; }
+  function day(date) { return date.getFullYear() + two(date.getMonth() + 1) + two(date.getDate()); }
+  function calendarEvent(id, date, title, note, repeat) {
+    return ["BEGIN:VEVENT", "UID:claudekey-" + id + "@ryanhebert0511.github.io", "DTSTAMP:" + day(new Date()) + "T000000Z", "DTSTART;VALUE=DATE:" + day(date)]
+      .concat(repeat ? ["RRULE:FREQ=MONTHLY;BYMONTHDAY=1"] : [], ["SUMMARY:" + title, "DESCRIPTION:" + note, "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + title, "TRIGGER:PT9H", "END:VALARM", "END:VEVENT"]);
+  }
+  function remind() {
+    var today = new Date(), m = /^(\d{4})-(\d{2})-(\d{2})$/.exec($("rm-date").value), events = [], note = "", save = $("rm-save");
+    today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    if ($("rm-key").checked) {
+      var end = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+      if (!end || isNaN(end.getTime())) { note = "Pick the day your key expires, or untick the first box."; }
+      else if (end <= today) { note = "That day has passed or is today. Make a new key, then pick its day."; }
+      else {
+        var before = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 7);
+        if (before > today) { events = events.concat(calendarEvent("week-" + day(end), before, "Claude key expires in a week", "Make a new key and tap the red tag on the claudekey site.")); }
+        events = events.concat(calendarEvent("day-" + day(end), end, "Claude key expires today", "Make a new key and tap the red tag on the claudekey site."));
+      }
+    }
+    if ($("rm-use").checked) { events = events.concat(calendarEvent("use", new Date(today.getFullYear(), today.getMonth() + 1, 1), "Look at my Claude API use", "Tap My use on the claudekey site.", true)); }
+    if (!note && !events.length) { note = "Tick at least one box."; }
+    $("rm-note").textContent = note;
+    if (note) { save.setAttribute("aria-disabled", "true"); save.setAttribute("href", "#tools"); save.removeAttribute("download"); return; }
+    save.removeAttribute("aria-disabled");
+    save.setAttribute("href", "data:text/calendar;charset=utf-8," + encodeURIComponent(["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//claudekey//reminders//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"].concat(events, ["END:VCALENDAR"]).join("\r\n") + "\r\n"));
+    save.setAttribute("download", "claude-key-reminders.ics");
+  }
+  ["rm-date", "rm-key", "rm-use"].forEach(function (id) { $(id).addEventListener("input", remind); $(id).addEventListener("change", remind); });
+  remind();
+
+  /* Backup: what this page remembers, as text. Coming back in, it goes through the same cleaning as on load. */
+  function putBack(kept) {
+    steps = cleanSteps(kept.steps); favs = cleanFavs(kept.favs); last = cleanLast(kept.last);
+    theme = themes.indexOf(kept.theme) >= 0 ? kept.theme : "auto";
+    size = typeof kept.size === "number" && sizes[kept.size] !== undefined ? kept.size : 0;
+    paint(); resize(0); progress(); drawFavs(); drawResult();
+  }
+  $("bk-make").addEventListener("click", function () {
+    copy(JSON.stringify({ claudekey: 1, steps: steps, favs: favs, last: last, theme: theme, size: size }), $("bk-said"), "Copied. Open the other copy of this site and paste it under Backup.", $("bk-in"));
+  });
+  $("bk-load").addEventListener("click", function () {
+    var kept = null;
+    try { kept = JSON.parse($("bk-in").value); } catch (error) { /* said below */ }
+    if (!kept || kept.claudekey !== 1) { $("bk-said").textContent = "That is not a backup from this page."; return; }
+    putBack(kept);
+    keep("steps", steps); keep("favs", favs); keep("last", last); keep("theme", theme); keep("size", size);
+    $("bk-in").value = "";
+    $("bk-said").textContent = "Done. Buttons, ticks and the last result are back.";
+  });
+  $("bk-clear").addEventListener("click", function () {
+    var button = $("bk-clear");
+    if (button.textContent !== "Tap again to clear") { button.textContent = "Tap again to clear"; return; }
+    button.textContent = "Clear this page";
+    putBack({});
+    ["steps", "favs", "last", "theme", "size"].forEach(function (name) { try { localStorage.removeItem("claudekey-" + name); } catch (error) { /* nothing was kept */ } });
+    $("bk-said").textContent = "Cleared. Nothing on the phone's a-Shell was touched.";
+  });
+
+  /* Whole-site search: commands, problems, questions, words, setup steps, tools and this page's own parts. */
   var entries = [];
   function allCommands() {
     $("cmd-q").value = ""; group = "all";
@@ -632,9 +881,12 @@
   all("#gloss > dt").forEach(function (item) { entries.push({ tab: "help", node: item.parentNode.parentNode, title: item.textContent, text: item.nextElementSibling.textContent, kind: "Word", before: function () { item.parentNode.parentNode.open = true; } }); });
   all("ol.steps > li").forEach(function (item) { entries.push({ tab: "setup", node: item, title: item.querySelector("h3").textContent, text: item.textContent, kind: "Setup step" }); });
   [["report", "Read a check report", "paste the report and see each line marked OK or Fix"], ["chat", "See a read as a chat", "bubbles, her number, a contact card and reply drafts"],
-    ["usage", "See this month's use", "paid requests, tokens and limits as meters"], ["cost", "Estimate a month", "cost in dollars, prices, limit, chart"]].forEach(function (tool) {
+    ["reply", "Get a reply written", "a request for the Claude app from a pasted chat, no key, 50 characters, length"],
+    ["usage", "See this month's use", "paid requests, tokens and limits as meters"], ["cost", "Estimate a month", "cost in dollars, prices, limit, chart"],
+    ["remind", "Put reminders in your calendar", "key expires, monthly use, calendar file"], ["backup", "Move or clear what this page remembers", "backup, restore, saved buttons, ticks"]].forEach(function (tool) {
     entries.push({ tab: "tools", node: $("tool-" + tool[0]), title: tool[1], text: tool[2], kind: "Tool", before: function () { pickTool(tool[0]); } });
   });
+  entries.push({ tab: "home", node: $("app-card"), title: "Keep this as an app", text: "Home Screen icon install offline Add to Home Screen", kind: "Home" });
   $("site-q").addEventListener("input", function () {
     var words = $("site-q").value.toLowerCase().split(/\s+/).filter(Boolean), list = $("site-hits"), hits = [];
     list.textContent = "";
@@ -658,4 +910,6 @@
     list.hidden = hits.length === 0;
     $("site-none").hidden = !words.length || hits.length > 0;
   });
+
+  fromHash();
 })();

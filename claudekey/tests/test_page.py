@@ -101,22 +101,31 @@ class PageShape(unittest.TestCase):
         self.assertEqual(DOC.stack, [], "every tag is closed")
         self.assertEqual(len(DOC.ids), len(set(DOC.ids)), "ids are unique")
         self.assertIn("<title>Claude key setup</title>", HTML)
-        self.assertLess(len(DOC.metas["claude:search"]), 600)
+        self.assertLess(len(DOC.metas["description"]), 300)
         self.assertIn("width=device-width", DOC.metas["viewport"])
-        self.assertNotIn("viewport-fit", DOC.metas["viewport"])
+        self.assertIn("viewport-fit=cover", DOC.metas["viewport"])
+        for side in ("top", "bottom", "left", "right"):
+            self.assertIn("env(safe-area-inset-%s,0px)" % side, HTML, "nothing sits under the notch or the home bar")
+        self.assertIn('<body data-version="%s">' % ck.VERSION, HTML, "the page compares this with the phone's version")
 
-    def test_only_allowed_outside_files(self):
-        for url in DOC.external:
-            self.assertTrue(url.startswith(("https://fonts.googleapis.com", "https://apps.apple.com", "https://platform.claude.com")), url)
+    def test_no_outside_files_at_all(self):
+        self.assertEqual(DOC.external, [], "scripts, styles, pictures and fonts all come from this site")
         self.assertIn('<link rel="apple-touch-icon" href="icon-180.png">', HTML)
-        with open(os.path.join(DIST, "icon-180.png"), "rb") as stream:
-            self.assertTrue(stream.read(8) == b"\x89PNG\r\n\x1a\n")
+        self.assertNotIn("fonts.googleapis.com", HTML)
+        self.assertNotRegex(HTML.split("<style>")[1].split("</style>")[0], r"url\((?!data:font/woff2;base64,)", "styles load nothing by address")
+        self.assertEqual(HTML.count("@font-face{"), 4)
+        for name, size in (("icon-180.png", 180), ("icon-512.png", 512), ("icon-maskable-512.png", 512)):
+            with open(os.path.join(DIST, name), "rb") as stream:
+                head = stream.read(24)
+            self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n", name)
+            self.assertEqual((int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")), (size, size), name)
         self.assertNotIn("fetch(", HTML)
         self.assertNotIn("XMLHttpRequest", HTML)
 
     def test_no_unfilled_marks_and_no_secret(self):
         for mark in ("__VERSION__", "__CHECKS__", "__SHA__", "__INSTALL_LINK__", "__OFFLINE_LINK__", "__SAVE_LINK__", "__CHECK_LINK__", "__LATEST_LINK__", "__SOURCE_B64__",
-                     "__ALL_LINK__", "__TASKS_JSON__", "__FIXES_HTML__", "__COMMANDS_HTML__", "__REPORT_HTML__", "__SHORTCUT_LINE__", "__ALL__"):
+                     "__ALL_LINK__", "__TASKS_JSON__", "__FIXES_HTML__", "__COMMANDS_HTML__", "__REPORT_HTML__", "__SHORTCUT_LINE__", "__ALL__",
+                     "__GO_LINK__", "__TINY_LINK__", "__NEWS_HTML__", "__FONTS__", "__STAMP__", "__CSS__", "__JS__"):
             self.assertNotIn(mark, HTML)
         visible = " ".join(DOC.text)
         self.assertIsNone(re.search(r"sk-ant-[A-Za-z0-9_\-]{20,}", visible))
@@ -130,7 +139,9 @@ class PageShape(unittest.TestCase):
         visible = re.sub(r"\s+", " ", " ".join(DOC.text))
         with open(TOOL, "rb") as stream:
             data = stream.read()
-        self.assertIn("claudekey %s" % ck.VERSION, visible)
+        self.assertIn("Tool version %s." % ck.VERSION, visible)
+        self.assertIn("Tool %s" % ck.VERSION, visible, "What is new names this version")
+        self.assertIn("Site %s" % bp.SITE_VERSION, visible)
         self.assertIn(hashlib.sha256(data).hexdigest(), visible)
         self.assertIn(ck.KEY_PAGE, HTML)
         home = tempfile.mkdtemp()
@@ -159,15 +170,16 @@ class PageShape(unittest.TestCase):
         script = DOC.scripts["inline"]
         for needed in ("navigator.clipboard.writeText", "catch", "addEventListener(\"click\"", "showBox"):
             self.assertIn(needed, script)
-        for banned in ("alert(", "confirm(", "prompt(", "window.open", "clipboard.read", "sessionStorage", "document.cookie",
+        self.assertEqual(re.findall(r"(?<![.\w])(?:alert|confirm|prompt)\(", script), [], "no pop-up boxes")
+        for banned in ("window.open", "clipboard.read", "sessionStorage", "document.cookie",
                        "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "EventSource", "importScripts", "innerHTML", "document.write", "eval("):
             self.assertNotIn(banned, script)
         stored = [line.strip() for line in script.split("\n") if "localStorage" in line]
-        self.assertEqual(len(stored), 2, "storage is touched in two guarded helpers only")
+        self.assertEqual(len(stored), 3, "storage is touched in two guarded helpers and the Clear button only")
         for line in stored:
-            self.assertTrue(line.startswith("try {") and '"claudekey-" + name' in line and "catch (error)" in line, line)
-        self.assertEqual(sorted(set(re.findall(r'(?:recall|keep)\("([a-z]+)"', script))), ["favs", "size", "steps", "theme"],
-                         "only the theme, text size, setup ticks and saved buttons are remembered")
+            self.assertTrue("try {" in line and '"claudekey-" + name' in line and "catch (error)" in line, line)
+        self.assertEqual(sorted(set(re.findall(r'(?:recall|keep)\("([a-z]+)"', script))), ["favs", "last", "size", "steps", "theme"],
+                         "only the theme, text size, ticks, last result and saved buttons are remembered")
 
 
 SITE = "https://ryanhebert0511.github.io/h/claudekey"
@@ -175,6 +187,8 @@ with open(os.path.join(DIST, "install.sh"), encoding="utf-8") as stream:
     INSTALL_SH = stream.read()
 with open(os.path.join(DIST, "install-all.sh"), encoding="utf-8") as stream:
     INSTALL_ALL_SH = stream.read()
+with open(os.path.join(DIST, "go.sh"), encoding="utf-8") as stream:
+    GO_SH = stream.read()
 TASKS = json.loads(DOC.scripts["tasks"])
 FAKE_PLUS = ("import os, sys\nhere = os.path.abspath(__file__)\n"
              "if '--finish-install' in sys.argv:\n    os.replace(here, os.path.join(os.path.dirname(here), 'ocr_plus.py'))\n"
@@ -249,14 +263,17 @@ class TapLinks(Phone):
                 "t-all": "curl -fsSL %s/install-all.sh | sh" % SITE,
                 "t-save": "python3 ~/Documents/claudekey.py",
                 "t-check": "python3 ~/Documents/claudekey.py check --copy",
-                "t-latest": "python3 ~/Documents/claudekey.py read --latest --chat",
-                "t-new": "python3 ~/Documents/claudekey.py read --new --chat",
+                "go": "curl -fsSL %s/go.sh | sh" % SITE,
+                "again": "curl -fsSL %s/go.sh | sh" % SITE,
+                "tiny": "python3 ~/Documents/claudekey.py test --back",
+                "t-latest": "python3 ~/Documents/claudekey.py read --latest --chat --page",
+                "t-new": "python3 ~/Documents/claudekey.py read --new --chat --page",
                 "t-usage": "python3 ~/Documents/claudekey.py usage",
                 "t-selftest": "python3 ~/Documents/claudekey.py selftest",
                 "t-plus": "python3 ~/Documents/claudekey.py get-plus",
                 "save": "python3 ~/Documents/claudekey.py",
                 "check": "python3 ~/Documents/claudekey.py check --copy",
-                "latest": "python3 ~/Documents/claudekey.py read --latest --chat"}
+                "latest": "python3 ~/Documents/claudekey.py read --latest --chat --page"}
         for link_id, line in want.items():
             link = DOC.links[link_id]
             self.assertRegex(link, r"^ashell:[A-Za-z0-9\-._~%]+$", link_id)
@@ -264,6 +281,7 @@ class TapLinks(Phone):
             self.assertEqual(link, "ashell:" + urllib.parse.quote(line, safe=""))
         self.assertIn("#   %s\n" % want["install"], INSTALL_SH)
         self.assertIn("#   %s\n" % want["install-all"], INSTALL_ALL_SH)
+        self.assertIn("#   %s\n" % want["go"], GO_SH)
 
     def test_offline_link_is_plain_and_decodable(self):
         link = DOC.links["install-offline"]
@@ -339,7 +357,7 @@ class TapLinks(Phone):
 
 class InstallScript(Phone):
     def test_keeps_to_the_rules_for_a_shell(self):
-        for name, text in (("install.sh", INSTALL_SH), ("install-all.sh", INSTALL_ALL_SH)):
+        for name, text in (("install.sh", INSTALL_SH), ("install-all.sh", INSTALL_ALL_SH), ("go.sh", GO_SH)):
             code = [line for line in text.split("\n") if line.strip() and not line.lstrip().startswith("#")]
             body = "\n".join(code)
             for banned in ("exit", "cd ", "|", "<<", "python3 -c", "`", "$("):
@@ -356,6 +374,7 @@ class InstallScript(Phone):
             self.assertNotRegex(body, r"(if|&&|\|\|)[^\n]*curl|\$\?", "the file is what counts, not curl's exit code")
         self.assertTrue(INSTALL_SH.rstrip().endswith('finish-install "$CK_SHA"; fi'))
         self.assertTrue(INSTALL_ALL_SH.rstrip().endswith('finish-install "$CK_SHA" all; fi'))
+        self.assertTrue(GO_SH.rstrip().endswith('finish-install "$CK_SHA" go; fi'))
 
     def plus_site(self):
         folder = tempfile.mkdtemp(prefix="ck-plus-")
@@ -376,6 +395,83 @@ class InstallScript(Phone):
         self.assertEqual(sorted(os.listdir(self.docs)), ["claudekey.py", "ocrplus"])
         self.assertEqual(os.listdir(os.path.join(self.docs, "ocrplus")), ["ocr_plus.py"])
         self.assertEqual(os.listdir(self.elsewhere), [])
+
+    def phone_that_opens_pages(self):
+        """a-Shell's openurl, played by a script that writes down each address it was given."""
+        opened = os.path.join(self.bin, "opened.txt")
+        path = os.path.join(self.bin, "openurl")
+        with open(path, "w") as stream:
+            stream.write('#!/bin/sh\necho "$1" >> "%s"\n' % opened)
+        os.chmod(path, 0o755)  # noqa: S103
+
+        def read():
+            if not os.path.exists(opened):
+                return []
+            with open(opened) as stream:
+                return stream.read().split()
+        return read
+
+    def one_tap(self, base, clip, plus=None):
+        with open(self.clip, "w") as stream:
+            stream.write(clip)
+        line = a_shell_command(DOC.links["go"]).replace(SITE, base)
+        code, out, err = self.shell(line, extra={"CK_BASE": base, "CLAUDEKEY_PLUS_URL": plus or self.plus_site()})
+        self.assertNotIn(GOOD, out + err)
+        self.assertEqual(err, "")
+        return code, out
+
+    def test_one_tap_does_the_whole_setup(self):
+        opened, base = self.phone_that_opens_pages(), self.serve(DIST)
+        code, out = self.one_tap(base, GOOD)
+        self.assertEqual(code, 0, out[-700:])
+        checks = re.search(r"PRACTICE RUN: (\d+) of \1 passed", out).group(1)
+        self.assertIn("FAKE PLUS INSTALLED", out)
+        self.assertIn("SETUP: claudekey ok, OCR Plus ok, key ok", out)
+        with open(os.path.join(self.docs, ".claudekey", "key")) as stream:
+            self.assertEqual(stream.read().strip(), GOOD)
+        with open(os.path.join(self.docs, ".profile")) as stream:
+            self.assertIn("export ANTHROPIC_API_KEY=%s" % GOOD, stream.read(), "every new window has the key")
+        with open(self.clip) as stream:
+            self.assertEqual(stream.read(), "", "the key is off the clipboard")
+        self.assertEqual(opened(), ["%s/#setup-%s-%s-%s-ok-valid" % (SITE, ck.VERSION.replace(".", "%2E"), checks, checks)])
+        self.assertEqual([seen for seen in ck.PracticeHandler.seen if "messages" in str(seen)], [], "no paid request")
+        self.assertEqual(os.listdir(self.elsewhere), [])
+        # the same tap again keeps the key and asks for nothing
+        code, out = self.one_tap(base, "just some words I copied")
+        self.assertEqual(code, 0, out[-500:])
+        self.assertTrue(opened()[-1].endswith("-ok-valid"))
+        with open(self.clip) as stream:
+            self.assertEqual(stream.read(), "just some words I copied", "a clipboard that holds no key is left alone")
+
+    def test_one_tap_without_a_key_says_what_is_left(self):
+        opened, base = self.phone_that_opens_pages(), self.serve(DIST)
+        code, out = self.one_tap(base, "")
+        self.assertEqual(code, 1, "setup is not finished without a key")
+        self.assertIn("SETUP: claudekey ok, OCR Plus ok, key MISSING", out)
+        self.assertIn("No key yet.", out)
+        self.assertTrue(opened()[0].endswith("-ok-none"), opened())
+        self.assertFalse(os.path.exists(os.path.join(self.docs, ".claudekey", "key")))
+        # then the key is copied and the tag, which now runs the short command, is tapped
+        with open(self.clip, "w") as stream:
+            stream.write(GOOD)
+        code, out, err = self.shell("python3 ~/Documents/claudekey.py go")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertNotIn(GOOD, out)
+        self.assertTrue(opened()[1].endswith("-valid"), opened())
+        self.assertRegex(opened()[1], r"#setup-[0-9%E]+-0-0-ok-valid$", "the practice run was not repeated")
+
+    def test_one_tap_when_ocr_plus_fails_still_saves_the_key(self):
+        opened, base = self.phone_that_opens_pages(), self.serve(DIST)
+        _, out = self.one_tap(base, GOOD, plus="http://127.0.0.1:9/")
+        self.assertIn("OCR Plus PROBLEM", out)
+        self.assertTrue(opened()[0].endswith("-problem-valid"), opened())
+        self.assertTrue(os.path.exists(os.path.join(self.docs, ".claudekey", "key")))
+
+    def test_one_tap_on_a_phone_that_cannot_open_pages_prints_the_address(self):
+        base = self.serve(DIST)
+        code, out = self.one_tap(base, GOOD)
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"Open this page to carry on: %s/#setup-" % re.escape(SITE))
 
     def test_install_all_says_so_when_ocr_plus_cannot_be_fetched(self):
         base = self.serve(DIST)
@@ -505,12 +601,15 @@ class Website(Phone):
     """The tabs, the command builder's list, the problem finder and the command list."""
 
     def test_five_tabs_and_their_sections(self):
-        hrefs = re.findall(r'<a href="#([a-z]+)"(?: class="on")?>([A-Za-z]+)</a>', HTML.split('<nav class="tabs"')[1].split("</nav>")[0])
+        hrefs = re.findall(r'<a href="#([a-z]+)"(?: class="on")?><svg class="ico" aria-hidden="true"><use href="#i-\1"/></svg>([A-Za-z]+)</a>',
+                           HTML.split('<nav class="tabs"')[1].split("</nav>")[0])
         self.assertEqual(hrefs, [("home", "Home"), ("setup", "Setup"), ("commands", "Commands"), ("tools", "Tools"), ("help", "Help")])
         sections = re.findall(r'<section class="tab(?: on)?" id="([a-z]+)">', HTML)
         self.assertEqual(sections, [name for name, _ in hrefs])
         self.assertEqual(HTML.count('<section class="tab on"'), 1, "without scripts the first tab is the open one")
         self.assertIn("html.js section.tab:not(.on){display:none}", HTML, "tabs hide only when scripts run")
+        drawn = set(re.findall(r'<symbol id="(i-[a-z]+)"', HTML))
+        self.assertEqual(set(re.findall(r'<use href="#([a-z-]+)"', HTML)) - drawn, set(), "every icon used is in the page")
 
     def test_builder_only_offers_what_the_tool_has(self):
         self.assertEqual(TASKS, json.loads(json.dumps(bp.TASKS)))
@@ -520,7 +619,7 @@ class Website(Phone):
             self.assertIn(words[0], ck.COMMANDS, task["id"])
             reading = words[0] == "read"
             for flag in words[1:] + task.get("fixed", []) + [option[0] for option in task.get("options", [])]:
-                self.assertIn(flag, ck.READ_FLAGS if reading else ("--copy", "--offline"), task["id"])
+                self.assertIn(flag, ck.READ_FLAGS if reading else ("--copy", "--offline", "--stay"), task["id"])
             for field in task.get("fields", []):
                 self.assertIn(field["flag"], ck.READ_VALUES)
                 self.assertEqual(field["kind"], "word")
@@ -624,9 +723,11 @@ class Website(Phone):
 
     def test_every_tap_link_on_the_page_is_a_known_command(self):
         known = set(a_shell_command(DOC.links[name]) for name in ("install", "install-all", "install-offline", "save", "check", "latest"))
-        known |= set("python3 ~/Documents/claudekey.py " + rest for rest in ("read --new --chat", "usage", "selftest", "get-plus"))
+        known |= set("python3 ~/Documents/claudekey.py " + rest for rest in ("usage", "selftest", "get-plus"))
         found = re.findall(r'href="(ashell:[^"]+)"', HTML)
-        self.assertEqual(len(found), 14)
+        known |= set("python3 ~/Documents/claudekey.py " + rest for rest in ("read --new --chat --page", "test --back"))
+        known.add("curl -fsSL %s/go.sh | sh" % SITE)
+        self.assertEqual(len(found), 17)
         for link in found:
             self.assertIn(a_shell_command(html_unescape(link)), known)
         for other in re.findall(r'href="([a-z]+):', HTML):
@@ -634,7 +735,7 @@ class Website(Phone):
 
     def test_samples_are_real_tool_output(self):
         samples = json.loads(DOC.scripts["samples"])
-        self.assertEqual([p["id"] for p in samples["previews"]], ["all", "save", "check", "latest", "drafts", "new", "usage", "selftest", "plus"])
+        self.assertEqual([p["id"] for p in samples["previews"]], ["go", "all", "save", "check", "latest", "drafts", "new", "usage", "selftest", "plus"])
         everything = json.dumps(samples)
         self.assertNotRegex(everything, r"sk-ant-[A-Za-z0-9_-]{20,}", "no key, real or practice, is in the page")
         self.assertNotIn("/" + "tmp/", everything)
@@ -651,8 +752,10 @@ class Website(Phone):
         self.assertRegex(by_id["selftest"]["output"], r"PRACTICE RUN: (\d+) of \1 passed")
         self.assertIn("INSTALL ALL: claudekey ok, OCR Plus ok", by_id["all"]["output"])
         self.assertIn("OCR Plus is installed.", by_id["plus"]["output"])
+        self.assertIn("SETUP: claudekey ok, OCR Plus ok, key ok", by_id["go"]["output"])
+        self.assertIn("Opened as a page.", by_id["latest"]["output"])
         for preview in samples["previews"]:
-            self.assertRegex(preview["command"], r"^(python3 ~/Documents/claudekey\.py|curl -fsSL https://ryanhebert0511\.github\.io/h/claudekey/install-all\.sh \| sh)")
+            self.assertRegex(preview["command"], r"^(python3 ~/Documents/claudekey\.py|curl -fsSL https://ryanhebert0511\.github\.io/h/claudekey/(install-all|go)\.sh \| sh)")
         # the report reader's rules name the same labels the tool writes
         with open(TOOL, encoding="utf-8") as stream:
             source = stream.read()
@@ -676,15 +779,18 @@ class Website(Phone):
 
     def test_page_is_built_from_the_site_files(self):
         self.assertIn(bp.read_site("app.js").strip(), HTML)
-        self.assertIn(bp.read_site("app.css").strip(), HTML)
+        styles = bp.read_site("app.css").strip()
+        self.assertEqual(styles.count("__FONTS__"), 1)
+        self.assertIn(styles.replace("__FONTS__", bp.fonts_css()), HTML)
         self.assertEqual(HTML.count("<script>"), 1)
         self.assertEqual(HTML.count("<style>"), 1)
         for needed in ("site-q", "progress-bar", "term-pick", "term-out", "task", "favs", "cmd-groups", "tool-pick", "rep-in", "chat-in",
-                       "use-in", "c-chart", "c-table", "fix-q", "faq", "gloss", "print", "size-up", "size-down", "theme"):
+                       "use-in", "c-chart", "c-table", "fix-q", "faq", "gloss", "print", "size-up", "size-down", "theme",
+                       "go", "go-title", "go-sub", "shade", "before", "result", "facts", "tiny", "again", "app-card", "re-in", "re-out", "rm-date", "rm-save", "bk-in"):
             self.assertEqual(HTML.count('id="%s"' % needed), 1, needed)
         ids = re.findall(r'\sid="([^"]+)"', HTML)
         self.assertEqual(len(ids), len(set(ids)), "every id on the page is used once")
-        self.assertEqual(sorted(re.findall(r'data-step="(\d)"', HTML)), sorted(list("12345") * 2), "each setup tick is on Home and on its step")
+        self.assertEqual(sorted(re.findall(r'data-step="(\d)"', HTML)), list("12345"), "each setup step has one tick")
 
     def test_the_page_may_send_nothing(self):
         policy = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)">', HTML)
@@ -693,6 +799,7 @@ class Website(Phone):
         for name in ("default-src", "connect-src", "form-action", "base-uri"):
             self.assertEqual(rules[name], "'none'", name)
         self.assertEqual((rules["script-src"], rules["img-src"]), ("'unsafe-inline'", "'self'"))
+        self.assertEqual((rules["font-src"], rules["manifest-src"], rules["worker-src"]), ("data:", "'self'", "'self'"))
         self.assertLess(HTML.index("Content-Security-Policy"), HTML.index("<link"))  # it must come before anything loads
         self.assertLess(HTML.index("Content-Security-Policy"), HTML.index("<script"))
 
@@ -712,6 +819,55 @@ class Website(Phone):
             self.assertEqual(len(matching), 1, "live check %r needs exactly one fix on the Help tab, found %r" % (text, matching))
             self.assertIn("<b>%s</b>" % html_escape(matching[0]), HTML)
         self.assertEqual(len(keys), len(set(keys)), "no problem is listed twice")
+
+    def test_the_page_knows_every_word_the_tool_can_send_back(self):
+        script = DOC.scripts["inline"]
+        key = script.split("var KEY = {")[1].split("\n  };")[0]
+        words = re.findall(r'^    ([a-z_]+): \["(ok|look|fix|todo)", "([^"]+)", "([^"]+)"', key, re.M)
+        listed = set(word for word, _, _, _ in words)
+        self.assertEqual(len(words), key.count(': ["'), "every line in the list is read here")
+        self.assertEqual((set(ck.VERDICTS) | {"none", "blocked", "shape", "not_saved"}) - listed, {"capped"}, "capped comes only from the tiny test")
+        tested = set(re.findall(r'([a-z_]+): "', script.split("var TESTED = {")[1].split("};")[0]))
+        self.assertEqual(tested, {"ok", "none", "no_model", "capped"})
+        saved = re.search(r"var SAVED = \[([^\]]*)\]", script).group(1)
+        self.assertEqual(set(re.findall(r'"([a-z_]+)"', saved)), set(ck.KEY_IS_REAL))
+        for _, _, title, told in words:
+            self.assertFalse(title.endswith("."))
+            self.assertTrue(told.endswith("."), told)
+
+    def test_every_result_the_tool_can_send_is_one_the_page_reads(self):
+        with open(TOOL, encoding="utf-8") as stream:
+            source = stream.read()
+        self.assertEqual(re.findall(r'open_site\("([^"]+)"', source), ["setup-%s-%d-%d-%s-%s", "tested-%s"])
+        script = DOC.scripts["inline"]
+        self.assertIn(r"/^setup-(\d{1,3}\.\d{1,3}\.\d{1,3})-(\d{1,3})-(\d{1,3})-(ok|problem)-([a-z_]{2,20})$/", script)
+        self.assertIn("/^tested-([a-z_]{2,20})$/", script)
+        for word in list(ck.VERDICTS) + ["none", "blocked", "shape", "not_saved", "no_model", "capped", "ok"]:
+            self.assertRegex(word, r"^[a-z_]{2,20}$")
+        self.assertRegex(ck.VERSION, r"^\d{1,3}\.\d{1,3}\.\d{1,3}$")
+
+    def test_app_files(self):
+        with open(os.path.join(DIST, "manifest.webmanifest"), encoding="utf-8") as stream:
+            app = json.load(stream)
+        self.assertEqual((app["start_url"], app["scope"], app["display"]), ("./", "./", "standalone"))
+        self.assertEqual(app["id"], "/h/claudekey/")
+        self.assertLessEqual(len(app["short_name"]), 12, "the name fits under a Home Screen icon")
+        for icon in app["icons"]:
+            self.assertTrue(os.path.exists(os.path.join(DIST, icon["src"])), icon)
+        self.assertEqual([icon["sizes"] for icon in app["icons"] if icon.get("purpose") == "maskable"], ["512x512"])
+        for shortcut in app["shortcuts"]:
+            self.assertIn('<section class="tab" id="%s">' % shortcut["url"].split("#")[1], HTML)
+        self.assertIn('<link rel="manifest" href="manifest.webmanifest">', HTML)
+        with open(os.path.join(DIST, "sw.js"), encoding="utf-8") as stream:
+            worker = stream.read()
+        stamp = re.search(r'var CACHE = "claudekey-site-([0-9a-f]{12})";', worker)
+        self.assertTrue(stamp)
+        self.assertEqual(stamp.group(1), hashlib.sha256(HTML.encode("utf-8")).hexdigest()[:12], "a changed page gets a new cache")
+        for name in re.findall(r'"([a-z0-9-]+\.(?:png|webmanifest))"', worker.split("var FILES")[1].split("];")[0]):
+            self.assertTrue(os.path.exists(os.path.join(DIST, name)), name)
+        self.assertNotIn("claudekey.py", worker, "the installer always comes from the internet")
+        self.assertIn('name.indexOf("claudekey-site-") === 0', worker, "other tools' caches are left alone")
+        self.assertNotIn("http", re.sub(r"/\*.*?\*/", "", worker, flags=re.S))
 
     def test_the_site_root_installer_can_still_read_ours(self):
         # The installer at the site's root (mytools.py) reads this line from install.sh

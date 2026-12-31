@@ -1,0 +1,43 @@
+{
+ "id": "/h/claudekey/",
+ "name": "Claude key setup",
+ "short_name": "Claude key",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "description": "Sets up a Claude API key in a-Shell on iPhone and reads screenshots with one tap.",
+ "background_color": "#0b4f5c",
+ "theme_color": "#0b4f5c",
+ "icons": [
+  {
+   "src": "icon-180.png",
+   "sizes": "180x180",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "Tools",
+   "url": "./#tools"
+  },
+  {
+   "name": "Commands",
+   "url": "./#commands"
+  },
+  {
+   "name": "Help",
+   "url": "./#help"
+  }
+ ]
+}

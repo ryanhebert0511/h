@@ -2,36 +2,111 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Claude key setup</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="description" content="One button sets up a Claude API key in the a-Shell app on iPhone: installs both tools, checks the key, saves it and shows the result here. Then one-tap buttons read screenshots with Claude.">
+<meta name="theme-color" content="#0b4f5c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Claude key">
-<meta name="claude:search" content="App-style site for claudekey, a one-file tool that puts a Claude API key into the a-Shell app on iPhone and reads screenshots with Claude. Home with setup progress, one-tap buttons and a preview of what each prints; setup steps with Install all; a command builder with saved buttons; a report reader, chat view, usage meter and cost estimate; a problem finder, questions and a glossary. Also called an API key installer or ANTHROPIC_API_KEY setup.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 __CSS__
 </style>
 </head>
-<body>
-<main>
+<body data-version="__VERSION__">
+<svg width="0" height="0" hidden aria-hidden="true" focusable="false">
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></symbol>
+<symbol id="i-setup" viewBox="0 0 24 24"><circle cx="8" cy="8" r="4"/><path d="m11 11 9 9m-3-3 2-2m-5-1 2-2"/></symbol>
+<symbol id="i-commands" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5m8 0h6"/></symbol>
+<symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8 9h8m-8 3h5"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8m0 3v.1"/></symbol>
+<symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="i-look" viewBox="0 0 24 24"><path d="M12 4 21 20H3z"/><path d="M12 10v4m0 3v.1"/></symbol>
+<symbol id="i-fix" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></symbol>
+<symbol id="i-todo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12v.1m7-.1v.1m7-.1v.1"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M7 11H5v9h14v-9h-2"/></symbol>
+<symbol id="i-add" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
+</svg>
 
-<header class="top">
-<div class="row">
-<span class="tag">claudekey __VERSION__. Tested on a computer, not yet on an iPhone.</span>
+<header class="desk">
+<div class="bar">
+<span class="brand"><svg class="ico" aria-hidden="true"><use href="#i-setup"/></svg>claudekey</span>
 <div class="tools">
 <button class="plain" id="size-down" type="button" aria-label="A- smaller text">A-</button>
 <button class="plain" id="size-up" type="button" aria-label="A+ larger text">A+</button>
 <button class="plain" id="theme" type="button">Theme: auto</button>
 </div>
 </div>
-<h1>Claude key setup for iPhone</h1>
-<p>Puts your Claude API key into a-Shell, checks it with Claude's servers, and never shows it on screen. Then it reads your screenshots.</p>
+<div class="hello">
+<div class="words">
+<h1 id="hello-title">Copy your key. Tap the tag.</h1>
+<p id="hello-text">The tag installs everything in a-Shell, checks your Claude key, saves it, and brings you back here with the result.</p>
+</div>
+<div class="hang">
+<svg viewBox="0 0 304 192" aria-hidden="true">
+<path d="M152 0v24" stroke="#062c34" stroke-width="12" stroke-linecap="round"/>
+<path d="M152 24c13 0 18 9 18 17s-8 16-18 16" fill="none" stroke="#f0c465" stroke-width="8" stroke-linecap="round"/>
+<circle cx="152" cy="95" r="38" fill="none" stroke="#a96f1c" stroke-width="8"/>
+<circle cx="152" cy="95" r="38" fill="none" stroke="#f0c465" stroke-width="5"/>
+<g transform="translate(180 67) rotate(21)" fill="#f0c465" stroke="#a96f1c" stroke-width="1.5" stroke-linejoin="round">
+<path fill-rule="evenodd" d="M12-21a21 21 0 1 0 .1 0zM5-9a9 9 0 1 1-.1 0z"/>
+<path d="M31-6h82l7 6-7 6h-6v12h-9V6h-7v9h-9V6H31z"/>
+</g>
+</svg>
+<div class="shade" id="shade"><a class="fob" id="go" href="__GO_LINK__"><b id="go-title">Set up everything</b><span id="go-sub">Tap Open, then Allow Paste</span></a></div>
+<svg class="front" viewBox="0 0 304 192" aria-hidden="true"><path d="M152 133a38 38 0 0 0 38-38" fill="none" stroke="#a96f1c" stroke-width="8"/><path d="M152 133a38 38 0 0 0 38-39" fill="none" stroke="#f0c465" stroke-width="5"/></svg>
+</div>
+<ol class="before" id="before" aria-label="Before the first tap">
+<li><span class="n" id="n-1">1</span><div><b>Have a-Shell</b><span>Free app that runs the tools</span></div><a href="https://apps.apple.com/app/id1473805438">Get it</a></li>
+<li><span class="n" id="n-2">2</span><div><b>Copy your key</b><span>Create key, Scope one workspace, Copy</span></div><a href="https://platform.claude.com/keys/api-keys">Make one</a></li>
+<li><span class="n" id="n-3">3</span><div><b>Tap the red tag</b><span>No key yet? Tap it anyway. It tells you what is left.</span></div></li>
+</ol>
+</div>
 </header>
 
+<nav class="tabs" aria-label="Sections">
+<a href="#home" class="on"><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg>Home</a>
+<a href="#setup"><svg class="ico" aria-hidden="true"><use href="#i-setup"/></svg>Setup</a>
+<a href="#commands"><svg class="ico" aria-hidden="true"><use href="#i-commands"/></svg>Commands</a>
+<a href="#tools"><svg class="ico" aria-hidden="true"><use href="#i-tools"/></svg>Tools</a>
+<a href="#help"><svg class="ico" aria-hidden="true"><use href="#i-help"/></svg>Help</a>
+</nav>
+
+<main>
+
 <section class="tab on" id="home">
-<h2>Home</h2>
+
+<div class="panel" id="result" role="status" hidden>
+<h2 id="result-title">Your last setup</h2>
+<p class="lead" id="result-when"></p>
+<ul class="facts" id="facts"></ul>
+<a class="go" id="result-next" href="#home" hidden></a>
+<div class="pair">
+<a class="go quiet" id="tiny" href="__TINY_LINK__">Send one tiny test (paid)</a>
+<a class="go quiet" id="again" href="__GO_LINK__">Set up again</a>
+</div>
+<button class="go quiet" id="copy-result" type="button">Copy this result for Claude</button>
+<p class="said" id="result-said" role="status"></p>
+</div>
+
+<div class="rack">
+<h2>Everyday tags</h2>
+<p class="lead">Each one opens a-Shell and runs. Want to see what one prints first? Pick it in the dark panel below.</p>
+<div class="tiles">
+<a class="tile" id="t-latest" href="__LATEST_LINK__"><b>Read newest</b><span>one picture, paid</span></a>
+<a class="tile" id="t-new" href="__NEW_LINK__"><b>Read all new</b><span>since last time, paid</span></a>
+<a class="tile" id="t-check" href="__CHECK_LINK__"><b>Full check</b><span>copies a report</span></a>
+<a class="tile" id="t-usage" href="__USAGE_LINK__"><b>My use</b><span>this month's count</span></a>
+<a class="tile" id="t-save" href="__SAVE_LINK__"><b>Save a key</b><span>from the clipboard</span></a>
+<a class="tile" id="t-selftest" href="__SELFTEST_LINK__"><b>Practice run</b><span>no key, no cost</span></a>
+<a class="tile" id="t-plus" href="__PLUS_LINK__"><b>Get OCR Plus</b><span>reads with no cost</span></a>
+<a class="tile" id="t-all" href="__ALL_LINK__"><b>Install only</b><span>both tools, no key</span></a>
+</div>
+</div>
 
 <div class="panel form">
 <label>Search this whole site<input type="search" id="site-q" placeholder="for example: drafts, clipboard, cost" autocomplete="off"></label>
@@ -39,33 +114,18 @@ __CSS__
 <p class="note" id="site-none" hidden>Nothing matches. Try one plain word.</p>
 </div>
 
-<div class="panel">
-<h3>Your setup</h3>
-<div class="meter" id="progress-bar" role="img" aria-label="Setup progress"><span></span></div>
-<p id="progress-text">Tick each step as you finish it. This phone remembers the ticks.</p>
-<ul class="ticks" id="ticks">
-<li><label><input type="checkbox" data-step="1">a-Shell is on my iPhone</label></li>
-<li><label><input type="checkbox" data-step="2">The tool is installed</label></li>
-<li><label><input type="checkbox" data-step="3">My key is copied</label></li>
-<li><label><input type="checkbox" data-step="4">My key is saved</label></li>
-<li><label><input type="checkbox" data-step="5">I sent the check to Claude</label></li>
-</ul>
-<a class="go" id="next-step" href="#setup">Go to the next step</a>
+<div class="panel app" id="app-card">
+<div class="form">
+<h3>Keep this as an app</h3>
+<p>Three taps put this site on your Home Screen. It then opens full screen, works with no signal, and updates itself.</p>
+<p class="lead">iPhone lets no website add itself, so these taps are yours. Do the first setup in Safari: its result opens there.</p>
+<button class="go" id="app-install" type="button" hidden>Install this site</button>
 </div>
-
-<div class="panel">
-<h3>One-tap buttons</h3>
-<p class="lead">Each one opens a-Shell and runs. Pick it in the dark panel below first to see what it prints.</p>
-<div class="tiles">
-<a class="tile" id="t-all" href="__ALL_LINK__"><b>Install all</b><span>claudekey and OCR Plus</span></a>
-<a class="tile" id="t-save" href="__SAVE_LINK__"><b>Save my key</b><span>from the clipboard</span></a>
-<a class="tile" id="t-check" href="__CHECK_LINK__"><b>Run the check</b><span>copies a report</span></a>
-<a class="tile" id="t-latest" href="__LATEST_LINK__"><b>Read newest</b><span>one screenshot, paid</span></a>
-<a class="tile" id="t-new" href="__NEW_LINK__"><b>Read all new</b><span>since last time, paid</span></a>
-<a class="tile" id="t-usage" href="__USAGE_LINK__"><b>My use</b><span>this month's count</span></a>
-<a class="tile" id="t-selftest" href="__SELFTEST_LINK__"><b>Practice run</b><span>no key, no cost</span></a>
-<a class="tile" id="t-plus" href="__PLUS_LINK__"><b>Get OCR Plus</b><span>for the full report</span></a>
-</div>
+<ol>
+<li><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg><span>In Safari, tap the <b>page menu</b> beside the address, then <b>Share</b>.</span></li>
+<li><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg><span>Scroll down and tap <b>Add to Home Screen</b>.</span></li>
+<li><svg class="ico" aria-hidden="true"><use href="#i-add"/></svg><span>Tap <b>Add</b>.</span></li>
+</ol>
 </div>
 
 <div class="term">
@@ -74,32 +134,36 @@ __CSS__
 </div>
 <p class="lead">The preview is a recording of a practice run on a test computer. It is not your data, and your phone's wording can differ a little.</p>
 
+<div class="panel">
+<h3>Your other tools on this site</h3>
+<ul class="links">
+<li><a href="https://ryanhebert0511.github.io/h/">Front page</a><span>Install everything puts every tool on the site on the phone and tests each one.</span></li>
+<li><a href="https://ryanhebert0511.github.io/h/ocr/">OCR Plus</a><span>Reads screenshots on the phone with no paid requests. The red tag installs it too.</span></li>
+<li><a href="https://ryanhebert0511.github.io/h/tackle/">Tackle Box</a><span>One page for the public iPhone tools.</span></li>
+<li><a href="https://ryanhebert0511.github.io/h/oprun/">oprun</a><span>Runs one script with a key copied from 1Password, without saving the key.</span></li>
+<li><a href="https://ryanhebert0511.github.io/h/ictrl/">iCTRL on this iPhone</a><span>Its own setup page.</span></li>
+</ul>
+</div>
+
 <details>
 <summary>What is new</summary>
 <ol class="log">
-<li><b>Site 2.2</b><span>Step 3 now covers Scope and Expires, which Claude's key page asks for. A key pasted into any box is removed at once. The browser itself blocks this page from sending anything. The cost guess matches today's models. More messages have a fix under Help. The installer judges a download by the file that arrived.</span></li>
-<li><b>Tool 1.4.0</b><span>Thinking can no longer use up a reply before any words come back. Names a whole-organization key, a used-up spend limit, a dropped connection and a full iPhone in plain words. Never loses a line of your start-up file. The commands it prints work from any folder, and it tells an empty clipboard from a refused paste.</span></li>
-<li><b>Site 2.1</b><span>Checked in the Safari engine too. Help now has a fix for every live-check message. The report reader says when a report is cut off or was made offline. Search results open even when a list is filtered.</span></li>
-<li><b>Site 2.0</b><span>Home with setup progress, one-tap buttons and the preview panel. Report reader, chat view and usage meter. Saved buttons, whole-site search, text size and a printable command sheet.</span></li>
-<li><b>Tool 1.3.0</b><span>Your own number and tone notes for drafts, read everything new, HEIC photos, screen recordings, OCR Plus install and Install all.</span></li>
-<li><b>Tool 1.2.0</b><span>Reply drafts, PDF reading, a dollar limit, named keys, the OCR Plus hand-off and the one-line installer.</span></li>
-<li><b>Tool 1.1.0</b><span>Reading screenshots, chat mode, joining several pictures, contact cards and a request limit.</span></li>
-<li><b>Tool 1.0.0</b><span>Key setup from the clipboard, the live check and the report.</span></li>
+__NEWS_HTML__
 </ol>
 </details>
-
-<div class="panel">
-<h3>Your other tools on this site</h3>
-<p><a href="https://ryanhebert0511.github.io/h/">The site's front page</a> has Install everything, which installs and tests every tool on the site in one go.</p>
-<p><a href="https://ryanhebert0511.github.io/h/ocr/">OCR Plus</a> reads screenshots on the phone with no paid requests. Add <code>--plus</code> to a read to get its report too.</p>
-<p><a href="https://ryanhebert0511.github.io/h/ictrl/">iCTRL on this iPhone</a></p>
-<p>For a Home Screen icon, open this page in Safari, tap Share, then Add to Home Screen.</p>
-</div>
 </section>
 
 <section class="tab" id="setup">
-<h2>Setup</h2>
-<p class="lead">Do steps 1 to 5 in order. Each one is a single tap.</p>
+<h2>Setup, one step at a time</h2>
+<p class="lead">The red tag on Home does steps 2, 4 and 5 for you. Use this tab when you want to see each step, or when one gets in the way.</p>
+
+<div class="panel">
+<h3>How far you are</h3>
+<div class="meter" id="progress-bar" role="img" aria-label="Setup progress"><span></span></div>
+<p id="progress-text">Tick each step as you finish it. This phone remembers the ticks.</p>
+<a class="go" id="next-step" href="#setup">Go to the next step</a>
+</div>
+
 <ol class="steps">
 
 <li id="step-1">
@@ -112,9 +176,9 @@ __CSS__
 <li id="step-2">
 <h3>Install</h3>
 <p>Safari asks to open a-Shell: tap Open. It downloads the tool, checks it, then a practice run prints <code>PRACTICE RUN: __CHECKS__ of __CHECKS__ passed</code>. No key is needed for this step.</p>
-<a class="go" id="install-all" href="__ALL_LINK__">Install all: claudekey and OCR Plus</a>
+<a class="go" id="install-all" href="__ALL_LINK__">Install both tools, no key</a>
 <a class="go quiet" id="install" href="__INSTALL_LINK__">Install claudekey only</a>
-<p>Install all ends with <code>INSTALL ALL: claudekey ok, OCR Plus ok</code>. OCR Plus runs its own check as well.</p>
+<p>The first one ends with <code>INSTALL ALL: claudekey ok, OCR Plus ok</code>. OCR Plus runs its own check as well.</p>
 <div class="else">
 <p><b>If that fails:</b> this button carries the whole tool in the link, so it needs no download. A long line of letters scrolls past first.</p>
 <a class="go quiet" id="install-offline" href="__OFFLINE_LINK__">Install claudekey without a download</a>
@@ -133,11 +197,15 @@ __CSS__
 <p>Sign in and tap <b>Create key</b>. If it first offers other ways to connect, tap <b>Somewhere else</b>. Then:</p>
 <ul class="short">
 <li><b>Scope:</b> pick one workspace. With Organization the tool cannot use the key.</li>
-<li><b>Expires:</b> pick how long the key lasts. It cannot be changed later, and an expired key stops working.</li>
+<li><b>Expires:</b> pick how long the key lasts. It cannot be changed later, and an expired key stops working. Tools has a reminder for that day.</li>
 <li>Tap Copy right away. The full key is shown only once.</li>
 </ul>
-<p>Leave the key on the clipboard and come back here. API use is billed apart from a Claude app plan.</p>
+<p>Leave the key on the clipboard and come back here.</p>
 <a class="go quiet" href="https://platform.claude.com/keys/api-keys">Open the API keys page</a>
+<div class="else">
+<p><b>Paying for it:</b> Max, Ultra and Team plans include API credits each month. On claude.ai open Settings, Billing, API credits, and link the organization your key belongs to. The link cannot be changed later. Free and Pro plans buy credits in the Claude Console.</p>
+<p><a href="https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans">Claude's page about monthly API credits</a></p>
+</div>
 <label class="tick"><input type="checkbox" data-step="3">Done</label>
 </li>
 
@@ -154,9 +222,9 @@ __CSS__
 </li>
 
 <li id="step-5">
-<h3>Check it and tell Claude</h3>
-<p>Prints a report and copies it. The key is not in the report. Paste it into your Claude chat so the setup can be confirmed. You can also read it yourself under Tools.</p>
-<a class="go" id="check" href="__CHECK_LINK__">Run the check</a>
+<h3>See a clean check</h3>
+<p>Prints a report and copies it. The key is not in the report. Read it under Tools, or paste it into your Claude chat.</p>
+<a class="go" id="check" href="__CHECK_LINK__">Run the full check</a>
 <div class="else">
 <p><b>If the button does nothing:</b> open a-Shell and type</p>
 <p><code>python3 ~/Documents/claudekey.py check --copy</code></p>
@@ -166,7 +234,7 @@ __CSS__
 
 <li id="step-6">
 <h3>Read your newest screenshot</h3>
-<p>Any time after setup. In Photos, tap Share, then Save to Files, then a-Shell. This button reads the newest picture in that folder as a chat and flags any phone number. It is one paid request.</p>
+<p>In Photos, tap Share, then Save to Files, then a-Shell. This button reads the newest picture in that folder and shows it as a chat, with any phone number flagged. It is one paid request.</p>
 <a class="go quiet" id="latest" href="__LATEST_LINK__">Read newest screenshot</a>
 <div class="else">
 <p><b>If the button does nothing:</b> open a-Shell and type</p>
@@ -194,8 +262,10 @@ __CSS__
 
 <section class="tab" id="commands">
 <h2>Commands</h2>
-<p class="lead">Pick what you want done. The page writes the exact command and a button that runs it in a-Shell.</p>
+<p class="lead">Pick what you want done. The page writes the exact command and a button that runs it in a-Shell. Never type your key here: the tool takes it from the clipboard.</p>
+<div class="duo">
 <div class="panel form">
+<h3>Build a command</h3>
 <label>What to do<select id="task"></select></label>
 <div class="form" id="task-form"></div>
 <div class="out" id="built" aria-live="polite"></div>
@@ -210,10 +280,10 @@ __CSS__
 
 <div class="panel form">
 <h3>My buttons</h3>
-<p class="lead" id="fav-empty">Nothing kept yet. Build a command above and tap Keep as a button. This phone remembers them.</p>
+<p class="lead" id="fav-empty">Nothing kept yet. Build a command and tap Keep as a button. This phone remembers them.</p>
 <ul class="favs" id="favs"></ul>
 </div>
-<p class="lead">Nothing you type here leaves this page. Never type your key here: the tool takes it from the clipboard.</p>
+</div>
 
 <div class="panel form sheet">
 <h3>Every command</h3>
@@ -236,17 +306,20 @@ __COMMANDS_HTML__
 
 <section class="tab" id="tools">
 <h2>Tools</h2>
-<p class="lead">Paste what a-Shell printed and see it laid out. Nothing you paste leaves this page.</p>
+<p class="lead">Seven small tools that run on this page. Nothing you type or paste here leaves it.</p>
 <div class="chips" id="tool-pick" role="group" aria-label="Which tool">
 <button class="chip" type="button" data-tool="report" aria-pressed="true">Report</button>
 <button class="chip" type="button" data-tool="chat" aria-pressed="false">Chat view</button>
+<button class="chip" type="button" data-tool="reply" aria-pressed="false">Reply</button>
 <button class="chip" type="button" data-tool="usage" aria-pressed="false">Use</button>
 <button class="chip" type="button" data-tool="cost" aria-pressed="false">Cost</button>
+<button class="chip" type="button" data-tool="remind" aria-pressed="false">Remind</button>
+<button class="chip" type="button" data-tool="backup" aria-pressed="false">Backup</button>
 </div>
 
 <div class="panel form tool" id="tool-report">
 <h3>Read a check report</h3>
-<label>Paste the report from Run the check<textarea id="rep-in" spellcheck="false"></textarea></label>
+<label>Paste the report from Full check<textarea id="rep-in" spellcheck="false"></textarea></label>
 <div class="pair">
 <button class="go" id="rep-go" type="button">Read it</button>
 <button class="go quiet" id="rep-sample" type="button">Try a sample</button>
@@ -286,6 +359,32 @@ __COMMANDS_HTML__
 </div>
 </div>
 
+<div class="panel form tool" id="tool-reply" hidden>
+<h3>Get a reply written, no key needed</h3>
+<p class="lead">Writes a request you paste into your Claude app. It uses your Claude plan, not API credits.</p>
+<label>Paste the chat, newest line last<textarea id="re-in" spellcheck="false"></textarea></label>
+<div class="pair">
+<label>Length limit<select id="re-limit"><option value="0">No limit</option><option value="50">50 characters</option><option value="160">160 characters</option><option value="300">300 characters</option></select></label>
+<label>How it should sound<select id="re-tone"><option>warm and relaxed</option><option>playful, a little teasing</option><option>short and direct</option></select></label>
+</div>
+<label class="tick"><input type="checkbox" id="re-meet">End with one easy plan to meet</label>
+<div class="pair">
+<button class="go" id="re-go" type="button">Write the request</button>
+<button class="go quiet" id="re-sample" type="button">Try a sample</button>
+</div>
+<p class="alert" id="re-alert" role="status" hidden></p>
+<div class="form" id="re-box" hidden>
+<div class="out" id="re-out"></div>
+<div class="pair">
+<button class="go" id="re-copy" type="button">Copy the request</button>
+<a class="go quiet" href="https://claude.ai/new">Open Claude</a>
+</div>
+<p class="said" id="re-said" role="status"></p>
+</div>
+<label>Check a reply's length<textarea id="re-count-in" spellcheck="true"></textarea></label>
+<p class="count" id="re-count" role="status">0 characters</p>
+</div>
+
 <div class="panel form tool" id="tool-usage" hidden>
 <h3>See this month's use</h3>
 <label>Paste what My use printed<textarea id="use-in" spellcheck="false"></textarea></label>
@@ -306,7 +405,7 @@ __COMMANDS_HTML__
 
 <div class="panel form tool" id="tool-cost" hidden>
 <h3>Estimate a month</h3>
-<p class="lead">API use is billed by tokens, apart from a Claude app plan. Enter your prices from the <a href="https://docs.claude.com/en/docs/about-claude/pricing">pricing page</a>.</p>
+<p class="lead">API use is billed by tokens. Enter your prices from the <a href="https://docs.claude.com/en/docs/about-claude/pricing">pricing page</a>.</p>
 <label>Screenshots read each day<input type="number" id="c-shots" inputmode="numeric" min="0" value="5"></label>
 <label class="tick"><input type="checkbox" id="c-drafts">Ask for reply drafts each time</label>
 <div class="pair">
@@ -319,7 +418,7 @@ __COMMANDS_HTML__
 </div>
 <p class="sum" id="c-sum" aria-live="polite"></p>
 <p id="c-detail"></p>
-<div id="c-set" hidden>
+<div class="form" id="c-set" hidden>
 <figure class="chart" id="c-chart-box" style="margin:0">
 <figcaption class="lead">Dollars a month by screenshots a day, at your prices. Tap a bar for its number.</figcaption>
 <svg id="c-chart" viewBox="0 0 320 150" role="group" aria-label="Monthly cost by screenshots a day. Each bar can be tapped."></svg>
@@ -334,6 +433,28 @@ __COMMANDS_HTML__
 </div>
 <p class="lead">4,000 tokens in is what a full iPhone screenshot comes to on Claude Haiku 5.5, by Claude's own size rule. The other number is a guess. After a few reads, <code>python3 ~/Documents/claudekey.py usage</code> shows your real numbers. Put those here.</p>
 </div>
+
+<div class="panel form tool" id="tool-remind" hidden>
+<h3>Put reminders in your calendar</h3>
+<p class="lead">Makes a calendar file on this phone. Open it and tap Add All. The key itself is never in it.</p>
+<label>The day your key expires<input type="date" id="rm-date"></label>
+<label class="tick"><input type="checkbox" id="rm-key" checked>Remind me a week before and on the day</label>
+<label class="tick"><input type="checkbox" id="rm-use" checked>Remind me on the 1st of each month to look at my use</label>
+<p class="note" id="rm-note" role="status"></p>
+<a class="go" id="rm-save" href="#tools" aria-disabled="true">Save the calendar file</a>
+</div>
+
+<div class="panel form tool" id="tool-backup" hidden>
+<h3>Move or clear what this page remembers</h3>
+<p class="lead">Your saved buttons, ticks, last result, theme and text size live only in this browser. Safari and the Home Screen app each keep their own. This text carries them across.</p>
+<button class="go" id="bk-make" type="button">Copy a backup</button>
+<label>Or paste a backup here<textarea id="bk-in" spellcheck="false"></textarea></label>
+<div class="pair">
+<button class="go quiet" id="bk-load" type="button">Bring it back</button>
+<button class="go quiet" id="bk-clear" type="button">Clear this page</button>
+</div>
+<p class="said" id="bk-said" role="status"></p>
+</div>
 </section>
 
 <section class="tab" id="help">
@@ -345,7 +466,7 @@ __COMMANDS_HTML__
 <ul class="found" id="fixes">
 __FIXES_HTML__
 </ul>
-<p class="note" id="fix-none" hidden>Nothing matches. Run the check on the Setup tab and paste the report to Claude.</p>
+<p class="note" id="fix-none" hidden>Nothing matches. Tap Full check on Home and paste the report to Claude.</p>
 
 <h3>Questions</h3>
 <div class="form" id="faq">
@@ -359,33 +480,28 @@ __GLOSS_HTML__
 </dl>
 </details>
 
+<div class="duo">
 <div class="panel">
 <h3>What is kept, and where</h3>
-<p>The key, your own number, your tone notes and your limits are kept only in a-Shell's own folder on this iPhone. The key is sent only to api.anthropic.com. Pictures you read go to Claude's servers and nowhere else. Install all and <code>python3 ~/Documents/claudekey.py get-plus</code> download OCR Plus from this site and send nothing.</p>
-<p>Nothing you type or paste on this page is sent anywhere, and a rule in the page tells the browser to block any attempt. A key pasted here by mistake is removed at once. The only thing the page loads from outside is its fonts, from Google Fonts. Your ticks, saved buttons, theme and text size are kept in this browser only.</p>
+<p>The key, your own number, your tone notes and your limits are kept only in a-Shell's own folder on this iPhone. The key is sent only to api.anthropic.com. Pictures you read go to Claude's servers and nowhere else. Installing downloads both tools from this site and sends nothing.</p>
+<p>When setup ends, a-Shell opens this page with a short result after the # in the address: the version, two counts, and one word each for OCR Plus and the key. It never holds the key, and that part of an address is not sent to any server.</p>
+<p>Nothing you type or paste on this page is sent anywhere, and a rule in the page tells the browser to block any attempt. A key pasted here by mistake is removed at once. The page loads nothing from any other site. Your ticks, last result, saved buttons, theme and text size are kept in this browser only.</p>
 <p><code>python3 ~/Documents/claudekey.py forget</code> removes every key, your number, your notes and your limits from this iPhone.</p>
 </div>
 
 <div class="panel">
 <h3>How it was tested</h3>
 __REPORT_HTML__
-<p>The practice run on your phone repeats __CHECKS__ of those checks with no key and no internet. Nothing here has run on an iPhone yet, so the first practice run on yours is the real test.</p>
-<p>Tool fingerprint (SHA-256): <code>__SHA__</code></p>
+<p>The practice run on your phone repeats __CHECKS__ of those checks with no key and no internet. Nothing here has run on an iPhone yet, so the first tap on yours is the real test.</p>
+<p>Tool version __VERSION__. Fingerprint (SHA-256): <code>__SHA__</code></p>
 <p><a href="https://github.com/ryanhebert0511/h/tree/gh-pages/claudekey">Source and tests</a></p>
+</div>
 </div>
 </section>
 
 </main>
 
 <p id="key-guard" role="alert" hidden></p>
-
-<nav class="tabs" aria-label="Sections">
-<a href="#home" class="on">Home</a>
-<a href="#setup">Setup</a>
-<a href="#commands">Commands</a>
-<a href="#tools">Tools</a>
-<a href="#help">Help</a>
-</nav>
 
 <script id="packed" type="text/plain">__SOURCE_B64__</script>
 <script id="tasks" type="application/json">__TASKS_JSON__</script>
