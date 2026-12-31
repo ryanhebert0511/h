@@ -1,0 +1,49 @@
+{
+ "name": "Probiotic field guide",
+ "short_name": "Probiotics",
+ "description": "Newer probiotic strains: the human evidence, the stores, the prices, a plan and a daily log.",
+ "id": "./",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "lang": "en",
+ "categories": [
+  "health",
+  "shopping"
+ ],
+ "background_color": "#8a1538",
+ "theme_color": "#8a1538",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "My plan",
+   "url": "./#stack"
+  },
+  {
+   "name": "Daily log",
+   "url": "./#log"
+  },
+  {
+   "name": "Stores",
+   "url": "./#stores"
+  }
+ ]
+}
