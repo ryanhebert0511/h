@@ -1,53 +1,56 @@
 # oprun
 
-Runs one Python script in a-Shell on iPhone with a key copied from 1Password.
-The key is kept in memory for that one run. oprun does not print it or write it
-to a file, and it clears the clipboard afterward. The script you run can still
-print or save the key.
+Lends a key you copy in 1Password to one Python script in a-Shell on iPhone, for one run.
+The site is https://ryanhebert0511.github.io/h/oprun/ and it is also a Home Screen app.
 
-Page: https://ryanhebert0511.github.io/h/oprun/
+This is tool version 3.0. It is one file, `oprun.py`, with nothing else to install.
 
-Install, typed or pasted into a-Shell:
+## Install
+
+Tap **Set up oprun** on the site, or paste this line into a-Shell:
 
     curl -fsSL https://ryanhebert0511.github.io/h/oprun/install.sh | sh
 
-Use:
+## Use
 
-    python3 ~/Documents/oprun.py --test ANTHROPIC_API_KEY
-    python3 ~/Documents/oprun.py --check ANTHROPIC_API_KEY
     python3 ~/Documents/oprun.py ANTHROPIC_API_KEY ~/Documents/myscript.py
-    python3 ~/Documents/oprun.py --paste ANTHROPIC_API_KEY ~/Documents/myscript.py
+    python3 ~/Documents/oprun.py --test
+    python3 ~/Documents/oprun.py --ask "Why is the sky blue?"
+    python3 ~/Documents/oprun.py --file notes.txt "Sum this up"
+    python3 ~/Documents/oprun.py --find
+    python3 ~/Documents/oprun.py --selftest
 
-`--test` sends the key to `api.anthropic.com` only and asks for the list of
-models, not for a message. `--check` looks at the shape of the key, offline.
+Run it with no words after it for the whole list.
 
-Copy the key in 1Password first, then start oprun. It uses the copied key right
-away, so nothing is lost if iOS closes a-Shell while you are in 1Password.
+## What it does with a key
 
-Keep the full `~/Documents/` paths: a tapped `ashell:` link starts in another
-folder. The buttons on the page run `cd` first, which goes back to Documents.
+- Reads it from the clipboard, then puts harmless text there in its place.
+- Keeps it in memory for one run. It is not printed, not written to a file and never in a web address.
+- `--test` sends it to the company it belongs to and nowhere else. If more than one company's keys
+  look the same, oprun asks for the name instead of guessing.
+- The script you run can still print or save it.
 
-With `--paste` the key is typed on the screen, and a-Shell saves its screen text
-when you leave it, so oprun clears the screen as soon as it has read the key.
+## Scripts that use Claude's library
 
-Status: tool version 2.1. Tested on Linux only. Not yet run on an iPhone.
+`pip install anthropic` fails in a-Shell, because the library needs compiled parts. When a script that
+oprun runs asks for it, a small stand-in inside `oprun.py` is used. It covers `messages.create`,
+`messages.stream`, `messages.count_tokens`, `models.list` and `models.retrieve`.
 
 ## Files
 
-- `oprun.py`: the tool (standard library only)
-- `install.sh`: the installer the Install button runs. It downloads `oprun.py` and `finish.py` into Documents
-- `finish.py`: checks the download against its fingerprint, tries it, puts it in place, then deletes itself. An older copy stays unless the new one passes
-- `index.html`: the page, with the one-tap buttons and a form that makes a button for your own script
-- `test_oprun.py`: tool tests, with made-up keys and stand-ins for a-Shell's clipboard commands
-- `test_install.py`: installer tests, run under `sh` against a practice server on 127.0.0.1
+| File | What it is |
+| --- | --- |
+| `oprun.py` | The tool |
+| `install.sh`, `finish.py` | The installer: checks the fingerprint, tries the file, keeps your old copy until the new one passes |
+| `index.html`, `sw.js`, `manifest.webmanifest`, `icon-*.png`, `zilla.woff2` | The site and app |
+| `pagedata.py`, `starters/` | The words and ready-made scripts the page shows |
+| `build.py` | Run after any change. Puts the pieces and fingerprints together |
+| `version.json` | The version and fingerprint, for other installers |
+| `test_*.py` | The tests, with made-up keys. `test_page.py` needs Playwright |
 
-## Run the tests
+The heading font is Zilla Slab, under the license in `zilla-license.txt`.
 
-    python3 test_oprun.py
-    python3 test_install.py
+## Tested
 
-## Changing oprun.py
-
-`install.sh` and `index.html` carry the SHA-256 of `oprun.py`. After any change
-to `oprun.py`, update both, or the installer will refuse the download.
-`test_install.py` fails until they match.
+On a computer with Python 3.8 to 3.14, in Safari's engine and in Chrome, and against a-Shell's published
+source code. Not yet on a real iPhone, or with a real working key.

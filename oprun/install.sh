@@ -1,6 +1,6 @@
 #!/bin/sh
 # One-paste install of oprun for a-Shell (free on the App Store).
-# Tap Install on https://ryanhebert0511.github.io/h/oprun/ or paste this line into a-Shell:
+# Tap Set up oprun on https://ryanhebert0511.github.io/h/oprun/ or paste this line into a-Shell:
 #   curl -fsSL https://ryanhebert0511.github.io/h/oprun/install.sh | sh
 #
 # It downloads oprun.py and a small helper into Documents. The helper checks
@@ -12,13 +12,13 @@
 # cd, no pipes, no heredocs, no python3 -c. Python is started on the last line,
 # once sh has read the whole script.
 OP_BASE="${OP_BASE:-https://ryanhebert0511.github.io/h/oprun}"
-OP_SHA="518ea26cc646b325d63d609715ec7b43f6ba28be84dd3b4e34a40ead7ccf6616"
+OP_SHA="70f94161a3b2b166a37d731d2b7f0f831c2d6eaeb0e6b5df862534f221d5ee86"
 OP_DIR="$HOME/Documents"
 op_ok=0
 if [ ! -d "$OP_DIR" ]; then
   OP_DIR="$HOME"
 fi
-echo "Downloading oprun 2.1 ..."
+echo "Downloading oprun 3.0 ..."
 rm -f "$OP_DIR/oprun.new" "$OP_DIR/oprun-finish.py"
 # What counts is that a file arrived, not curl's exit code: some a-Shell versions
 # share one exit code between commands that run at the same time, as these do.

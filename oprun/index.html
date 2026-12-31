@@ -2,199 +2,962 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>oprun: use a 1Password key in a-Shell</title>
-<meta name="description" content="oprun runs one Python script in a-Shell on iPhone with a key you copy from 1Password. The key is not printed or saved. One-tap install.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-y5oyIuN7aSh+VvCkTWcTh87PAH+HtYY64DjfRvty0Gs='; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<title>oprun: lend a 1Password key to a script on iPhone</title>
+<meta name="description" content="Copy a key in 1Password, tap once, and oprun hands it to one Python script in a-Shell for one run. Tests keys from 16 companies, asks Claude, and works offline.">
+<meta name="theme-color" content="#dbe5e1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1613" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="oprun">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png" type="image/png">
 <style>
-:root{color-scheme:light dark;--paper:#eef0ea;--card:#fbfcf9;--ink:#14222a;--muted:#53626a;--line:#cdd5cf;--brass:#8f6210;--on-brass:#fff;--steel:#1d5a88;--good:#1a6f49;--warn:#8f5200;--term:#101a20;--term-ink:#d9e5de;--code:#e3e8e2}
-@media (prefers-color-scheme:dark){:root{--paper:#0d1418;--card:#151e24;--ink:#e5ece7;--muted:#9aaaa6;--line:#28353c;--brass:#e2b65a;--on-brass:#1b1403;--steel:#86bce6;--good:#67d49e;--warn:#f1b55f;--term:#070c0f;--term-ink:#d9e5de;--code:#1c272e}}
+@font-face{font-family:Zilla;src:url(zilla.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{color-scheme:light dark;--wall:#dbe5e1;--sheet:#f4f8f6;--ink:#10241d;--soft:#47605a;--line:#b6c7c1;--board:#17473a;--groove:#123a2f;--on-board:#eaf3ef;--brass:#dcb04c;--brass-deep:#a87a18;--on-brass:#1d1502;--act:#17473a;--on-act:#fff;--link:#0b5f51;--good:#13693f;--bad:#a32b1f;--warn:#7d4e00;--term:#0d1f19;--term-ink:#d5e8df;--fill:#e7eeeb}
+:root[data-look=dark]{color-scheme:dark;--wall:#0c1613;--sheet:#14221d;--ink:#e2eee9;--soft:#9db5ad;--line:#2f453d;--board:#1a4a3c;--groove:#153e32;--on-board:#eaf3ef;--brass:#dcb04c;--brass-deep:#e4c069;--act:#dcb04c;--on-act:#1d1502;--link:#7fd3bf;--good:#6fd6a0;--bad:#ff9c8e;--warn:#f0bd63;--term:#060d0b;--term-ink:#d5e8df;--fill:#1c2e27}
+@media (prefers-color-scheme:dark){:root:not([data-look=light]){color-scheme:dark;--wall:#0c1613;--sheet:#14221d;--ink:#e2eee9;--soft:#9db5ad;--line:#2f453d;--board:#1a4a3c;--groove:#153e32;--on-board:#eaf3ef;--brass:#dcb04c;--brass-deep:#e4c069;--act:#dcb04c;--on-act:#1d1502;--link:#7fd3bf;--good:#6fd6a0;--bad:#ff9c8e;--warn:#f0bd63;--term:#060d0b;--term-ink:#d5e8df;--fill:#1c2e27}}
+:root[data-look=light]{color-scheme:light}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
-main{max-width:42rem;margin:0 auto;padding:1.25rem 1rem 3rem}
-h1{font-size:1.9rem;line-height:1.15;margin:.4rem 0 .5rem;letter-spacing:-.01em;text-wrap:balance}
-h2{font-size:1.2rem;margin:0 0 .5rem}
-p{margin:.5rem 0}
-a{color:var(--steel)}
-.tag{display:inline-block;font-size:.85rem;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:.15rem .7rem}
-.lead{font-size:1.1rem;color:var(--muted)}
-section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem;margin:1rem 0}
-.step{display:flex;gap:.75rem;align-items:flex-start}
-.num{flex:none;width:1.9rem;height:1.9rem;border-radius:50%;background:var(--brass);color:var(--on-brass);font-weight:700;display:grid;place-items:center}
-.step>div{flex:1;min-width:0}
-.btn{display:block;width:100%;text-align:center;text-decoration:none;font:inherit;font-weight:700;border:0;border-radius:12px;padding:.8rem 1rem;margin:.6rem 0 .4rem;background:var(--brass);color:var(--on-brass);cursor:pointer}
-.btn.quiet{background:transparent;color:var(--steel);border:1px solid var(--line);font-weight:600}
-.btn:focus-visible,a:focus-visible{outline:3px solid var(--steel);outline-offset:2px}
-pre{margin:.5rem 0;background:var(--term);color:var(--term-ink);border-radius:10px;padding:.75rem;overflow-x:auto;font:.86rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-pre:has(code:empty){display:none}
-.nb{white-space:nowrap}
-code{font:.9em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);border-radius:5px;padding:.05rem .3rem}
+html{font-size:106.25%;-webkit-text-size-adjust:100%;scroll-padding:4.5rem 0 6rem}
+html[data-size=big]{font-size:122%}
+html[data-size=huge]{font-size:142%}
+body{margin:0;background:var(--wall);color:var(--ink);font:1rem/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:0 env(safe-area-inset-right) calc(5.2rem + env(safe-area-inset-bottom)) env(safe-area-inset-left);overflow-wrap:break-word}
+[hidden]{display:none!important}
+h1,h2,.name{font-family:Zilla,Rockwell,"Roboto Slab",Georgia,serif;font-weight:700;line-height:1.14;text-wrap:balance}
+h1{font-size:2.05rem;margin:.3rem 0 .5rem;letter-spacing:-.012em}
+h2{font-size:1.4rem;margin:2.1rem 0 .4rem}
+h2.third{font:600 1.02rem/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:1.2rem 0 .2rem}
+p{margin:.45rem 0;max-width:62ch}
+a{color:var(--link);text-underline-offset:.16em}
+small,.small{font-size:.88rem;color:var(--soft)}
+main,.top>div{max-width:43rem;margin:0 auto;padding:0 1.05rem}
+.top{position:sticky;top:0;z-index:5;background:var(--wall);padding-top:env(safe-area-inset-top);border-bottom:1px solid var(--line)}
+.top>div{display:flex;align-items:center;justify-content:space-between;min-height:3.2rem}
+.brand{font:700 1.3rem Zilla,Rockwell,Georgia,serif;color:var(--ink);text-decoration:none}
+button,.btn,input,textarea,select{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:2.9rem;padding:.55rem 1.05rem;border:1px solid var(--line);border-radius:.55rem;background:var(--sheet);color:var(--link);font-weight:600;text-decoration:none;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.btn:active{transform:translateY(1px)}
+.btn.main{background:var(--act);border-color:var(--act);color:var(--on-act)}
+.btn.brass{background:var(--brass);border-color:var(--brass);color:var(--on-brass);width:100%;min-height:3.5rem;font-size:1.12rem;font-weight:700}
+.btn.wide{width:100%}
+.btn.plain{background:none;border-color:transparent;padding-inline:.4rem}
+.btn[aria-disabled=true]{background:var(--fill);border-color:var(--line);color:var(--soft);pointer-events:none}
+.row{display:flex;flex-wrap:wrap;gap:.55rem;margin:.6rem 0}
+.row>.btn{flex:1 1 9rem}
+:focus-visible{outline:3px solid var(--brass-deep);outline-offset:2px;border-radius:.3rem}
+.board{background:var(--board) repeating-linear-gradient(var(--board) 0 2.35rem,var(--groove) 2.35rem calc(2.35rem + 2px));color:var(--on-board);border-radius:.4rem;padding:1rem;margin:1rem 0 .6rem;border-bottom:5px solid var(--groove)}
+.board p{color:var(--on-board)}
+.rack{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(6.1rem,1fr));gap:1rem .8rem;margin:.2rem 0 1.1rem;padding:0}
+.rack li{padding-top:.95rem;position:relative}
+.rack li::before{content:"";position:absolute;top:0;left:50%;width:.62rem;height:.62rem;margin-left:-.31rem;border-radius:50%;background:var(--brass);box-shadow:0 .1rem 0 var(--groove)}
+.rack li::after{content:"";position:absolute;top:.5rem;left:50%;width:2px;height:.95rem;margin-left:-1px;background:var(--brass)}
+.tag{display:block;width:100%;min-height:5.4rem;border:0;cursor:pointer;text-decoration:none;text-align:center;background:var(--brass);color:var(--on-brass);border-radius:1.15rem 1.15rem .45rem .45rem;padding:1.25rem .35rem .5rem;position:relative;transform-origin:50% -.6rem}
+.tag::before{content:"";position:absolute;top:.4rem;left:50%;width:.58rem;height:.58rem;margin-left:-.29rem;border-radius:50%;background:var(--board)}
+.tag .name{display:block;font-size:1rem}
+.tag .how{display:block;font-size:.78rem;line-height:1.25;margin-top:.15rem}
+.tag.add{background:transparent;color:var(--on-board);border:2px dashed var(--brass)}
+.tag.add::before{background:var(--brass)}
+.swing{animation:swing .9s ease-out}
+@keyframes swing{0%{transform:rotate(0)}25%{transform:rotate(7deg)}50%{transform:rotate(-5deg)}75%{transform:rotate(2deg)}100%{transform:rotate(0)}}
+.said{background:var(--sheet);border-left:5px solid var(--soft);padding:.7rem .9rem;margin:.8rem 0;border-radius:0 .4rem .4rem 0}
+.said.good{border-color:var(--good)}.said.bad{border-color:var(--bad)}.said.warn{border-color:var(--warn)}
+.said.good,.said.bad,.said.warn{color:var(--ink)}.said p:first-child{margin-top:0;font-weight:600}.said.good p:first-child{color:var(--good)}.said.bad p:first-child{color:var(--bad)}.said.warn p:first-child{color:var(--warn)}.said p:last-child{margin-bottom:0}
+.list{list-style:none;margin:.5rem 0;padding:0;border-top:1px solid var(--line)}
+.list>li{border-bottom:1px solid var(--line);padding:.7rem 0}
+.todo>li{display:grid;grid-template-columns:1.7rem 1fr auto;gap:.6rem;align-items:center;min-height:3.1rem}
+.mark{width:1.45rem;height:1.45rem;border-radius:50%;border:2px solid var(--soft);display:grid;place-items:center;font-size:.85rem;font-weight:700;color:transparent}
+.done .mark{background:var(--good);border-color:var(--good);color:var(--sheet)}
+.run{display:grid;grid-template-columns:1fr auto;gap:.5rem;align-items:center}
+.run .btn.main{justify-content:flex-start;text-align:left;width:100%}
+details.fold{border-bottom:1px solid var(--line)}
+details.fold:first-of-type{border-top:1px solid var(--line)}
+details.fold>summary{list-style:none;cursor:pointer;padding:.85rem 1.8rem .85rem 0;position:relative;font-weight:600}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::after{content:"";position:absolute;right:.4rem;top:1.35rem;width:.55rem;height:.55rem;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}
+details.fold[open]>summary::after{transform:rotate(225deg);top:1.6rem}
+details.fold>summary small{display:block;font-weight:400}
+.in{padding:0 0 1.1rem}
+label{display:block;font-weight:600;margin:.8rem 0 .2rem}
+input:not([type=checkbox]):not([type=radio]),textarea,select{width:100%;min-height:2.9rem;border:1px solid var(--soft);border-radius:.45rem;background:var(--sheet);color:var(--ink);padding:.6rem .7rem;font-size:max(1rem,16px)}
+textarea{min-height:7rem;resize:vertical;line-height:1.4}
+.code,input.code,textarea.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+textarea.code{font-size:max(.92rem,16px)}
+.check{display:flex;gap:.6rem;align-items:center;font-weight:400;min-height:2.75rem;margin:.3rem 0}
+.check input{width:1.35rem;height:1.35rem;flex:none;accent-color:var(--act)}
+pre{background:var(--term);color:var(--term-ink);border-radius:.45rem;padding:.7rem .8rem;margin:.5rem 0;white-space:pre-wrap;overflow-wrap:anywhere;font:.86rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:26rem;overflow:auto}
+code{font:.92em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--fill);border-radius:.25rem;padding:.05rem .28rem;overflow-wrap:anywhere}
 pre code{background:none;padding:0;font-size:1em}
-ul{margin:.4rem 0;padding-left:1.2rem}
-li{margin:.3rem 0}
-.note{color:var(--muted);font-size:.92rem}
-.warn{border-left:4px solid var(--warn);padding-left:.75rem}
-.fp{word-break:break-all;font:.8rem ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
-label{display:block;font-weight:600;margin:.8rem 0 .25rem}
-input{width:100%;font:1rem ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);background:var(--paper);border:1px solid var(--muted);border-radius:10px;padding:.7rem .75rem;min-height:44px}
-input:focus-visible{outline:3px solid var(--steel);outline-offset:1px}
-.bad{color:var(--warn);font-size:.92rem;min-height:1.4em}
-.btn[aria-disabled="true"],.btn:disabled{opacity:.5;pointer-events:none}
-#said,.said{min-height:1.4em;color:var(--good);font-size:.92rem}
-footer{color:var(--muted);font-size:.9rem;margin-top:1.5rem}
+.bad{color:var(--bad)}.good{color:var(--good)}.warn{color:var(--warn)}
+.why{min-height:1.5em;font-size:.92rem}
+ul.plain,ol.plain{padding-left:1.25rem;margin:.4rem 0}
+ul.plain li,ol.plain li{margin:.35rem 0;max-width:62ch}
+.tabs{position:fixed;z-index:6;left:0;right:0;bottom:0;background:var(--sheet);border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.tabs>div{display:grid;grid-template-columns:repeat(4,1fr);max-width:43rem;margin:0 auto}
+.tabs a{display:grid;justify-items:center;gap:.1rem;padding:.5rem .2rem .45rem;min-height:3.4rem;text-decoration:none;color:var(--soft);font-size:.8rem;border-top:3px solid transparent}
+.tabs a[aria-current]{color:var(--ink);font-weight:700;border-top-color:var(--brass-deep)}
+.tabs svg{width:1.5rem;height:1.5rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.toast{position:fixed;z-index:9;left:50%;bottom:calc(4.6rem + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(92vw,30rem);background:var(--ink);color:var(--wall);border-radius:.5rem;padding:.6rem .9rem;display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+.toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;min-height:2.75rem;padding:0 .5rem;cursor:pointer}
+dialog{border:1px solid var(--line);border-radius:.6rem;background:var(--wall);color:var(--ink);width:min(94vw,38rem);max-height:86vh;padding:1rem;margin:auto;overflow:auto}
+dialog h2{margin-top:.2rem}
+dialog::backdrop{background:rgba(4,14,11,.55)}
+.hits button{width:100%;text-align:left;background:none;border:0;padding:.65rem .2rem;min-height:2.9rem;cursor:pointer}
+.hits small{display:block}
+.seg{display:flex;border:1px solid var(--soft);border-radius:.5rem;overflow:hidden;margin:.3rem 0 .8rem}
+.seg label{flex:1;margin:0;font-weight:500;text-align:center;position:relative}
+.seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.seg span{display:block;padding:.65rem .3rem}
+.seg input:checked+span{background:var(--act);color:var(--on-act);font-weight:700}
+.seg input:focus-visible+span{outline:3px solid var(--brass-deep);outline-offset:-3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.fp{overflow-wrap:anywhere;font:.8rem ui-monospace,Menlo,monospace}
+footer{margin:2.5rem 0 1rem;color:var(--soft);font-size:.9rem}
+@media (min-width:60rem){.split{display:grid;grid-template-columns:1fr 1fr;gap:0 2rem}main,.top>div,.tabs>div{max-width:56rem}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media print{.tabs,.top,.toast,.btn{display:none}}
 </style>
 </head>
 <body>
-<main>
-<span class="tag">oprun 2.1. Tested on a computer, not yet on an iPhone.</span>
-<h1>Use a key from 1Password in a-Shell without saving it</h1>
-<p class="lead">oprun hands a key you copy in 1Password to one Python script, for one run. It does not print the key or write it to a file, and it clears the clipboard afterward.</p>
+<header class="top"><div>
+<a class="brand" href="#home">oprun</a>
+<button class="btn plain" type="button" id="find">Search</button>
+</div></header>
+<main id="main" tabindex="-1">
 
-<section aria-labelledby="s1">
-<div class="step"><span class="num" aria-hidden="true">1</span><div>
-<h2 id="s1">Install</h2>
-<p>On your iPhone, with <a href="https://apps.apple.com/app/id1473805438">a-Shell</a> installed, tap the button. a-Shell opens and installs oprun by itself.</p>
-<a class="btn" id="install" href="ashell:cd%0Acurl%20-fsSL%20https%3A%2F%2Fryanhebert0511.github.io%2Fh%2Foprun%2Finstall.sh%20%7C%20sh">Install oprun in a-Shell</a>
-<p class="note">If the button does nothing, open this page in Safari and tap it there, or copy this line and paste it into a-Shell:</p>
+<section id="home" data-tab>
+<h1>Lend a key to a script, for one run</h1>
+<p id="lead">Copy a key in 1Password, tap once, and oprun hands it to your Python script in <a href="https://apps.apple.com/app/id1473805438">a-Shell</a>. The key is never saved.</p>
+<div id="news"></div>
+<div class="board">
+<ul class="rack" id="rack" aria-label="Your keys"></ul>
+<a class="btn brass" id="setup" href="ashell:cd%0Acurl%20-fsSL%20https%3A%2F%2Fryanhebert0511.github.io%2Fh%2Foprun%2Finstall.sh%20%7C%20sh%0Apython3%20~%2FDocuments%2Foprun.py%20--back%20--setup">Set up oprun</a>
+<p class="small" id="setupnote">One tap installs it, checks it, tests the key you copied and brings you back here. Tap <b>Allow Paste</b> if iOS asks. No key copied yet? That's fine.</p>
+</div>
+<p><button class="btn wide" type="button" id="bring">Bring in the result</button></p>
+
+<div class="split"><div>
+<h2 id="h-todo">Getting ready</h2>
+<ol class="list todo" id="todo"></ol>
+</div><div>
+<h2 id="h-runs">Your buttons</h2>
+<p class="small" id="norun">None yet. <a href="#scripts">Find your scripts</a> and each one gets a button here.</p>
+<ul class="list" id="runs"></ul>
+</div></div>
+
+<h2 id="h-ask">Ask Claude</h2>
+<p class="small">Copy your Claude key first. a-Shell opens, Claude answers there, and you can keep talking. This uses your credit.</p>
+<label for="q">Your question</label>
+<textarea id="q" data-keep rows="3" placeholder="What should I check before I sign a lease?"></textarea>
+<label for="qfile">A file to ask about, if you like</label>
+<input id="qfile" class="code" data-keep autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="notes.txt">
+<p class="small">Text, PDF, JPG, PNG, GIF or WebP, saved in Files, On My iPhone, a-Shell.</p>
+<p class="why bad" id="qwhy" role="status"></p>
+<a class="btn main wide" id="qgo" aria-disabled="true">Ask in a-Shell</a>
+
+<h2 id="h-log">Recent results</h2>
+<ul class="list" id="log"></ul>
+</section>
+
+<section id="scripts" data-tab hidden>
+<h1>Scripts</h1>
+<p>Every script here runs with a copied key. Copy the key first, then tap.</p>
+<a class="btn main wide" id="findscripts">Find my scripts</a>
+<p class="small">oprun looks through a-Shell's Documents folder, works out which key each script wants, and brings the list back here.</p>
+<ul class="list" id="found"></ul>
+
+<details class="fold" id="maker"><summary>Make a button<small>One tap runs a script with its key</small></summary><div class="in">
+<label for="rname">What the button says</label>
+<input id="rname" data-keep autocomplete="off" placeholder="Morning report">
+<label for="rkey">Name of the key</label>
+<input id="rkey" class="code" data-keep list="keynames" value="ANTHROPIC_API_KEY" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+<datalist id="keynames"></datalist>
+<label for="rfile">Script</label>
+<input id="rfile" class="code" data-keep autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="myscript.py">
+<label for="rargs">Words after it, if it takes any</label>
+<input id="rargs" class="code" data-keep autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">
+<label class="check"><input type="checkbox" id="rhand" data-keep> Paste the key by hand each time</label>
+<p class="why bad" id="rwhy" role="status"></p>
+<pre hidden><code id="rshow"></code></pre>
+<div class="row"><a class="btn" id="rtry" aria-disabled="true">Run it now</a><button class="btn main" type="button" id="rsave">Save the button</button></div>
+</div></details>
+
+<details class="fold" id="checker"><summary>Check a script<small>Finds keys written in it, and parts an iPhone can't run</small></summary><div class="in">
+<p class="small">Paste any Python script. It stays on this page and is not sent anywhere.</p>
+<label for="code">The script</label>
+<textarea id="code" class="code" rows="8" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>
+<ul class="list" id="codesays"></ul>
+<label for="codename">Save it as</label>
+<input id="codename" class="code" data-keep value="myscript.py" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">
+<p class="why bad" id="codewhy" role="status"></p>
+<div class="row"><button class="btn" type="button" id="codefix" hidden>Take the key out</button><button class="btn main" type="button" id="codesave">Save it in a-Shell</button></div>
+<p class="small">Saving copies the script, opens a-Shell and writes the file there. If a script with that name is there already, the old one is kept as a .old file.</p>
+</div></details>
+
+<details class="fold" id="starters"><summary>Ready-made scripts<small>Save one with a tap, then run it from a button</small></summary><div class="in" id="starterlist"></div></details>
+
+<details class="fold" id="shortcut"><summary>Run one from the Home Screen<small>With Apple's Shortcuts app</small></summary><div class="in">
+<ol class="plain"><li>Tap <b>Copy link</b> on one of your buttons.</li><li>In Shortcuts, make a shortcut with one action, <b>Open URLs</b>, and paste the link into it.</li><li>Choose <b>Add to Home Screen</b>.</li></ol>
+<p class="small">Copy the key first each time, as with the button here.</p>
+</div></details>
+</section>
+
+<section id="keys" data-tab hidden>
+<h1>Keys</h1>
+<p>oprun can test keys from 16 companies. The test sends the key to that company only and is free. This page never holds a key: if you paste one into a box here, it is wiped.</p>
+<a class="btn main wide" id="testany">Test the copied key</a>
+<p class="small">oprun works out whose key it is. If more than one company's keys look like that, it asks for the name instead of guessing.</p>
+<ul class="list" id="shelf"></ul>
+<h2 id="h-own">A key that is not listed</h2>
+<label for="ownname">Its name in your script</label>
+<input id="ownname" class="code" data-keep autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="MY_SERVICE_KEY">
+<p class="why bad" id="ownwhy" role="status"></p>
+<button class="btn" type="button" id="ownadd">Add it to the board</button>
+
+<h2>Keep keys safe</h2>
+<details class="fold" id="leaks"><summary>Find keys in text<small>Before you share a file, a chat or a screenshot's text</small></summary><div class="in">
+<p class="small">Paste anything. Keys are found and hidden on this page. Nothing is sent or saved.</p>
+<label for="leak">Text to look through</label>
+<textarea id="leak" class="code" rows="7" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>
+<div id="leaksays" role="status"></div>
+</div></details>
+<details class="fold" id="pin"><summary>One tap to copy in 1Password<small>Pin the key so it is always at hand</small></summary><div class="in">
+<ol class="plain"><li>In 1Password, open the key.</li><li>Touch and hold its field, then choose <b>Pin to Home</b>.</li><li>From then on, tap it on 1Password's Home tab to copy it.</li></ol>
+<p class="small"><a href="https://support.1password.com/copy-passwords">1Password's own steps</a>. 1Password clears what you copied after 90 seconds, unless you turn that off. If oprun says there is no text to use, copy the key again.</p>
+<p><a class="btn" href="onepassword://">Open 1Password</a></p>
+</div></details>
+<details class="fold" id="paste"><summary>Fewer Allow Paste questions<small>A setting, and what it costs</small></summary><div class="in">
+<p>After iOS has asked once: Settings, Apps, a-Shell, Paste from Other Apps, <b>Allow</b>.</p>
+<p>The trade-off is that every script in a-Shell can then read your clipboard without asking.</p>
+</div></details>
+<details class="fold" id="leaked"><summary>A key got out<small>What to do, in order</small></summary><div class="in">
+<ol class="plain"><li>Make a new key at the company. Each key above has a link to the right page.</li><li>Put the new one in 1Password.</li><li>Delete the old key at the company. Until then it still works for whoever has it.</li><li>Look at the account's usage for anything you did not do.</li></ol>
+</div></details>
+</section>
+
+<section id="help" data-tab hidden>
+<h1>Help</h1>
+<h2 id="h-fix">What did a-Shell say?</h2>
+<label for="err">Paste or type the message</label>
+<textarea id="err" class="code" data-keep rows="3" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="No module named 'anthropic'"></textarea>
+<div id="fixes" role="status"></div>
+<h2>Guides</h2>
+<details class="fold" id="homescreen"><summary>Add this to your Home Screen<small>It opens like an app, with no signal too</small></summary><div class="in">
+<p><button class="btn main" type="button" id="native" hidden>Install the app</button></p>
+<ol class="plain"><li>Open this page in Safari.</li><li>Tap the Share button. If you don't see it, tap the three dots first.</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>
+<p class="small">The app keeps its own list of buttons, separate from Safari's. To bring yours along, use <a href="#backup">Back up</a> here and restore it in the app. In the app, results come back when you tap <b>Bring in the result</b>.</p>
+</div></details>
+<details class="fold" id="how"><summary>How it works<small>And what it can't do</small></summary><div class="in">
+<ul class="plain"><li>oprun reads the key from the clipboard, then puts harmless text there in its place.</li><li>The key stays in memory for one run and is taken back at the end.</li><li>It does not print the key or write it to a file. The script you run can still do either, so <a href="#checker">check scripts</a> you did not write.</li><li>If you type or paste a key by hand, oprun clears the screen, because a-Shell saves what is on it.</li><li>Results come back in this page's address after a # sign, as names and one word, such as <code>works</code>. Your browser does not send that part to any website.</li><li>This page keeps your buttons and results on this iPhone only.</li></ul>
+</div></details>
+<details class="fold" id="library"><summary>Scripts that use Claude's library<small>What works without installing it</small></summary><div class="in">
+<p>Claude's Python library needs parts that have no iPhone version, so <code>pip install anthropic</code> fails in a-Shell. When a script asks for it, oprun steps in with a small stand-in of its own.</p>
+<p>It covers <code>messages.create</code>, <code>messages.stream</code>, <code>messages.count_tokens</code>, <code>models.list</code> and <code>models.retrieve</code>, with the library's own error names and retries. It does not cover async scripts, batches, files, Bedrock or Vertex, and says so if a script asks for them.</p>
+<p>It is there only for scripts that oprun runs.</p>
+</div></details>
+<details class="fold" id="commands"><summary>a-Shell commands<small>The ones worth knowing</small></summary><div class="in"><ul class="list" id="cmds"></ul></div></details>
+<details class="fold" id="oneline"><summary>Install again, or by hand<small>With a button, or one line to paste into a-Shell</small></summary><div class="in">
+<p><a class="btn main wide" id="again" href="ashell:cd%0Acurl%20-fsSL%20https%3A%2F%2Fryanhebert0511.github.io%2Fh%2Foprun%2Finstall.sh%20%7C%20sh">Set up again</a></p>
+<p class="small">Safe to tap at any time. Your scripts are not touched.</p>
 <pre><code id="line">curl -fsSL https://ryanhebert0511.github.io/h/oprun/install.sh | sh</code></pre>
-<button class="btn quiet" type="button" data-copy="line">Copy the line</button>
-<p id="said" role="status" aria-live="polite"></p>
-<p class="note">Look for the line <code>oprun 2.1 is installed</code>, or <code>oprun 2.1 is updated</code> if you had it already. A few tips print below it. If you don't see that line, tap again. Your old copy is safe until a new one has passed.</p>
-</div></div>
+<button class="btn" type="button" data-copy="line">Copy the line</button>
+<p>If a-Shell answers <code>Not an actual shell</code>, update a-Shell, or use this line. It skips the fingerprint check:</p>
+<pre><code id="line2">curl -fsSL https://ryanhebert0511.github.io/h/oprun/oprun.py -o ~/Documents/oprun.py</code></pre>
+<button class="btn" type="button" data-copy="line2">Copy this line</button>
+<h2 class="third">oprun and your other tools in one tap</h2>
+<p><a class="btn wide" href="ashell:cd%0Acurl%20-fsSL%20https%3A%2F%2Fryanhebert0511.github.io%2Fh%2Ftackle%2Finstall.sh%20%7C%20sh">Install everything</a></p>
+<p class="small">This installs Tackle Box: oprun, Reply Desk, the picture reader, the key keeper, siri_find and Deal Desk. It takes a few minutes, tests each one and ends with one result. <a href="../tackle/">See more about it</a>.</p>
+</div></details>
+<details class="fold" id="remove"><summary>Remove oprun<small>From a-Shell and from this page</small></summary><div class="in">
+<p><a class="btn" href="ashell:cd%0Arm%20~%2FDocuments%2Foprun.py">Delete it from a-Shell</a></p>
+<p><button class="btn" type="button" id="wipe">Clear this page's buttons and results</button></p>
+</div></details>
+<h2>This page</h2>
+<div id="look"><p class="small" id="looklabel">Colors</p>
+<div class="seg" role="radiogroup" aria-labelledby="looklabel"><label><input type="radio" name="look" value="auto" checked><span>Match iPhone</span></label><label><input type="radio" name="look" value="light"><span>Light</span></label><label><input type="radio" name="look" value="dark"><span>Dark</span></label></div>
+<p class="small" id="sizelabel">Text size</p>
+<div class="seg" role="radiogroup" aria-labelledby="sizelabel"><label><input type="radio" name="size" value="normal" checked><span>Normal</span></label><label><input type="radio" name="size" value="big"><span>Big</span></label><label><input type="radio" name="size" value="huge"><span>Huge</span></label></div>
+<label class="check"><input type="checkbox" id="comeback" checked> Come back to this page after a test</label></div>
+<details class="fold" id="backup"><summary>Back up and restore<small>Move your buttons to the app or a new iPhone</small></summary><div class="in">
+<p>The backup holds buttons, key names, links and results. It never holds a key.</p>
+<div class="row"><button class="btn main" type="button" id="bcopy">Copy the backup</button><button class="btn" type="button" id="bsave">Save it as a file</button></div>
+<label for="btext">Paste a backup here</label>
+<textarea id="btext" class="code" rows="3" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>
+<label for="bfile">Or choose the file</label>
+<input type="file" id="bfile" accept=".json,application/json,text/plain">
+<p class="why" id="bwhy" role="status"></p>
+<button class="btn" type="button" id="brestore">Restore</button>
+</div></details>
+<details class="fold" id="files"><summary>Files and fingerprint<small>Check that nothing was changed on the way</small></summary><div class="in">
+<p><button class="btn" type="button" id="fpgo">Check the published files now</button></p>
+<p class="why" id="fpsays" role="status"></p>
+<p class="small">Fingerprint (SHA-256) of oprun.py. The installer refuses any other file.</p>
+<p class="fp" id="fp">70f94161a3b2b166a37d731d2b7f0f831c2d6eaeb0e6b5df862534f221d5ee86</p>
+<ul class="plain"><li><a href="oprun.py">oprun.py</a>, the tool. One file, nothing else to install.</li><li><a href="install.sh">install.sh</a> and <a href="finish.py">finish.py</a>, the installer. Your old copy stays until the new one has passed.</li><li><a href="test_oprun.py">test_oprun.py</a>, <a href="test_extras.py">test_extras.py</a>, <a href="test_install.py">test_install.py</a> and <a href="test_page.py">test_page.py</a>, the tests. They use made-up keys.</li></ul>
+</div></details>
+<details class="fold" id="tested"><summary>What has been tested<small>And what has not</small></summary><div class="in">
+<ul class="plain"><li>Tested on a computer, against a-Shell's published source code and in Safari's engine.</li><li>Not yet run on a real iPhone, or with a real working key.</li><li>With made-up keys, 15 of the 16 companies refused them the way oprun expects. GitHub could not be checked from the test computer.</li><li>The stand-in for Claude's library was compared with the real one, version 2.25.0, on 42 small scripts. One differs, in the wording of a dropped-connection message.</li></ul>
+</div></details>
+<footer><p>oprun <span id="ver">3.0</span>. This page loads nothing from other sites and has no tracking. <a href="../">All tools on this site</a></p></footer>
 </section>
-
-<section aria-labelledby="s2">
-<div class="step"><span class="num" aria-hidden="true">2</span><div>
-<h2 id="s2">Test your Claude key</h2>
-<ol>
-<li>In 1Password, copy your Claude key.</li>
-<li>Come back here within 90 seconds and tap the button. Tap <b>Allow Paste</b> if iOS asks.</li>
-</ol>
-<a class="btn" id="test" href="ashell:cd%0Apython3%20~%2FDocuments%2Foprun.py%20--test%20ANTHROPIC_API_KEY">Test the key</a>
-<p class="note">A good result says <code>The key works</code>. oprun sends the key to Claude's own servers only, asks for the list of models and sends no message. It does not check how much credit the account has.</p>
-<a class="btn quiet" id="check" href="ashell:cd%0Apython3%20~%2FDocuments%2Foprun.py%20--check%20ANTHROPIC_API_KEY">Check its shape only, without internet</a>
-<p class="note">A good result says <code>ANTHROPIC_API_KEY looks right</code>.</p>
-<p>Or type one of these:</p>
-<pre><code>python3 ~/Documents/oprun.py <span class="nb">--test</span> ANTHROPIC_API_KEY</code></pre>
-<pre><code>python3 ~/Documents/oprun.py <span class="nb">--check</span> ANTHROPIC_API_KEY</code></pre>
-</div></div>
-</section>
-
-<section aria-labelledby="s3">
-<div class="step"><span class="num" aria-hidden="true">3</span><div>
-<h2 id="s3">Run your own script with a key</h2>
-<p>Save the script in a-Shell's folder (Files, On My iPhone, a-Shell). Fill in these two boxes to make its button. Copy the key first each time, then tap.</p>
-<label for="key">Name of the key</label>
-<input id="key" value="ANTHROPIC_API_KEY" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
-<label for="file">Script, plus any words after it</label>
-<input id="file" value="myscript.py" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false">
-<p id="why" class="bad" role="status" aria-live="polite"></p>
-<a class="btn" id="mine" href="ashell:cd%0Apython3%20~%2FDocuments%2Foprun.py%20ANTHROPIC_API_KEY%20~%2FDocuments%2Fmyscript.py">Run it in a-Shell</a>
-<pre><code id="minelink">ashell:cd%0Apython3%20~%2FDocuments%2Foprun.py%20ANTHROPIC_API_KEY%20~%2FDocuments%2Fmyscript.py</code></pre>
-<button class="btn quiet" type="button" id="minecopy" data-copy="minelink" data-said="said3" data-into="a Shortcuts Open URLs action">Copy this button's link</button>
-<p id="said3" class="said" role="status" aria-live="polite"></p>
-<p>Or type it:</p>
-<pre><code>python3 ~/Documents/oprun.py ANTHROPIC_API_KEY ~/Documents/myscript.py</code></pre>
-<p>It works for other keys too. Change the name:</p>
-<pre><code>python3 ~/Documents/oprun.py RESEND_API_KEY ~/Documents/myscript.py</code></pre>
-<p class="note">If a-Shell cannot read the clipboard, add <code>--paste</code> right after <code>oprun.py</code> and paste the key by hand. a-Shell saves its screen text when you leave it, so oprun clears the screen as soon as it has read the key. The up arrow may still bring the key back until you close a-Shell.</p>
-</div></div>
-</section>
-
-<section aria-labelledby="s6">
-<h2 id="s6">Make it quicker</h2>
-<ul>
-<li><b>One-tap copy in 1Password.</b> Open the key, touch and hold its field and choose <b>Pin to Home</b>. After that you copy it from 1Password's Home tab. (<a href="https://support.1password.com/copy-passwords">1Password's steps</a>)</li>
-<li><b>90 seconds.</b> 1Password clears what you copied after that, unless you turn it off. If oprun says there is no text to use, copy the key again.</li>
-<li><b>Fewer Allow Paste questions.</b> After iOS has asked once: Settings, Apps, a-Shell, Paste from Other Apps, <b>Allow</b>. The trade-off is that any a-Shell script can then read your clipboard without asking.</li>
-<li><b>A Home Screen button.</b> In Apple's Shortcuts app, make a shortcut with one <b>Open URLs</b> action, paste a link into it, then choose <b>Add to Home Screen</b>. Use the link from step 3 for your script, or this one for the key test:</li>
-</ul>
-<pre><code id="link">ashell:cd%0Apython3%20~%2FDocuments%2Foprun.py%20--test%20ANTHROPIC_API_KEY</code></pre>
-<button class="btn quiet" type="button" data-copy="link" data-said="said2" data-into="the Open URLs action">Copy the link</button>
-<p id="said2" class="said" role="status" aria-live="polite"></p>
-</section>
-
-<section aria-labelledby="s4">
-<h2 id="s4">What it does and does not do</h2>
-<ul>
-<li>Keeps the key in memory for that one run, then takes it back.</li>
-<li>Does not print the key or write it to a file. The test in step 2 sends it to api.anthropic.com and nowhere else. If you paste the key by hand instead of copying it, it also clears the screen, because a-Shell saves that.</li>
-<li>Replaces the clipboard with harmless text after reading the key, and tells you if it could not.</li>
-<li>Refuses text that cannot be the key: a link, several lines, a Claude Admin key, or a key cut short.</li>
-</ul>
-<p class="warn">The script you run can still print or save the key. oprun stops <code>claudekey.py</code> with nothing after it for that reason, because that command saves the key on the phone. Never paste a key into a chat.</p>
-<p class="note">Need a Claude key first, or want it saved for every a-Shell window? Use <a href="../claudekey/">claudekey</a>.</p>
-</section>
-
-<section aria-labelledby="s7">
-<h2 id="s7">If something goes wrong</h2>
-<ul>
-<li><code>Not an actual shell</code>: this a-Shell is too old for the install line. Update a-Shell, or paste the line below, which needs no shell. It skips the fingerprint check.</li>
-<li><code>can't open file ... oprun.py</code>: a-Shell is in another folder, or oprun is not installed. Type <code>cd</code>, press return and try again. If that does not help, do step 1.</li>
-<li>Nothing happens after a tap: a-Shell is still busy with an earlier command. If oprun is waiting, type <code>q</code> and press return.</li>
-<li><code>there is no file at ...</code>: the script is not in a-Shell's Documents folder, or its name is different.</li>
-<li><code>No module named 'anthropic'</code>: Claude's official Python library needs a compiled part, jiter, that has no iPhone version on PyPI. Use a script that calls Claude's web address directly, as claudekey does.</li>
-<li><code>does not match its fingerprint</code>: the site changed a moment ago. Wait ten minutes and tap Install again.</li>
-</ul>
-<pre><code>curl -fsSL https://ryanhebert0511.github.io/h/oprun/oprun.py -o ~/Documents/oprun.py</code></pre>
-</section>
-
-<section aria-labelledby="s5">
-<h2 id="s5">Files and checks</h2>
-<ul>
-<li><a href="oprun.py">oprun.py</a>: the tool, standard library only.</li>
-<li><a href="install.sh">install.sh</a> and <a href="finish.py">finish.py</a>: the installer. It checks the download against the fingerprint below, tries it, and keeps your old copy unless the new one passes.</li>
-<li><a href="test_oprun.py">test_oprun.py</a> and <a href="test_install.py">test_install.py</a>: the tests, run with made-up keys.</li>
-</ul>
-<p class="note">Fingerprint (SHA-256) of oprun.py:</p>
-<p class="fp" id="fp">518ea26cc646b325d63d609715ec7b43f6ba28be84dd3b4e34a40ead7ccf6616</p>
-<p class="note">This page sends nothing and loads nothing from other sites. It never asks for a key.</p>
-</section>
-
-<footer><a href="../">All tools on this site</a></footer>
 </main>
+
+<nav class="tabs" aria-label="Sections"><div>
+<a href="#home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg>Home</a>
+<a href="#scripts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg>Scripts</a>
+<a href="#keys"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="4.2"/><path d="M11 11l9 9M17 17l2.4-2.4M14 14l2-2"/></svg>Keys</a>
+<a href="#help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.3 9.4a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.9M12 17v.1"/></svg>Help</a>
+</div></nav>
+<div class="toast" id="toast" role="status" hidden><span></span><button type="button" hidden>Undo</button></div>
+<dialog id="search" aria-label="Search"><form method="dialog"><label for="sq">Search this page</label><input id="sq" type="search" autocomplete="off" autocapitalize="none" placeholder="paste, model, delete"><ul class="list hits" id="hits"></ul><button class="btn wide" value="close">Close</button></form></dialog>
+<dialog id="keybox" aria-labelledby="kbname"><form method="dialog"><h2 id="kbname" class="name"></h2><div id="kbody"></div><button class="btn wide" value="close">Close</button></form></dialog>
 <script>
+"use strict";
 (function () {
-  function fallback(text) {
-    var box = document.createElement("textarea");
-    box.value = text; box.setAttribute("readonly", ""); box.style.position = "fixed"; box.style.opacity = "0";
-    document.body.appendChild(box); box.select();
-    var done = false;
-    try { done = document.execCommand("copy"); } catch (e) { done = false; }
-    document.body.removeChild(box);
-    return done;
+  /*DATA*/var DATA = {"services":{"ANTHROPIC_API_KEY":{"company":"Claude","starts":["sk-ant-"],"shortest":40,"sure":"sk-ant-","page":"https://platform.claude.com/settings/keys"},"OPENAI_API_KEY":{"company":"OpenAI","starts":["sk-"],"shortest":40,"sure":"sk-(proj|svcacct|admin)-","page":"https://platform.openai.com/api-keys"},"GEMINI_API_KEY":{"company":"Google Gemini","starts":["AIza","AQ."],"shortest":30,"sure":"AIza|AQ\\.","page":"https://aistudio.google.com/apikey"},"GITHUB_TOKEN":{"company":"GitHub","starts":["ghp_","github_pat_","gho_","ghu_","ghs_","ghr_"],"shortest":36,"sure":"gh[pousr]_|github_pat_","page":"https://github.com/settings/tokens"},"HF_TOKEN":{"company":"Hugging Face","starts":["hf_"],"shortest":20,"sure":"hf_","page":"https://huggingface.co/settings/tokens"},"RESEND_API_KEY":{"company":"Resend","starts":["re_"],"shortest":10,"sure":"re_(?=.*\\d)[A-Za-z0-9_]{12,}$","page":"https://resend.com/api-keys"},"NOTION_TOKEN":{"company":"Notion","starts":["ntn_","secret_"],"shortest":40,"sure":"ntn_","page":"https://www.notion.so/profile/integrations"},"FIRECRAWL_API_KEY":{"company":"Firecrawl","starts":["fc-"],"shortest":20,"sure":"fc-[0-9a-f]{20,}$","page":"https://www.firecrawl.dev/app/api-keys"},"ELEVENLABS_API_KEY":{"company":"ElevenLabs","starts":["sk_"],"shortest":32,"sure":"sk_[0-9a-f]{40,}$","page":"https://elevenlabs.io/app/developers/api-keys"},"GROQ_API_KEY":{"company":"Groq","starts":["gsk_"],"shortest":40,"sure":"gsk_","page":"https://console.groq.com/keys"},"OPENROUTER_API_KEY":{"company":"OpenRouter","starts":["sk-or-"],"shortest":40,"sure":"sk-or-","page":"https://openrouter.ai/settings/keys"},"MISTRAL_API_KEY":{"company":"Mistral","starts":[],"shortest":20,"sure":"","page":"https://console.mistral.ai/api-keys"},"DEEPGRAM_API_KEY":{"company":"Deepgram","starts":[],"shortest":30,"sure":"","page":"https://console.deepgram.com"},"CLOUDFLARE_API_TOKEN":{"company":"Cloudflare","starts":[],"shortest":35,"sure":"cf[ua]t_","page":"https://dash.cloudflare.com/profile/api-tokens"},"REPLICATE_API_TOKEN":{"company":"Replicate","starts":["r8_"],"shortest":30,"sure":"r8_","page":"https://replicate.com/account/api-tokens"},"XAI_API_KEY":{"company":"xAI","starts":["xai-"],"shortest":40,"sure":"xai-","page":"https://console.x.ai"}},"same":{"CLAUDE_API_KEY":"ANTHROPIC_API_KEY","GOOGLE_API_KEY":"GEMINI_API_KEY","GH_TOKEN":"GITHUB_TOKEN","HUGGINGFACEHUB_API_TOKEN":"HF_TOKEN","HUGGING_FACE_HUB_TOKEN":"HF_TOKEN","NOTION_API_KEY":"NOTION_TOKEN","ELEVEN_API_KEY":"ELEVENLABS_API_KEY","CF_API_TOKEN":"CLOUDFLARE_API_TOKEN"},"keyish":"(?<![\\w-])(?:sk-ant-[\\w-]{20,}|sk-(?:proj|svcacct|admin)-[\\w-]{20,}|sk-or-[\\w-]{20,}|sk-[A-Za-z0-9]{32,}|sk_[0-9a-f]{40,}|[sr]k_(?:live|test)_\\w{16,}|hf_[A-Za-z0-9]{20,}|gsk_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|ntn_[A-Za-z0-9]{20,}|secret_[A-Za-z0-9]{30,}|fc-[0-9a-f]{20,}|AIza[\\w-]{30,}|AQ\\.[\\w-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\\w{20,}|cf(?:ut|at|k)_[A-Za-z0-9]{20,}|re_[A-Za-z0-9]{6,}_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|xox[abeprs]-[\\w-]{10,})","starters":[{"file":"ask.py","key":"ANTHROPIC_API_KEY","title":"Ask Claude one question","about":"Type a question, watch the answer appear.","code":"\"\"\"Ask Claude one question and print the answer as it comes.\"\"\"\nimport anthropic\n\nclient = anthropic.Anthropic()\nmodel = next(m.id for m in client.models.list() if \"haiku\" in m.id)  # the newest low-cost model\nquestion = input(\"Your question: \")\nwith client.messages.stream(model=model, max_tokens=2000,\n                            messages=[{\"role\": \"user\", \"content\": question}]) as stream:\n    for text in stream.text_stream:\n        print(text, end=\"\", flush=True)\nprint()\n"},{"file":"sumup.py","key":"ANTHROPIC_API_KEY","title":"Sum up a text file","about":"Lists the .txt and .md files in a-Shell. Pick one and the summary is saved next to it.","code":"\"\"\"Pick a text file in this folder. Claude sums it up and saves the summary next to it.\"\"\"\nimport os\n\nimport anthropic\n\nnames = sorted(n for n in os.listdir(\".\") if n.endswith((\".txt\", \".md\")) and \"-summary\" not in n)\nif not names:\n    raise SystemExit(\"There are no .txt or .md files here yet.\")\nfor number, name in enumerate(names, 1):\n    print(number, name)\npicked = input(\"Which number? \").strip()\nif not picked.isdigit() or not 1 <= int(picked) <= len(names):\n    raise SystemExit(\"That is not one of the numbers.\")\nname = names[int(picked) - 1]\nwith open(name, encoding=\"utf-8\", errors=\"replace\") as file:\n    words = file.read()[:200000]\n\nclient = anthropic.Anthropic()\nmodel = next(m.id for m in client.models.list() if \"haiku\" in m.id)\nanswer = client.messages.create(model=model, max_tokens=1500, messages=[{\n    \"role\": \"user\", \"content\": \"Sum this up in plain words, most important point first:\\n\\n\" + words}])\nsummary = \"\".join(block.text for block in answer.content if block.type == \"text\")\ntarget = os.path.splitext(name)[0] + \"-summary.txt\"\nwith open(target, \"w\", encoding=\"utf-8\") as file:\n    file.write(summary + \"\\n\")\nprint(\"\\n\" + summary + \"\\n\\nSaved as \" + target)\n"},{"file":"reply.py","key":"ANTHROPIC_API_KEY","title":"Write a reply","about":"Paste a message you got and say what you want to get across. Gives you three replies.","code":"\"\"\"Paste a message you got. Claude writes three short replies to choose from.\"\"\"\nimport anthropic\n\nprint(\"Paste the message, then press return on an empty line:\")\nlines = []\nwhile True:\n    line = input()\n    if not line.strip() and lines:\n        break\n    if line.strip():\n        lines.append(line)\naim = input(\"What do you want to get across? \")\n\nclient = anthropic.Anthropic()\nmodel = next(m.id for m in client.models.list() if \"haiku\" in m.id)\nanswer = client.messages.create(\n    model=model, max_tokens=800,\n    system=\"Write three short replies the person could send: one warm, one brief, one firm. Number them. No comments.\",\n    messages=[{\"role\": \"user\", \"content\": \"The message:\\n%s\\n\\nWhat I want to say: %s\" % (\"\\n\".join(lines), aim)}])\nprint(\"\\n\" + \"\".join(block.text for block in answer.content if block.type == \"text\"))\n"},{"file":"email.py","key":"RESEND_API_KEY","title":"Send one email","about":"Shows the whole email and asks before it sends.","code":"\"\"\"Send one email with Resend. It shows you the whole email and asks before it sends.\"\"\"\nimport json\nimport os\nimport urllib.error\nimport urllib.request\n\n# onboarding@resend.dev can only write to your own address. Use your own domain once Resend has checked it.\nsender = input(\"From (return for onboarding@resend.dev): \").strip() or \"onboarding@resend.dev\"\nto = input(\"To: \").strip()\nsubject = input(\"Subject: \").strip()\nprint(\"Message, then an empty line:\")\nlines = []\nwhile True:\n    line = input()\n    if not line:\n        break\n    lines.append(line)\nprint(\"\\nFrom: %s\\nTo: %s\\nSubject: %s\\n\\n%s\\n\" % (sender, to, subject, \"\\n\".join(lines)))\nif input(\"Send it? (y or n) \").strip().lower() != \"y\":\n    raise SystemExit(\"Not sent.\")\nrequest = urllib.request.Request(\n    \"https://api.resend.com/emails\", method=\"POST\",\n    data=json.dumps({\"from\": sender, \"to\": [to], \"subject\": subject, \"text\": \"\\n\".join(lines)}).encode(),\n    headers={\"Authorization\": \"Bearer \" + os.environ[\"RESEND_API_KEY\"], \"Content-Type\": \"application/json\",\n             \"User-Agent\": \"oprun-email/1\"})\ntry:\n    with urllib.request.urlopen(request, timeout=30) as reply:\n        print(\"Sent. Resend's number for it:\", json.load(reply)[\"id\"])\nexcept urllib.error.HTTPError as error:\n    print(\"Not sent. Resend said:\", error.read().decode(\"utf-8\", \"replace\")[:300])\n"},{"file":"repos.py","key":"GITHUB_TOKEN","title":"List my GitHub projects","about":"The latest changes first.","code":"\"\"\"List your GitHub projects, the latest changes first.\"\"\"\nimport json\nimport os\nimport urllib.request\n\nrequest = urllib.request.Request(\n    \"https://api.github.com/user/repos?sort=pushed&per_page=30\",\n    headers={\"Authorization\": \"Bearer \" + os.environ[\"GITHUB_TOKEN\"], \"Accept\": \"application/vnd.github+json\",\n             \"User-Agent\": \"oprun-repos/1\"})\nwith urllib.request.urlopen(request, timeout=30) as reply:\n    repos = json.load(reply)\nfor repo in repos:\n    print(\"%s  %s%s\" % (repo[\"pushed_at\"][:10], repo[\"full_name\"], \"  (private)\" if repo[\"private\"] else \"\"))\nprint(\"%d projects\" % len(repos))\n"}],"commands":[["ls","Lists the files here."],["cd","Goes back to the Documents folder."],["pwd","Says which folder you are in."],["cat notes.txt","Shows a text file."],["clear","Clears the screen."],["python3 myscript.py","Runs a script without a key."],["python3 ~/Documents/oprun.py --selftest","Checks that oprun works on this iPhone."],["python3 ~/Documents/oprun.py --models","Lists the Claude models your copied key can use."],["python3 ~/Documents/oprun.py --ask","Starts a conversation with Claude."],["python3 ~/Documents/oprun.py --paste ANTHROPIC_API_KEY ~/Documents/myscript.py","Lets you paste the key by hand if the clipboard does not work."],["pip install requests","Adds a Python library. Only ones written purely in Python work."],["pickFolder","Lets a-Shell work in another folder from Files."],["mv old.py new.py","Renames a file."],["cp a.py b.py","Copies a file."],["rm old.py","Deletes a file for good. There is no undo."],["curl -O https://example.com/file.txt","Downloads a file into this folder."],["open file.pdf","Opens a file in another app."],["help -l","Lists every command a-Shell has."]],"fixes":[{"says":"No key yet: there is no text to use","match":"no text to use|no key yet: there is","fix":"1Password clears what you copied after 90 seconds. Copy the key again and come straight back."},{"says":"iOS did not allow the paste","match":"did not allow the paste|\\(null\\)","fix":"Run it again and tap Allow Paste. If iOS no longer asks: Settings, Apps, a-Shell, Paste from Other Apps, Ask or Allow."},{"says":"the clipboard could not be read","match":"clipboard could not be read","fix":"Add --paste right after oprun.py and paste the key by hand. oprun clears the screen afterward."},{"says":"can't tell which company that is for","match":"can.?t tell which company","fix":"More than one company's keys look like that. Open the company's tag under Keys and test it from there."},{"says":"that is a key for one company, not for another","match":"that is a key for","fix":"You copied a different key from the one the script wants. Copy the right one in 1Password."},{"says":"part of it is missing","match":"part of it is missing|only \\d+ characters","fix":"The key was cut short when it was copied. Use 1Password's Copy on the whole field."},{"says":"The key does not work","match":"does not work|refused (it|the key)|invalid x-api-key|authentication_error|Error code: 401|\\b401\\b","fix":"The company refused it. Copy the whole key again. If it still fails, it was deleted there, so make a new one."},{"says":"out of credit","match":"credit balance|out of credit|billing problem|\\b402\\b","fix":"The account behind that key needs API credit. Claude Max, Ultra and Team plans include some every month, but you have to claim it by linking a Claude Console account. Pro does not include any."},{"says":"too many requests","match":"too many requests|rate.?limit|\\b429\\b","fix":"Wait a minute, then try again."},{"says":"Claude is very busy","match":"overloaded|very busy|\\b529\\b","fix":"Nothing is wrong on your side. Try again in a few minutes."},{"says":"no usable answer","match":"no usable answer|Connection to .* failed|timed out|nodename nor servname|Network is unreachable","fix":"a-Shell could not reach the company. Check the internet connection and any VPN, then try again."},{"says":"Claude does not know that model","match":"does not know that model|not_found_error|model: ","fix":"The model's name changed. See the ones your key can use with: python3 ~/Documents/oprun.py --models"},{"says":"can't open file ... oprun.py","match":"can.?t open file.*oprun|oprun\\.py.*No such file","fix":"oprun is not installed, or a-Shell is in another folder. Type cd, press return and try again. If that fails, tap Set up again under Help, Install again, or by hand."},{"says":"there is no file at ...","match":"there is no file at","fix":"The script is not in a-Shell's Documents folder, or its name is different. Tap Find my scripts to see the real names."},{"says":"No module named 'anthropic'","match":"No module named .?anthropic","fix":"Run the script through oprun. It brings a stand-in for Claude's library, so there is nothing to install."},{"says":"No module named ...","match":"No module named .?(?!.?anthropic)|jiter|pydantic|Failed building wheel|metadata-generation-failed","fix":"That script needs a library. Try pip install and its name. If a-Shell can't install it, it has compiled parts that no iPhone version exists for."},{"says":"oprun's stand-in ... does not have","match":"stand-in for the anthropic library does not have","fix":"The script uses a part of Claude's library that the stand-in lacks. Ask Claude to rewrite it with messages.create."},{"says":"does not match its fingerprint","match":"does not match its fingerprint","fix":"The site was updated a moment ago. Wait ten minutes and tap the button again. Your old copy is untouched."},{"says":"Not an actual shell","match":"Not an actual shell","fix":"Update a-Shell in the App Store, or use the second line under Install again, or by hand."},{"says":"The download failed","match":"download failed|curl: \\(","fix":"Check the internet connection, then tap the button again. Nothing was changed."},{"says":"Nothing happens after a tap","match":"nothing happens|does nothing|stuck|frozen","fix":"a-Shell is still busy with an earlier command. Type q and press return, or close a-Shell and open it again."},{"says":"claudekey.py has a key saved","match":"claudekey","fix":"claudekey keeps its own key and uses that first. Run it without oprun."},{"says":"has a key written in it","match":"has a key written in it","fix":"Put the script through Check a script and tap Take the key out. Then replace that key."},{"says":"a-Shell saves the commands you type, so replace that key","match":"has the key itself in it|replace that key","fix":"The key itself was in the command. Make a new key, delete the old one, and use the key's name in commands."}]};/*END*/
+  var VERSION = "3.0", FP = document.getElementById("fp").textContent.trim(), STORE = "oprun-site";
+  var CLEARED = "(key cleared by oprun)", OPRUN = "python3 ~/Documents/oprun.py", CLAUDE = "ANTHROPIC_API_KEY";
+  var INSTALL = "curl -fsSL https://ryanhebert0511.github.io/h/oprun/install.sh | sh";
+  var NAME = /^[A-Za-z_][A-Za-z0-9_]{0,59}$/, PATH = /^[A-Za-z0-9_][A-Za-z0-9_.@+=,\/ -]{0,118}\.py$/;
+  var DAY = /^\d{4}-\d\d-\d\d$/, FILE = /^[A-Za-z0-9_][A-Za-z0-9_.@+=,\/ -]{0,118}$/, ARGS = /^[A-Za-z0-9_.\/=@:,+ -]{0,200}$/;
+  var KEYISH = shape(DATA.keyish, "g");
+  var app = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  var TOLD = {
+    works: ["good", "The key works", "Works"], limited: ["good", "The key is real, with limits on what it may do", "Works, limited"],
+    looksright: ["good", "The key has the right shape", "Shape is right"], blocked: ["bad", "The key is switched off or out of date", "Switched off"],
+    refused: ["bad", "The key was refused", "Refused"], billing: ["warn", "The account has a billing problem", "Billing problem"],
+    busy: ["warn", "Too many requests, so it was not tested", "Not tested"], offline: ["warn", "No internet answer, so it was not tested", "Not tested"],
+    unsure: ["warn", "The answer was unclear, so it was not tested", "Not tested"], unknown: ["warn", "oprun can't test that company's keys", "Can't be tested"],
+    nokey: ["warn", "No key was copied", "Not tested"]
+  };
+
+  function shape(pattern, flags) {
+    try { return new RegExp(pattern, flags); }
+    catch (e) { return new RegExp(pattern.replace(/^\(\?<!.*?\]\)/, ""), flags); }  // a browser without lookbehind
   }
-  var key = document.getElementById("key"), file = document.getElementById("file"), why = document.getElementById("why");
-  var mine = document.getElementById("mine"), minelink = document.getElementById("minelink"), minecopy = document.getElementById("minecopy");
-  function problem(name, script) {
-    if (/sk-ant-/.test(name + script) || /^re_.{17}/.test(name)) { return "That looks like a key. Put its name here, never the key itself."; }
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) { return "The key's name can have letters, numbers and _ only, such as ANTHROPIC_API_KEY."; }
-    if (!/^[A-Za-z0-9_][A-Za-z0-9_.\/-]*\.py( [A-Za-z0-9_.\/=-]+)*$/.test(script) || /\.\./.test(script)) { return "Give a script name that ends in .py, then any words. Letters, numbers and . _ - / = only."; }
-    if (/^(.*\/)?claudekey\.py$/.test(script)) { return "claudekey.py needs a word after it, such as: claudekey.py test"; }
+  function $(id) { return document.getElementById(id); }
+  function make(tag, about, inside) {
+    var it = document.createElement(tag);
+    Object.keys(about || {}).forEach(function (k) {
+      if (about[k] === null || about[k] === undefined || about[k] === false) { return; }
+      if (k === "text") { it.textContent = tag === "code" ? about[k] : whole(about[k]); } else if (k === "click") { it.addEventListener("click", about[k]); }
+      else { it.setAttribute(k, about[k] === true ? "" : about[k]); }
+    });
+    [].concat(inside || []).forEach(function (x) { if (x) { it.appendChild(typeof x === "string" ? document.createTextNode(whole(x)) : x); } });
+    return it;
+  }
+  function whole(words) { return String(words).replace(/a-Shell/g, "a\u2011Shell"); }  // so a line never ends at "a-"
+  function wholePage() {
+    var walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), node;
+    while ((node = walk.nextNode())) { if (node.nodeValue.indexOf("a-Shell") >= 0 && !node.parentNode.closest("code,pre,script,textarea")) { node.nodeValue = whole(node.nodeValue); } }
+  }
+  function fill(it, inside) { it.textContent = ""; [].concat(inside).forEach(function (x) { if (x) { it.appendChild(x); } }); }
+  function keyish(text) { KEYISH.lastIndex = 0; return KEYISH.test(text || ""); }
+  function service(name) { return DATA.services[DATA.same[name] || name] || null; }
+  function whose(value) {
+    return Object.keys(DATA.services).filter(function (n) {
+      var s = DATA.services[n]; return s.sure && value.length >= s.shortest && new RegExp("^(?:" + s.sure + ")").test(value);
+    })[0] || "";
+  }
+  function when(time) {
+    var d = new Date(time), now = new Date(), clock = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return d.toDateString() === now.toDateString() ? "today at " + clock : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " at " + clock;
+  }
+
+  // ---- what is kept on this iPhone ----
+  var state = clean(null), kept = true, last = null;  // last: what this window last read or wrote
+  function text(x, most) { x = typeof x === "string" ? x.slice(0, most || 300) : ""; return keyish(x) ? "" : x; }
+  function fits(x, pattern, other) { return typeof x === "string" && pattern.test(x) ? x : other; }
+  function number(x) { return typeof x === "number" && isFinite(x) && x > 0 ? x : 0; }
+  function safeLink(x) { x = text(x, 600); return /^(https:\/\/(start\.1password\.com|[a-z0-9.-]+\.1password\.(com|ca|eu))\/|onepassword:\/\/)/i.test(x) ? x : ""; }
+  function clean(from) {
+    from = from && typeof from === "object" ? from : {};
+    var out = { v: 3, tab: "home", top: {}, open: [], keys: {}, runs: [], log: [], found: [], drafts: {}, setup: null, away: 0, look: "auto", size: "normal", back: true };
+    out.tab = fits(from.tab, /^(home|scripts|keys|help)$/, "home");
+    ["home", "scripts", "keys", "help"].forEach(function (t) { out.top[t] = number((from.top || {})[t]); });
+    if (Array.isArray(from.open)) { out.open = from.open.filter(function (x) { return typeof x === "string"; }).slice(0, 60); }
+    Object.keys(from.keys || {}).slice(0, 80).forEach(function (n) {
+      var k = from.keys[n]; if (!NAME.test(n) || keyish(n) || !k || typeof k !== "object") { return; }
+      out.keys[n] = { shown: k.shown === true, said: typeof k.said === "string" && TOLD.hasOwnProperty(k.said) ? k.said : "", at: number(k.at), link: safeLink(k.link), renew: fits(k.renew, DAY, "") };
+    });
+    if (!Object.keys(out.keys).some(function (n) { return out.keys[n].shown; }) && !from.v) { out.keys[CLAUDE] = { shown: true, said: "", at: 0, link: "", renew: "" }; }
+    (Array.isArray(from.runs) ? from.runs : []).slice(0, 60).forEach(function (r) {
+      r = r && typeof r === "object" ? r : {};
+      var one = { label: text(r.label, 60), key: text(r.key, 60), script: text(r.script, 120), args: text(r.args, 200), hand: r.hand === true };
+      if (!runProblem(one)) { out.runs.push(one); }
+    });
+    (Array.isArray(from.log) ? from.log : []).slice(0, 20).forEach(function (l) {
+      if (l && typeof l === "object" && text(l.words)) { out.log.push({ words: text(l.words), kind: fits(l.kind, /^(good|bad|warn)$/, ""), at: number(l.at) }); }
+    });
+    (Array.isArray(from.found) ? from.found : []).slice(0, 12).forEach(function (f) {
+      if (f && typeof f === "object" && fits(f.path, PATH, "") && (f.key === "" || fits(f.key, NAME, ""))) { out.found.push({ path: f.path, key: f.key, written: f.written === true }); }
+    });
+    Object.keys(from.drafts || {}).slice(0, 40).forEach(function (id) { var d = from.drafts[id]; out.drafts[id] = typeof d === "boolean" ? d : text(d, 20000); });
+    if (from.setup && fits(from.setup.version, /^\d+(\.\d+){1,2}$/, "")) { out.setup = { version: from.setup.version, at: number(from.setup.at) }; }
+    out.away = number(from.away);
+    out.look = fits(from.look, /^(light|dark)$/, "auto");
+    out.size = fits(from.size, /^(big|huge)$/, "normal");
+    out.back = from.back !== false;
+    return out;
+  }
+  function raw() { try { return localStorage.getItem(STORE); } catch (e) { return last; } }
+  function load() { last = raw(); try { state = clean(JSON.parse(last)); } catch (e) { state = clean(null); } }
+  function catchUp() {  // another window, such as the one a-Shell opened, may have newer results
+    if (raw() === last) { return false; }
+    var tab = state.tab; load(); state.tab = tab; editing = -1; looks(); draw(); return true;
+  }
+  function rest() { if (raw() === last) { state.top[state.tab] = Math.round(scrollY); save(); } }  // leaving: never write over something newer
+  function save() {
+    try { var words = JSON.stringify(state); localStorage.setItem(STORE, words); last = words; }
+    catch (e) { if (kept) { kept = false; toast("This browser is not letting the page save anything. Your buttons will be gone when you close it."); } }
+  }
+
+  // ---- small helpers for the person ----
+  var toastTimer = 0;
+  function toast(words, undo) {
+    var box = $("toast"), button = box.lastElementChild;
+    box.firstElementChild.textContent = whole(words); box.hidden = false;
+    button.hidden = !undo; button.onclick = undo ? function () { box.hidden = true; undo(); } : null;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { box.hidden = true; }, undo ? 9000 : 5000);
+  }
+  function oldCopy(words) {
+    var box = make("textarea", { readonly: true, style: "position:fixed;top:0;opacity:0" }), ok = false;
+    box.value = words; (document.querySelector("dialog[open]") || document.body).appendChild(box); box.select(); box.setSelectionRange(0, words.length);
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    box.remove(); return ok;
+  }
+  function copy(words, then) {
+    var done = function (ok) { toast(ok ? then || "Copied." : "Could not copy. Touch and hold the text to copy it."); return ok; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(words).then(function () { return done(true); }, function () { return done(oldCopy(words)); });
+    }
+    return Promise.resolve(done(oldCopy(words)));
+  }
+
+  // ---- links that open a-Shell ----
+  function shell(lines) { return "ashell:" + encodeURIComponent(["cd"].concat(lines).join("\n")).replace(/[!'()*]/g, function (c) { return "%" + c.charCodeAt(0).toString(16).toUpperCase(); }); }
+  function flags() { return app ? " --clip" : state.back ? " --back" : ""; }
+  function coded(words) {
+    var bytes = new TextEncoder().encode(words), all = "";
+    bytes.forEach(function (b) { all += String.fromCharCode(b); });
+    return btoa(all).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function place(path) { return / /.test(path) ? '"' + path + '"' : "~/Documents/" + path; }  // a-Shell only reads ~ outside quotes
+  function runProblem(r) {
+    if (keyish(r.key + " " + r.script + " " + r.args + " " + r.label)) { return "That looks like a key. Use its name here, never the key itself."; }
+    if (!NAME.test(r.key)) { return "The key's name can have letters, numbers and _ only, such as ANTHROPIC_API_KEY."; }
+    if (!r.script) { return "Which script? Give its name, such as myscript.py."; }
+    if (!PATH.test(r.script) || /(^|\/)\.\.?(\/|$)|\/\/|  /.test(r.script)) { return "Give a file name that ends in .py, with letters, numbers, spaces and . _ - / only."; }
+    if (!ARGS.test(r.args)) { return "The words after it can have letters, numbers and . _ - / = @ : , + only."; }
+    if (/(^|\/)claudekey\.py$/.test(r.script) && !r.args.trim()) { return "claudekey.py needs a word after it, such as test. On its own it saves the key."; }
     return "";
   }
-  function build() {
-    var name = key.value.trim(), script = file.value.trim().replace(/ +/g, " ").replace(/^~\/Documents\//, "");
-    var wrong = problem(name, script);
-    why.textContent = wrong;
-    document.getElementById("said3").textContent = "";
-    minecopy.disabled = !!wrong;
-    if (wrong) { mine.removeAttribute("href"); mine.setAttribute("aria-disabled", "true"); minelink.textContent = ""; return; }
-    var link = "ashell:" + encodeURIComponent("cd\npython3 ~/Documents/oprun.py " + name + " ~/Documents/" + script);
-    mine.href = link; mine.removeAttribute("aria-disabled"); minelink.textContent = link;
+  function runLink(r) { return shell([OPRUN + (r.hand ? " --paste" : "") + " " + r.key + " " + place(r.script) + (r.args.trim() ? " " + r.args.trim().replace(/ +/g, " ") : "")]); }
+  function testLink(name) { return shell([OPRUN + flags() + " --test" + (name ? " " + name : "")]); }
+  function setLinks() {
+    $("setup").href = $("again").href = shell([INSTALL, OPRUN + flags() + " --setup"]);
+    $("testany").href = testLink("");
+    $("findscripts").href = shell([OPRUN + flags() + " --find"]);
   }
-  key.addEventListener("input", build); file.addEventListener("input", build); build();
-  document.addEventListener("click", function (event) {
-    var button = event.target.closest ? event.target.closest("[data-copy]") : null;
-    if (!button) { return; }
-    var text = document.getElementById(button.getAttribute("data-copy")).textContent;
-    var said = document.getElementById(button.getAttribute("data-said") || "said");
-    var into = button.getAttribute("data-into") || "a-Shell";
-    var good = function () { said.textContent = "Copied. Paste it into " + into + "."; };
-    var bad = function () { said.textContent = "Could not copy. Press and hold the text to copy it."; };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(good, function () { if (fallback(text)) { good(); } else { bad(); } });
-    } else if (fallback(text)) { good(); } else { bad(); }
+
+  // ---- results that come back ----
+  function readResult(mark) {
+    var parts = String(mark || "").split("-"), un = function (x) { try { return decodeURIComponent(x); } catch (e) { return ""; } };
+    if (parts[0] !== "r" || parts.length < 3 || mark.length > 3000) { return null; }
+    var version = un(parts[1]), what = un(parts[2]), rest = parts.slice(3).map(function (p) { return p.split(":").map(un); });
+    if (!/^\d+(\.\d+){1,2}$/.test(version) || !/^(setup|test|check|find|save)$/.test(what)) { return null; }
+    if (keyish(rest.join(" "))) { return null; }
+    return { version: version, what: what, rest: rest };
+  }
+  function note(kind, words) { state.log.unshift({ kind: kind, words: words, at: Date.now() }); state.log = state.log.slice(0, 20); }
+  function keyFor(name) { return state.keys[name] || (state.keys[name] = { shown: false, said: "", at: 0, link: "", renew: "" }); }
+  function take(result) {
+    var news = null, first = (result.rest[0] || [""])[0], second = (result.rest[1] || [""])[0], company, told, k;
+    state.setup = { version: result.version, at: Date.now() }; state.away = 0;
+    if (result.what === "setup") {
+      news = first === "ready" ? ["good", "oprun " + result.version + " is ready.", "Next: copy a key in 1Password, then tap its tag or the button below.", null]
+        : ["bad", "oprun is installed, but its self-check found a problem.", "Tap Set up again. If it happens twice, update a-Shell in the App Store.", null];
+    } else if ((result.what === "test" || result.what === "check") && TOLD.hasOwnProperty(second)) {
+      told = TOLD[second];
+      if (NAME.test(first) && first !== "key") {
+        k = keyFor(first); k.shown = true; company = service(first);
+        if (second !== "nokey") { k.said = second; k.at = Date.now(); }
+      }
+      news = [told[0], (company ? company.company + ": " + told[1].charAt(0).toLowerCase() + told[1].slice(1) : told[1]) + ".", advice(second, company), k && second !== "nokey" ? first : null];
+    } else if (result.what === "find") {
+      state.found = result.rest.map(function (p) { return { path: p[0] || "", key: p[1] || "", written: p[2] === "written" }; })
+        .filter(function (f) { return PATH.test(f.path) && NAME.test(f.key); });
+      news = state.found.length ? ["good", "Found " + state.found.length + (state.found.length === 1 ? " script that uses" : " scripts that use") + " a key.", "Tap Add a button beside " + (state.found.length === 1 ? "it." : "any of them."), null]
+        : ["warn", "No scripts that use a key yet.", "Save one of the ready-made ones below, then look again.", null];
+      state.tab = "scripts";
+    } else if (result.what === "save" && PATH.test(first)) {
+      k = (result.rest[0][1] || ""); news = ["good", first + " is saved in a-Shell.", "Give it a button and it is one tap away.", null];
+      state.found = [{ path: first, key: NAME.test(k) ? k : CLAUDE, written: false }].concat(state.found.filter(function (f) { return f.path !== first; })).slice(0, 12);
+      state.tab = "scripts";
+    } else { return false; }
+    note(news[0], news[1]); save(); draw(); tell(news); show(state.tab, true);
+    return true;
+  }
+  function advice(word, company) {
+    if (word === "works" || word === "limited" || word === "looksright") { return "Your scripts can use it. Copy it again each time you run one."; }
+    if (word === "refused" || word === "blocked") { return company ? "Copy the whole key again, or make a new one: " + company.page : "Copy the whole key again."; }
+    if (word === "nokey") { return "Copy the key in 1Password, come back within 90 seconds and tap again."; }
+    if (word === "billing") { return "Check the account's billing page."; }
+    return word === "unknown" ? "Its shape looks fine. Try it in your script." : "Wait a minute, then copy the key and tap again.";
+  }
+  function tell(news) {
+    var link = /^(.*: )(https:\/\/\S+)$/.exec(news[2]);
+    var box = make("div", { "class": "said " + news[0], role: "status", tabindex: "-1" }, [make("p", { text: news[1] }),
+      make("p", {}, link ? [link[1], make("a", { href: link[2], text: link[2].replace("https://", "") })] : [news[2]])]);
+    fill($("news"), box);
+    if (news[3]) { var tag = document.querySelector('#rack [data-key="' + news[3] + '"]'); if (tag) { tag.classList.add("swing"); } }
+    return box;
+  }
+  function fromAddress() {
+    var mark = location.hash.slice(1), result = mark.slice(0, 2) === "r-" ? readResult(mark) : null;
+    if (mark.slice(0, 2) !== "r-") { return false; }
+    history.replaceState(null, "", location.pathname + location.search);  // so a reload does not count it twice
+    return result ? take(result) : false;
+  }
+  function bring() {
+    if (!navigator.clipboard || !navigator.clipboard.readText) { toast("This browser can't read the clipboard. Look at a-Shell for the result."); return; }
+    navigator.clipboard.readText().then(function (words) {
+      words = (words || "").trim();
+      var result = words.indexOf(CLEARED) === 0 ? readResult(words.slice(CLEARED.length).trim()) : null;
+      if (result && take(result)) { return; }
+      toast(whose(words) || keyish(words) ? "That is a key, not a result. This page did not keep it." : words.indexOf(CLEARED) === 0 ? "oprun took a key, but left no result. Look at a-Shell." : "There is no result to bring in. Run a test first.");
+    }, function () { toast("iOS did not allow the paste. Tap the button, then tap Paste."); });
+  }
+
+  // ---- drawing ----
+  function shownKeys() { return Object.keys(state.keys).filter(function (n) { return state.keys[n].shown; }); }
+  function said(name) { var k = state.keys[name]; return k && k.said ? TOLD[k.said] : null; }
+  function drawRack() {
+    var tags = shownKeys().map(function (n) {
+      var s = service(n), t = said(n), words = t ? t[2] : "Not tested";
+      return make("li", {}, make("a", { "class": "tag", "data-key": n, href: testLink(n) },
+        [make("span", { "class": "name", text: s ? s.company : n }), make("span", { "class": "how", text: words }), make("span", { "class": "sr", text: ". Tests the copied key." })]));
+    });
+    tags.push(make("li", {}, make("button", { "class": "tag add", type: "button", click: function () { show("keys"); } }, [make("span", { "class": "name", text: "Add" }), make("span", { "class": "how", text: "a key" })])));
+    fill($("rack"), tags);
+  }
+  function drawTodo() {
+    var works = Object.keys(state.keys).some(function (n) { return /^(works|limited)$/.test(state.keys[n].said); });
+    var old = state.setup && newer(VERSION, state.setup.version);
+    $("setup").textContent = !state.setup ? "Set up oprun" : old ? "Update oprun to " + VERSION : "Test the copied key";
+    if (state.setup && !old) { $("setup").href = testLink(""); } else { setLinks(); }
+    $("setupnote").hidden = !!state.setup && !old; $("bring").parentNode.hidden = !app && state.back;
+    var rows = [
+      [!!state.setup, "a-Shell is on this iPhone", state.setup ? null : make("a", { "class": "btn", href: "https://apps.apple.com/app/id1473805438", text: "Get it, free" })],
+      [!!state.setup && !old, state.setup ? "oprun " + state.setup.version + " is installed" : "oprun is installed", null],
+      [works, "A key works", null],
+      [app, app ? "On your Home Screen" : "On your Home Screen, if you like", app ? null : make("a", { "class": "btn", href: "#homescreen", text: "Show how" })],
+      [offline, "Opens with no signal", null]];
+    fill($("todo"), rows.map(function (r) {
+      return make("li", { "class": r[0] ? "done" : null }, [make("span", { "class": "mark", "aria-hidden": "true", text: "\u2713" }),
+        make("span", {}, [r[1], make("span", { "class": "sr", text: r[0] ? " (done)" : " (not yet)" })]), r[2]]);
+    }));
+  }
+  function move(list, from, to) { var one = list.splice(from, 1)[0]; list.splice(to, 0, one); }
+  function drawRuns() {
+    $("norun").hidden = state.runs.length > 0; $("runs").hidden = !state.runs.length;
+    fill($("runs"), state.runs.map(function (r, i) {
+      var name = r.label || r.script, s = service(r.key);
+      var menu = make("details", { "class": "more" }, [make("summary", { "class": "btn plain", "aria-label": "Change " + name, text: "Change" }), make("div", { "class": "row" }, [
+        make("button", { "class": "btn", type: "button", text: "Edit", click: function () { editing = i; put(r); reveal("maker"); $("rname").focus(); } }),
+        make("button", { "class": "btn", type: "button", text: "Copy link", click: function () { copy(runLink(r), "Copied. Paste it into an Open URLs action in Shortcuts."); } }),
+        i ? make("button", { "class": "btn", type: "button", text: "Move up", click: function () { move(state.runs, i, i - 1); editing = -1; save(); drawRuns(); } }) : null,
+        make("button", { "class": "btn", type: "button", text: "Remove", click: function () {
+          state.runs.splice(i, 1); editing = -1; save(); drawRuns();
+          toast("Removed " + name + ".", function () { state.runs.splice(i, 0, r); save(); drawRuns(); });
+        } })])]);
+      return make("li", {}, [make("div", { "class": "run" }, [make("a", { "class": "btn main", href: runLink(r), text: name }), null]),
+        make("small", { text: (r.hand ? "Asks you to paste your " : "Copy your ") + (s ? s.company : r.key) + " key" + (r.hand ? "" : " first") + ". Runs " + r.script + (r.args ? " " + r.args : "") + "." }), menu]);
+    }));
+  }
+  function drawFound() {
+    $("found").hidden = !state.found.length;
+    fill($("found"), state.found.map(function (f) {
+      var have = state.runs.some(function (r) { return r.script === f.path && r.key === f.key; }), s = service(f.key);
+      return make("li", {}, [make("b", { text: f.path }), make("br"), make("small", { text: "Wants " + (s ? "your " + s.company + " key, " : "") + f.key }),
+        f.written ? make("p", { "class": "bad", text: "This one has a key written in it. Put it through Check a script, then replace that key." }) : null,
+        make("div", { "class": "row" }, have ? make("small", { "class": "good", text: "It has a button on Home." }) : make("button", { "class": "btn", type: "button", text: "Add a button", click: function () {
+          addRun({ label: nice(f.path), key: f.key, script: f.path, args: "", hand: false });
+        } }))]);
+    }));
+  }
+  function nice(path) { var n = path.split("/").pop().replace(/\.py$/, "").replace(/[_-]+/g, " ").trim(); return n ? n.charAt(0).toUpperCase() + n.slice(1) : path; }
+  function addRun(r) {
+    var wrong = runProblem(r); if (wrong) { toast(wrong); return false; }
+    state.runs.push(r); save(); draw(); toast(r.label + " is on Home now."); return true;
+  }
+  function drawLog() {
+    $("h-log").hidden = $("log").hidden = !state.log.length;
+    fill($("log"), state.log.slice(0, 8).map(function (l) { return make("li", {}, [make("span", { "class": l.kind, text: l.words }), make("br"), make("small", { text: when(l.at) })]); }));
+  }
+  function drawShelf() {
+    var names = Object.keys(DATA.services).concat(Object.keys(state.keys).filter(function (n) { return !DATA.services[n]; }));
+    fill($("shelf"), names.map(function (n) {
+      var s = DATA.services[n], t = said(n), k = state.keys[n];
+      return make("li", { id: "key-" + n }, make("div", { "class": "run" }, [
+        make("div", {}, [make("span", { "class": "name", text: s ? s.company : n }), make("br"),
+          make("small", {}, [t ? make("span", { "class": t[0], text: t[2] + ", " + when(k.at) + ". " }) : null, make("code", { text: n })])]),
+        make("button", { "class": "btn", type: "button", "aria-label": "Open " + (s ? s.company : n), text: "Open", click: function () { openKey(n); } })]));
+    }));
+    fill($("keynames"), names.map(function (n) { return make("option", { value: n }); }));
+  }
+  function draw() { setLinks(); drawRack(); drawTodo(); drawRuns(); drawFound(); drawLog(); drawShelf(); ask(); check(); maker(); }
+
+  // ---- one key ----
+  function openKey(n) {
+    var s = DATA.services[n], k = keyFor(n), t = said(n), linkWhy = make("p", { "class": "why bad", role: "status" });
+    var link = make("input", { id: "kblink", type: "url", value: k.link, autocapitalize: "none", autocomplete: "off", autocorrect: "off", placeholder: "https://start.1password.com/open/..." });
+    var open = make("a", { "class": "btn", href: k.link || "onepassword://", text: k.link ? "Open it in 1Password" : "Open 1Password" });
+    var renew = make("input", { id: "kbrenew", type: "date", value: k.renew });
+    var shown = make("input", { type: "checkbox" }); shown.checked = k.shown;
+    $("kbname").textContent = s ? s.company : n;
+    link.addEventListener("input", function () {
+      if (keyish(link.value)) { link.value = ""; linkWhy.textContent = "That was a key, so it was wiped. This box is for a link."; return; }
+      k = keyFor(n); k.link = safeLink(link.value.trim()); save();
+      linkWhy.textContent = link.value.trim() && !k.link ? "Use a link copied in 1Password. It starts with https://start.1password.com/" : "";
+      open.href = k.link || "onepassword://"; open.textContent = k.link ? "Open it in 1Password" : "Open 1Password";
+    });
+    renew.addEventListener("change", function () { k = keyFor(n); k.renew = fits(renew.value, DAY, ""); save(); });
+    shown.addEventListener("change", function () { k = keyFor(n); k.shown = shown.checked; save(); drawRack(); });
+    fill($("kbody"), [
+      make("p", {}, ["In scripts it is called ", make("code", { text: n }), "."]),
+      s ? make("p", { "class": "small" }, s.starts.length ? ["Its keys start with "].concat(s.starts.map(function (x, i) { return make("span", {}, [i ? " or " : null, make("code", { text: x })]); })) : ["Its keys have no special start, so oprun can't recognize one by itself. Test it from here."]) : null,
+      t ? make("p", { "class": t[0], text: t[1] + ", " + when(k.at) + "." }) : null,
+      n === "GITHUB_TOKEN" ? make("p", { "class": "small", text: "GitHub's answer to a bad key could not be checked before publishing." }) : null,
+      n === "CLOUDFLARE_API_TOKEN" ? make("p", { "class": "small", text: "Account tokens, which start with cfat_, can't be tested without your account number." }) : null,
+      make("div", { "class": "row" }, [make("a", { "class": "btn main", href: s ? testLink(n) : shell([OPRUN + flags() + " --check " + n]), text: s ? "Test the copied key" : "Check its shape" }), open]),
+      s ? make("div", { "class": "row" }, [make("a", { "class": "btn", href: shell([OPRUN + flags() + " --check " + n]), text: "Check its shape, no internet" }), make("a", { "class": "btn", href: s.page, target: "_blank", rel: "noopener", text: "Make a new key" })]) : null,
+      make("label", { "class": "check" }, [shown, "Hang it on the board"]),
+      make("label", { "for": "kblink", text: "Link to it in 1Password" }), link, linkWhy,
+      make("p", { "class": "small", text: "In 1Password, open the item, then Share, Copy Private Link. The link only opens for you." }),
+      make("label", { "for": "kbrenew", text: "Make a new one on" }), renew,
+      make("button", { "class": "btn", type: "button", text: "Add a calendar reminder", click: function () { var day = fits(renew.value, DAY, ""); if (!day) { toast("Choose a date first."); return; } share("new-key.ics", reminder(n, day), "text/calendar"); } }),
+      s ? null : make("p", {}, make("button", { "class": "btn", type: "button", text: "Remove this key's name", click: function () { delete state.keys[n]; save(); draw(); $("keybox").close(); toast("Removed " + n + "."); } }))]);
+    popup("keybox");
+  }
+  function reminder(name, day) {
+    var s = service(name), d = day.replace(/-/g, ""), next = new Date(day + "T12:00:00Z"); next.setUTCDate(next.getUTCDate() + 1);
+    var stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, "");
+    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//oprun//EN", "BEGIN:VEVENT", "UID:" + name + "-" + d + "@oprun", "DTSTAMP:" + stamp, "DTSTART;VALUE=DATE:" + d,
+      "DTEND;VALUE=DATE:" + next.toISOString().slice(0, 10).replace(/-/g, ""), "SUMMARY:Make a new " + (s ? s.company : name) + " key",
+      "DESCRIPTION:Make a new one" + (s ? " at " + s.page : "") + "\\, put it in 1Password\\, then delete the old one.",
+      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:New key", "TRIGGER:PT9H", "END:VALARM", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+  }
+  function share(name, words, type) {
+    var file = null; try { file = new File([words], name, { type: type }); } catch (e) { file = null; }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file] }).catch(function () {}); return; }
+    var a = make("a", { href: "data:" + type + ";charset=utf-8," + encodeURIComponent(words), download: name });
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  function popup(id) { var d = $(id); if (d.open) { return; } if (d.showModal) { d.showModal(); } else { d.setAttribute("open", ""); } }
+
+  // ---- asking Claude ----
+  function ask() {
+    var q = $("q").value.trim(), f = $("qfile").value.trim(), wrong = "";
+    if (f && (!FILE.test(f) || /\.\./.test(f))) { wrong = "Use the file's name only, with letters, numbers, spaces and . _ - in it."; }
+    else if (coded(q).length > 6000) { wrong = "That is too long for a link. Save it as a text file in a-Shell and name the file below."; }
+    $("qwhy").textContent = wrong;
+    var ready = (q || f) && !wrong, go = $("qgo");
+    if (!ready) { go.removeAttribute("href"); go.setAttribute("aria-disabled", "true"); return; }
+    go.removeAttribute("aria-disabled");
+    // The question goes as plain letters and digits, so no sign in it can mean anything to a-Shell.
+    go.href = shell([OPRUN + (f ? " --file" : " --ask") + (q ? " --words " + coded(q) : "") + (f ? " " + place(f) : "")]);
+  }
+
+  // ---- the button maker ----
+  var editing = -1;
+  function now() { return { label: $("rname").value.trim(), key: $("rkey").value.trim(), script: $("rfile").value.trim().replace(/^~\/Documents\//, "").replace(/ +/g, " "), args: $("rargs").value.trim(), hand: $("rhand").checked }; }
+  function put(r) { $("rname").value = r.label; $("rkey").value = r.key; $("rfile").value = r.script; $("rargs").value = r.args; $("rhand").checked = r.hand; keepAll(); maker(); }
+  function maker() {
+    var r = now(), wrong = runProblem(r), touched = r.script || r.args || r.label;
+    $("rwhy").textContent = wrong && touched && !(r.script === "" && !r.args) ? wrong : "";
+    $("rshow").parentNode.hidden = !!wrong;
+    $("rshow").textContent = wrong ? "" : decodeURIComponent(runLink(r).slice(7)).split("\n")[1];
+    if (wrong) { $("rtry").removeAttribute("href"); $("rtry").setAttribute("aria-disabled", "true"); }
+    else { $("rtry").href = runLink(r); $("rtry").removeAttribute("aria-disabled"); }
+    $("rsave").textContent = editing >= 0 ? "Save the change" : "Save the button";
+  }
+  function saveRun() {
+    var r = now(), wrong = runProblem(r);
+    if (wrong) { $("rwhy").textContent = wrong; $(NAME.test(r.key) ? "rfile" : "rkey").focus(); return; }
+    r.label = r.label || nice(r.script);
+    if (editing >= 0 && state.runs[editing]) { state.runs[editing] = r; save(); draw(); toast(r.label + " is changed."); }
+    else if (!addRun(r)) { return; }
+    editing = -1;
+    put({ label: "", key: r.key, script: "", args: "", hand: false }); show("home"); $("h-runs").scrollIntoView();
+  }
+
+  // ---- the script checker ----
+  var CANNOT = { openai: "OpenAI's library", pydantic: "pydantic", tiktoken: "tiktoken", torch: "PyTorch", tensorflow: "TensorFlow", transformers: "transformers", "google.genai": "Google's Gemini library", grpc: "grpc", litellm: "LiteLLM" };
+  var LACKS = /\b(AsyncAnthropic|AnthropicBedrock|AnthropicVertex|messages\.batches|messages\.parse|with_raw_response|with_streaming_response|beta\.files|tool_runner|beta_tool)\b/;
+  var USES = /(?:environ(?:\.get)?\s*[\[(]|getenv\s*\()\s*["']([A-Za-z_]\w*)["']/g;
+  function study(code) {
+    var says = [], m, wants = "", keys = (code.match(KEYISH) || []).length;
+    USES.lastIndex = 0;
+    while ((m = USES.exec(code))) { if (!wants && (service(m[1]) || /KEY|TOKEN|SECRET|PASS/i.test(m[1]))) { wants = m[1]; } }
+    var claude = /^\s*(?:import|from)\s+anthropic\b/m.test(code);
+    if (!wants && claude) { wants = CLAUDE; }
+    if (keys) { says.push(["bad", keys === 1 ? "There is a key written in it." : "There are " + keys + " keys written in it.", "Tap Take the key out. Then replace that key with a new one, because this copy has been around."]); }
+    var holds = [], given = /^\s*(?:self\.)?([A-Za-z_]\w*)\s*=\s*(.*)$/;
+    code.split("\n").forEach(function (line) { m = given.exec(line); if (m && (keyish(m[2]) || /\b(environ|getenv)\b/.test(m[2]) && /KEY|TOKEN|SECRET|PASS/i.test(m[2]))) { holds.push(m[1]); } });
+    code.split("\n").forEach(function (line, i) {
+      if (/^\s*#/.test(line)) { return; }
+      var bare = line.replace(/(["'])(?:(?!\1)[^\\]|\\.)*\1/g, function (q) { return /\{/.test(q) || keyish(q) ? q : '""'; });
+      var about = keyish(line) || /\b(environ|getenv)\b/.test(bare) && /KEY|TOKEN|SECRET|PASS/i.test(line) || holds.some(function (h) { return new RegExp("\\b" + h + "\\b").test(bare); });
+      if (about && /\bprint\s*\(/.test(line)) { says.push(["warn", "Line " + (i + 1) + " may print the key.", "a-Shell saves what is on its screen. Take the key out of that line."]); }
+      if (about && /\.write\s*\(|json\.dump\s*\(/.test(line)) { says.push(["warn", "Line " + (i + 1) + " may write the key to a file.", "Take the key out of that line, unless you want it saved."]); }
+    });
+    Object.keys(CANNOT).forEach(function (mod) {
+      if (new RegExp("^\\s*(?:import|from)\\s+" + mod.replace(".", "\\.") + "\\b", "m").test(code) || mod === "google.genai" && /^\s*from\s+google\s+import\s+genai\b/m.test(code)) {
+        says.push(["bad", "It needs " + CANNOT[mod] + ", which has no iPhone version.", "It will stop at that line in a-Shell. Ask Claude to rewrite the script to call the web address directly."]);
+      }
+    });
+    if (claude) {
+      m = LACKS.exec(code);
+      says.push(m ? ["bad", "It uses " + m[1] + ", which oprun's stand-in for Claude's library does not have.", "Ask Claude to rewrite it with messages.create."]
+        : ["good", "It uses Claude's library. That works here.", "oprun steps in with its own small stand-in, so there is nothing to install."]);
+    }
+    if (wants) { says.push(["good", "It wants the key called " + wants + ".", "Copy that key before you run it."]); }
+    else if (!keys && code.trim()) { says.push(["", "It does not ask for a key.", "It can run without oprun: python3 and its name."]); }
+    return { says: says, wants: wants, keys: keys };
+  }
+  function check() {
+    var code = $("code").value, found = code.trim() ? study(code) : { says: [], keys: 0 }, name = $("codename").value.trim(), wrong = "";
+    if (name && (!/^[A-Za-z0-9_][A-Za-z0-9_. -]*\.py$/.test(name) || name === "oprun.py" || name.length > 100)) { wrong = "Use a name that ends in .py, with letters, numbers, spaces and . _ - only."; }
+    $("codewhy").textContent = wrong; $("codefix").hidden = !found.keys;
+    fill($("codesays"), found.says.map(function (s) { return make("li", {}, [make("b", { "class": s[0], text: s[1] }), make("br"), make("small", { text: s[2] })]); }));
+    $("codesays").hidden = !found.says.length;
+    return !wrong && name && code.trim() && !found.keys;
+  }
+  function takeOut(code) {
+    var used = {};
+    var out = code.replace(new RegExp("((?:\\b[rubfRUBF]{1,2})?)([\"'])((?:(?!\\2)[^\\\\\\n]|\\\\.)*)\\2", "g"), function (whole, lead, mark, inner) {
+      var hit = inner.match(KEYISH);
+      if (!hit || hit.length !== 1 || /b/i.test(lead)) { return whole; }
+      var name = whose(hit[0]) || "MY_KEY", at = inner.indexOf(hit[0]), before = inner.slice(0, at), after = inner.slice(at + hit[0].length);
+      used[name] = true;
+      return (before ? lead + mark + before + mark + " + " : "") + 'os.environ["' + name + '"]' + (after ? " + " + lead + mark + after + mark : "");
+    });
+    out = out.replace(KEYISH, "KEY_REMOVED");
+    if (Object.keys(used).length && !/^\s*import\s+(?:[\w.]+\s*,\s*)*os\b/m.test(out)) {
+      var lines = out.split("\n"), at = 0;
+      while (at < lines.length && (/^#/.test(lines[at]) || /^from __future__/.test(lines[at]))) { at += 1; }
+      if (/^("""|''')/.test(lines[at] || "")) { var q = lines[at].slice(0, 3); if (lines[at].slice(3).indexOf(q) < 0) { do { at += 1; } while (at < lines.length && lines[at].indexOf(q) < 0); } at += 1; }
+      while (/^from __future__/.test(lines[at] || "")) { at += 1; }
+      lines.splice(at, 0, "import os"); out = lines.join("\n");
+    }
+    return out;
+  }
+  function saveIn(name, code) {
+    copy(code, "Copied. a-Shell saves it as " + name + ".").then(function (ok) { if (ok) { leave(shell([OPRUN + flags() + " --save " + name])); } });
+  }
+
+  // ---- ready-made scripts ----
+  function drawStarters() {
+    fill($("starterlist"), DATA.starters.map(function (s) {
+      var pre = make("pre", { hidden: true }, make("code", { text: s.code })), see = make("button", { "class": "btn", type: "button", "aria-expanded": "false", text: "See the code" });
+      see.addEventListener("click", function () { pre.hidden = !pre.hidden; see.textContent = pre.hidden ? "See the code" : "Hide the code"; see.setAttribute("aria-expanded", String(!pre.hidden)); });
+      return make("div", {}, [make("h2", { "class": "third", text: s.title }), make("p", { "class": "small", text: s.about + " Uses your " + service(s.key).company + " key." }),
+        make("div", { "class": "row" }, [make("button", { "class": "btn main", type: "button", text: "Save it in a-Shell", "aria-label": whole("Save it in a-Shell: ") + s.title, click: function () { saveIn(s.file, s.code); } }), see]), pre]);
+    }));
+  }
+
+  // ---- keys in text ----
+  function leaks() {
+    var words = $("leak").value, box = $("leaksays"), hits = words.match(KEYISH) || [];
+    if (!words.trim()) { fill(box, []); return; }
+    if (!hits.length) { fill(box, [make("p", { "class": "good", text: "No keys that this page knows. Keys from companies with no special pattern can still be there, so look it over." })]); return; }
+    var safe = words.replace(KEYISH, "[key hidden]");
+    var whom = hits.map(whose).map(function (n) { return n ? DATA.services[n].company : "another company"; }).filter(function (c, i, all) { return all.indexOf(c) === i; });
+    fill(box, [make("p", { "class": "bad", text: "Found " + hits.length + (hits.length === 1 ? " key" : " keys") + ", for " + whom.join(", ") + "." }), make("pre", {}, make("code", { text: safe })),
+      make("div", { "class": "row" }, [make("button", { "class": "btn main", type: "button", text: "Copy the safe version", click: function () { copy(safe); } }), make("button", { "class": "btn", type: "button", text: "Clear the box", click: function () { $("leak").value = ""; leaks(); } })]),
+      make("p", { "class": "small" }, ["If that text was ever sent or shared, ", make("a", { href: "#leaked", text: "replace those keys" }), "."])]);
+  }
+
+  // ---- fixes ----
+  function fixes() {
+    var words = $("err").value, hits = words.trim() ? DATA.fixes.filter(function (f) { return new RegExp(f.match, "i").test(words); }) : DATA.fixes;
+    fill($("fixes"), (words.trim() && !hits.length ? [make("p", { "class": "warn", text: "No match for that. Here is the whole list." })] : []).concat([make("ul", { "class": "list" }, (hits.length ? hits : DATA.fixes).map(function (f) {
+      return make("li", {}, [make("code", { text: f.says }), make("br"), make("span", { text: f.fix })]);
+    }))]));
+  }
+  function drawCommands() {
+    fill($("cmds"), DATA.commands.map(function (c, i) {
+      return make("li", {}, make("div", { "class": "run" }, [make("div", {}, [make("code", { id: "cmd" + i, text: c[0] }), make("br"), make("small", { text: c[1] })]), make("button", { "class": "btn", type: "button", "data-copy": "cmd" + i, "aria-label": "Copy " + c[0], text: "Copy" })]));
+    }));
+  }
+
+  // ---- moving around ----
+  var TABS = ["home", "scripts", "keys", "help"], offline = false;
+  function show(tab, stay) {
+    var same = state.tab === tab && !$(tab).hidden;
+    if (!same && !$(state.tab).hidden) { state.top[state.tab] = Math.round(scrollY); }
+    state.tab = tab; save();
+    TABS.forEach(function (t) { $(t).hidden = t !== tab; });
+    document.querySelectorAll(".tabs a").forEach(function (a) { if (a.getAttribute("href") === "#" + tab) { a.setAttribute("aria-current", "page"); } else { a.removeAttribute("aria-current"); } });
+    if (!same && !stay) { fill($("news"), []); }  // a result is shown once, where it belongs
+    $(tab).insertBefore($("news"), tab === "home" ? document.querySelector(".board") : $(tab).children[$(tab).children[1] === $("news") ? 2 : 1]);
+    scrollTo(0, stay || same ? 0 : state.top[tab] || 0);
+  }
+  function reveal(id) {
+    var it = $(id); if (!it) { return; }
+    var tab = it.closest("[data-tab]"), fold = it.closest("details.fold");
+    if (tab && tab.hidden) { show(tab.id); }
+    if (fold) { fold.open = true; }
+    it.scrollIntoView();
+    var focus = it.tagName === "DETAILS" ? it.querySelector("summary") : it; if (!focus.hasAttribute("tabindex") && !/^(A|BUTTON|INPUT|TEXTAREA|SUMMARY)$/.test(focus.tagName)) { focus.setAttribute("tabindex", "-1"); }
+    focus.focus({ preventScroll: true });
+  }
+  function leave(link) { away(); location.href = link; }
+  var hint = 0;
+  function away() {
+    state.away = Date.now(); save(); clearTimeout(hint);
+    hint = setTimeout(function () { if (!document.hidden && !state.setup) { tell(["warn", "Did a-Shell open?", "If not, get it free from the App Store, then tap again: https://apps.apple.com/app/id1473805438", null]); } }, 3500);
+  }
+  function backAgain() {
+    if (document.hidden || !state.away || Date.now() - state.away > 1800000) { return; }
+    if (app) { tell(["warn", "Back from a-Shell?", "Tap Bring in the result, then Paste, to see it here.", null]); if (state.tab !== "home") { show("home", true); } }
+    state.away = 0; save();
+  }
+  function newer(a, b) {
+    a = a.split(".").map(Number); b = b.split(".").map(Number);
+    for (var i = 0; i < 3; i += 1) { if ((a[i] || 0) !== (b[i] || 0)) { return (a[i] || 0) > (b[i] || 0); } }
+    return false;
+  }
+
+  // ---- search ----
+  var places = null;
+  function index() {
+    places = [];
+    document.querySelectorAll("details.fold>summary").forEach(function (s) { var small = s.querySelector("small"); places.push([s.firstChild.textContent, small ? small.textContent : "", s.parentNode.id, s.parentNode.textContent]); });
+    document.querySelectorAll("h2[id^=h-]").forEach(function (h) { places.push([h.textContent, "", h.id, ""]); });
+    places.push(["Colors and text size", "Light, dark, bigger letters", "look", "theme font night"], ["Find my scripts", "Looks through a-Shell for you", "findscripts", ""], ["Test the copied key", "Works out whose it is", "testany", "check"], ["Set up or update oprun", "Install", "setup", "install update"]);
+    Object.keys(DATA.services).forEach(function (n) { var s = DATA.services[n]; places.push([s.company, n, "key-" + n, s.starts.join(" ") + " key token test"]); });
+    DATA.starters.forEach(function (s) { places.push([s.title, s.about, "starters", s.code]); });
+    DATA.commands.forEach(function (c, i) { places.push([c[0], c[1], "cmd" + i, ""]); });
+    DATA.fixes.forEach(function (f) { places.push([f.says, f.fix, "h-fix", ""]); });
+  }
+  function search() {
+    if (!places) { index(); }
+    var words = $("sq").value.toLowerCase().replace(/\u2011/g, "-").split(/\s+/).filter(Boolean), hits = [];
+    if (words.length) {
+      hits = places.map(function (p) {
+        var head = (p[0] + " " + p[1]).toLowerCase(), all = (head + " " + p[3].toLowerCase()).replace(/\u2011/g, "-"), score = 0; head = head.replace(/\u2011/g, "-");
+        if (p[0].toLowerCase().replace(/\u2011/g, "-").indexOf(words.join(" ")) === 0) { score += 9; }
+        return words.every(function (w) { if (head.indexOf(w) >= 0) { score += p[0].toLowerCase().indexOf(w) >= 0 ? 3 : 2; return true; } return all.indexOf(w) >= 0; }) ? [score, p] : null;
+      }).filter(Boolean).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 12);
+    }
+    fill($("hits"), hits.map(function (h) { return make("li", {}, make("button", { type: "button", click: function () { $("search").close(); reveal(h[1][2]); } }, [make("b", { text: h[1][0] }), make("small", { text: h[1][1] })])); })
+      .concat(words.length && !hits.length ? [make("li", { text: "Nothing here has those words." })] : []));
+  }
+
+  // ---- keeping what is typed ----
+  var FIELDS = [].slice.call(document.querySelectorAll("[data-keep]"));
+  function keepAll() { FIELDS.forEach(function (f) { state.drafts[f.id] = f.type === "checkbox" ? f.checked : text(f.value, 20000); }); save(); }
+  function restoreFields() { FIELDS.forEach(function (f) { var d = state.drafts[f.id]; if (f.type === "checkbox") { f.checked = d === true; } else if (typeof d === "string" && d) { f.value = d; } }); }
+  function guard(f) {  // a real key never stays in a box that is not made for looking through text
+    if (f.type === "checkbox" || !keyish(f.value)) { return false; }
+    f.value = ""; toast("That looked like a real key, so it was wiped. This page never needs one."); return true;
+  }
+
+  // ---- backup ----
+  function backup() { var b = clean(state); b.away = 0; b.top = {}; return JSON.stringify(b); }
+  function restore(words) {
+    var from = null; try { from = JSON.parse(words); } catch (e) { from = null; }
+    if (!from || from.v !== 3) { $("bwhy").className = "why bad"; $("bwhy").textContent = "That is not a backup from this page."; return; }
+    var before = JSON.stringify(state), tab = state.tab;
+    state = clean(from); state.tab = tab; editing = -1; save(); restoreFields(); looks(); draw();
+    $("bwhy").className = "why good"; $("bwhy").textContent = "Restored " + state.runs.length + (state.runs.length === 1 ? " button." : " buttons."); $("btext").value = "";
+    toast("Restored.", function () { state = clean(JSON.parse(before)); save(); restoreFields(); looks(); draw(); $("bwhy").textContent = "Put back the way it was."; });
+  }
+
+  // ---- looks, fingerprint, offline ----
+  function looks() {
+    var root = document.documentElement;
+    if (state.look === "auto") { root.removeAttribute("data-look"); } else { root.setAttribute("data-look", state.look); }
+    if (state.size === "normal") { root.removeAttribute("data-size"); } else { root.setAttribute("data-size", state.size); }
+    ["look", "size"].forEach(function (n) { document.querySelectorAll("input[name=" + n + "]").forEach(function (r) { r.checked = r.value === state[n]; }); });
+    $("comeback").checked = state.back; $("comeback").closest("label").hidden = app;
+  }
+  function hash(name) {
+    return fetch(name, { cache: "no-store" }).then(function (r) { if (!r.ok) { throw new Error("missing"); } return r.arrayBuffer(); }).then(function (b) {
+      return crypto.subtle.digest("SHA-256", b).then(function (h) { return [[].map.call(new Uint8Array(h), function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""), new TextDecoder().decode(b)]; });
+    });
+  }
+  function fingerprint() {
+    var says = $("fpsays"); says.className = "why"; says.textContent = "Checking...";
+    Promise.all([hash("oprun.py"), hash("install.sh")]).then(function (r) {
+      var ok = r[0][0] === FP && r[1][1].indexOf('OP_SHA="' + FP + '"') >= 0;
+      says.className = "why " + (ok ? "good" : "bad");
+      says.textContent = ok ? "They match. oprun.py on the site is the file this page and the installer expect." : "They do not match. If the site was updated in the last ten minutes, wait and check again. If it still says this, don't install.";
+    }, function () { says.className = "why warn"; says.textContent = "Could not reach the site. Check the internet connection."; });
+  }
+  function ready() {
+    if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) { return; }
+    navigator.serviceWorker.register("sw.js").then(function () { return navigator.serviceWorker.ready; }).then(function () { offline = true; drawTodo(); }, function () {});
+    fetch("version.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (v) {
+      if (v && /^\d+(\.\d+){1,2}$/.test(v.version) && newer(v.version, VERSION)) { toast("A newer version of this page is out. Close it and open it again."); }
+    }).catch(function () {});
+  }
+
+  // ---- start ----
+  wholePage(); load(); looks(); restoreFields(); drawStarters(); drawCommands(); fixes(); draw();
+  $("ver").textContent = VERSION;
+  state.open.forEach(function (id) { var d = $(id); if (d && d.tagName === "DETAILS") { d.open = true; } });
+  document.querySelectorAll("details.fold").forEach(function (d) { d.addEventListener("toggle", function () { state.open = state.open.filter(function (x) { return x !== d.id; }).concat(d.open ? [d.id] : []); save(); }); });
+  FIELDS.forEach(function (f) { f.addEventListener(f.type === "checkbox" ? "change" : "input", function () { guard(f); keepAll(); ask(); maker(); check(); fixes(); }); });
+  $("code").addEventListener("input", check); $("leak").addEventListener("input", leaks);
+  $("codefix").addEventListener("click", function () { $("code").value = takeOut($("code").value); check(); toast("Taken out. Replace that key with a new one."); });
+  $("codesave").addEventListener("click", function () {
+    if (check()) { saveIn($("codename").value.trim(), $("code").value); return; }
+    var none = !$("code").value.trim(); $("codewhy").textContent = $("codewhy").textContent || (none ? "Paste a script first." : study($("code").value).keys ? "Take the key out first." : "Give it a name.");
   });
+  $("rsave").addEventListener("click", saveRun); $("bring").addEventListener("click", bring); $("fpgo").addEventListener("click", fingerprint);
+  $("ownadd").addEventListener("click", function () {
+    var n = $("ownname").value.trim(); if (!NAME.test(n)) { $("ownwhy").textContent = "Use letters, numbers and _ only, such as MY_SERVICE_KEY."; return; }
+    $("ownwhy").textContent = ""; keyFor(n).shown = true; $("ownname").value = ""; keepAll(); draw(); toast(n + " is on the board.");
+  });
+  $("bcopy").addEventListener("click", function () { copy(backup(), "Copied. Paste it into Restore on the other side."); });
+  $("bsave").addEventListener("click", function () { share("oprun-backup.json", backup(), "application/json"); });
+  $("brestore").addEventListener("click", function () { restore($("btext").value); });
+  $("bfile").addEventListener("change", function () { var f = $("bfile").files[0]; if (f && f.size < 2000000) { f.text().then(restore); } });
+  $("wipe").addEventListener("click", function () {
+    var before = JSON.stringify(state); state = clean(null); state.tab = "help"; editing = -1; save(); FIELDS.forEach(function (f) { if (f.type === "checkbox") { f.checked = false; } else { f.value = f.defaultValue; } }); looks(); draw();
+    toast("Cleared.", function () { state = clean(JSON.parse(before)); save(); restoreFields(); looks(); draw(); });
+  });
+  document.querySelectorAll("input[name=look],input[name=size]").forEach(function (r) { r.addEventListener("change", function () { state[r.name] = r.value; save(); looks(); }); });
+  $("comeback").addEventListener("change", function () { state.back = $("comeback").checked; save(); draw(); });
+  $("find").addEventListener("click", function () { popup("search"); $("sq").focus(); search(); });
+  $("sq").addEventListener("input", search);
+  $("sq").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); var first = $("hits").querySelector("button"); if (first) { first.click(); } } });
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest ? e.target.closest("a[href]") : null, c = e.target.closest ? e.target.closest("[data-copy]") : null;
+    if (c) { copy($(c.getAttribute("data-copy")).textContent, "Copied. Paste it into a-Shell."); return; }
+    if (!a) { return; }
+    var to = a.getAttribute("href");
+    if (to.indexOf("ashell:") === 0) { away(); return; }
+    if (to.charAt(0) === "#") { e.preventDefault(); document.querySelectorAll("dialog[open]").forEach(function (d) { d.close(); }); if (TABS.indexOf(to.slice(1)) >= 0) { show(to.slice(1)); } else { reveal(to.slice(1)); } }
+  });
+  addEventListener("hashchange", function () { if (!fromAddress() && $(location.hash.slice(1))) { var id = location.hash.slice(1); if (TABS.indexOf(id) >= 0) { show(id); } else { reveal(id); } } });
+  addEventListener("storage", function (e) { if (e.key === STORE) { catchUp(); } });
+  addEventListener("pagehide", rest); addEventListener("pageshow", catchUp);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) { rest(); } else { catchUp(); backAgain(); } });
+  if ("install" in navigator) {  // some browsers can add the app with one tap; iOS may one day
+    $("native").hidden = false; $("native").addEventListener("click", function () { navigator.install().catch(function () { toast("This browser would not install it. Use the steps below."); }); });
+  }
+  if ("scrollRestoration" in history) { history.scrollRestoration = "manual"; }
+  var asked = location.hash.slice(1);
+  if (!fromAddress()) {
+    if (TABS.indexOf(asked) >= 0) { show(asked, true); } else { show(state.tab); scrollTo(0, state.top[state.tab] || 0); if (asked && $(asked)) { reveal(asked); } }
+  }
+  ready();
 })();
 </script>
 </body>

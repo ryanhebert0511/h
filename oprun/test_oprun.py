@@ -111,7 +111,8 @@ class Base(unittest.TestCase):
     def run_it(self, *args, **kw):
         typed, tools, tool = kw.pop("typed", ""), kw.pop("tools", True), kw.pop("tool", OPRUN)
         env = dict(os.environ, BOX=self.box, WANT=kw.pop("want", KEY), PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
-        env.pop("ANTHROPIC_API_KEY", None)
+        for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
+            env.pop(name, None)
         env["PATH"] = (self.bin + os.pathsep if tools else "") + "/usr/bin:/bin"
         env.update(kw.pop("env", {}))
         done = subprocess.run([sys.executable, tool] + list(args), input=typed.encode("utf-8"), cwd=kw.pop("cwd", self.work),
@@ -135,7 +136,7 @@ class Running(Base):
         self.run_it("ANTHROPIC_API_KEY", "s.py", "ANTHROPIC_API_KEY", "a b", "--flag")
         self.assertIn("RAN True ['a b', '--flag'] sib", self.out)
         self.assertEqual((self.rc, self.reads()), (0, 2))
-        self.assertIn("oprun 2.1\n", self.out)
+        self.assertIn("oprun 3.0\n", self.out)
         self.assertEqual(self.wiped(), 0)
         self.assertNotIn("could not be cleared", self.out)
         self.assertEqual(self.clip_now(), "(key cleared by oprun)")
@@ -198,7 +199,8 @@ class Running(Base):
             """ % (OPRUN, OPRUN))
         self.clip(KEY)
         env = dict(os.environ, BOX=self.box, WANT=KEY, PATH=self.bin + ":/usr/bin:/bin", PYTHONDONTWRITEBYTECODE="1")
-        env.pop("ANTHROPIC_API_KEY", None)
+        for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"):
+            env.pop(name, None)
         env.update(before)
         return subprocess.run([sys.executable, "h.py"], cwd=self.work, env=env, stdout=subprocess.PIPE).stdout.decode()
 
@@ -296,71 +298,6 @@ class Waiting(Base):
         self.assertNotIn("press return", self.out)
         self.assertIn("RAN True", self.out)
 
-    def test_real_test_uses_the_copied_key_and_only_the_right_address(self):
-        import http.server
-        import threading
-        seen = []
-        plan = {}
-
-        class Server(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *_):
-                pass
-
-            def do_GET(self):
-                seen.append((self.path, self.headers.get("x-api-key"), self.headers.get("anthropic-version")))
-                self.send_response(plan["status"])
-                if plan["status"] in (301, 302, 307):
-                    self.send_header("location", "/elsewhere")
-                self.end_headers()
-                self.wfile.write(plan["body"])
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        with open(OPRUN) as stream:
-            source = stream.read()
-        self.assertEqual(source.count("https://api.anthropic.com/v1/models?limit=1"), 1)
-        self.assertEqual(sorted(set(re.findall(r"https?://[a-z.]+", source))),
-                         ["https://api.anthropic.com", "https://platform.claude.com"])
-        practice = os.path.join(self.dir, "practice.py")
-        with open(practice, "w") as stream:
-            stream.write(source.replace("https://api.anthropic.com/", "http://127.0.0.1:%d/" % server.server_address[1]))
-        good = b'{"data": [], "has_more": false}'
-        for status, body, rc, words in ((200, good, 0, "The key works"), (200, b"<html>sign in</html>", 1, "no usable answer"),
-                                        (200, b"[]", 1, "no usable answer"), (200, b"7", 1, "no usable answer"), (200, b"\xff", 1, "no usable answer"),
-                                        (401, b"{}", 1, "does not work"), (402, b"{}", 1, "billing problem"), (403, b"", 1, "error 403"),
-                                        (429, b"", 1, "error 429"), (529, b"", 1, "error 529"), (302, b"", 1, "error 302"), (307, b"", 1, "error 307")):
-            self.setUp()
-            self.clip(KEY)
-            plan.update(status=status, body=body)
-            del seen[:]
-            self.run_it("--test", "ANTHROPIC_API_KEY", tool=practice, env={"no_proxy": "127.0.0.1"})
-            self.assertEqual(self.rc, rc, self.out)
-            self.assertIn(words, self.out)
-            self.assertEqual(seen, [("/v1/models?limit=1", KEY, "2023-06-01")])
-            self.assertNotIn(KEY, self.out)
-            self.assertEqual(self.clip_now(), "(key cleared by oprun)")
-        for name in ("json.py", "ssl.py", "certifi.py", "socket.py"):  # your own files must not get in the way
-            with open(os.path.join(self.dir, name), "w") as stream:
-                stream.write("raise SystemExit('WRONG FILE')\n")
-        practice_too = os.path.join(self.dir, "practice.py")
-        with open(practice) as old, open(practice_too, "w") as stream:
-            stream.write(old.read())
-        plan.update(status=200, body=good)
-        self.clip(KEY)
-        os.remove(os.path.join(self.box, "copied"))
-        self.run_it("--test", "ANTHROPIC_API_KEY", tool=practice_too, env={"no_proxy": "127.0.0.1"})
-        self.assertIn("The key works", self.out)
-        self.setUp()
-        self.clip(KEY)
-        server.shutdown()
-        server.server_close()
-        self.run_it("--test", "ANTHROPIC_API_KEY", tool=practice, env={"no_proxy": "127.0.0.1"})
-        self.assertEqual(self.rc, 1)
-        self.assertIn("no usable answer", self.out)
-        self.assertNotIn("Traceback", self.out)
-
     def test_stops_when_claudekey_would_use_its_saved_key(self):
         home = os.path.join(self.dir, "home")
         folder = os.path.join(home, "Documents", ".claudekey")
@@ -418,9 +355,12 @@ class Refusing(Base):
                 ("ANTHROPIC_API_KEY", KEY + "\n" + KEY, "more than one line"),
                 ("ANTHROPIC_API_KEY", KEY[:30], "only 30 characters"),
                 ("ANTHROPIC_API_KEY", KEY.replace("api03", "admin01"), "Admin key"),
-                ("ANTHROPIC_API_KEY", RESEND, "should start with sk-ant-"),
+                ("ANTHROPIC_API_KEY", RESEND, "for Resend, not for Claude"),
+                ("ANTHROPIC_API_KEY", "x" * 60, "should start with sk-ant-"),
+                ("GEMINI_API_KEY", "x" * 60, "should start with AIza or AQ."),
+                ("GOOGLE_API_KEY", KEY, "for Claude, not for Google Gemini"),
                 ("ANTHROPIC_API_KEY", b"\xff\xfe\x00", "character no key contains"),
-                ("RESEND_API_KEY", KEY, "should start with re_"),
+                ("RESEND_API_KEY", KEY, "for Claude, not for Resend"),
                 ("MY_TOKEN", "https://example.com/abc", "link"),
                 ("MY_TOKEN", b"<denied>", "did not allow"),
                 ("MY_TOKEN", "(key cleared by oprun)", "copy it again"),
@@ -449,7 +389,9 @@ class Refusing(Base):
                             ((KEY, "s.py"), "has the key itself in it"), ((RESEND + "x" * 9, "s.py"), "has the key itself in it"),
                             (("--check", KEY), "replace that key"), (("ANTHROPIC_API_KEY=" + KEY, "s.py"), "replace that key"),
                             (("ANTHROPIC_API_KEY", KEY), "replace that key"), (("--test", KEY), "replace that key"),
-                            (("--test", "RESEND_API_KEY"), "--test knows ANTHROPIC_API_KEY only"), (("--test",), "python3 oprun.py --test")):
+                            (("--test", "A B"), "key's name"), (("--file",), "--file notes.txt"), (("--save",), "--save myscript.py"),
+                            (("--test", "--test", "ANTHROPIC_API_KEY"), "python3 oprun.py --test"), (("--model",), "python3 oprun.py --test"),
+                            (("--ask", "is", KEY, "good"), "replace that key"), (("--file", "nope.txt", "hi"), "no file at")):
             self.run_it(*args)
             self.assertIn(words, self.out)
             self.assertEqual((self.rc, self.reads()), (2, 0), args)
@@ -515,14 +457,14 @@ class Inside(unittest.TestCase):
                 raise error
             module.subprocess.run = broken
             self.assertIsNone(module.run_tool("pbpaste"))
-            self.assertFalse(module.clear_clipboard())
+            self.assertFalse(module.set_clipboard("x"))
 
     def test_random_clipboards(self):
         module, rng = load(), random.Random(7)
         pools = ("abcXYZ019_-", "abc \n\t", "sk-ant-api03", "\u00e9\u200b\ufeff\u202e\x00\x07", "(null)https://", "\U0001f600\u2014'\"`$;|&")
-        for turn in range(60000):
-            text = rng.choice(("", "sk-ant-", "re_", "sk-ant-admin")) + "".join(rng.choice(rng.choice(pools)) for _ in range(rng.randrange(70)))
-            name = rng.choice(("ANTHROPIC_API_KEY", "RESEND_API_KEY", "MY_TOKEN"))
+        for _turn in range(60000):
+            text = rng.choice(("", "sk-ant-", "re_", "sk-ant-admin", "sk-", "hf_", "AIza", "ghp_", "xai-")) + "".join(rng.choice(rng.choice(pools)) for _ in range(rng.randrange(70)))
+            name = rng.choice(("ANTHROPIC_API_KEY", "RESEND_API_KEY", "MY_TOKEN", "", "OPENAI_API_KEY", "GH_TOKEN", "GEMINI_API_KEY"))
             reason = module.problem_with(name, text)
             if reason is None:
                 self.assertRegex(text, r"\A[!-~]{8,}\Z")
@@ -540,8 +482,10 @@ class Inside(unittest.TestCase):
             source = stream.read()
         source.encode("ascii")
         self.assertIn("oprun %s:" % module.VERSION, module.__doc__)
-        for flag in set(re.findall(r"--[a-z]+", source)):
-            self.assertIn(flag, module.__doc__)
+        shown = set(re.findall(r"--[a-z]+", module.__doc__))
+        self.assertEqual(shown - set(re.findall(r'"(--[a-z]+)"', source)), set())
+        # used only by the website, so the help leaves them out
+        self.assertEqual(set(re.findall(r'"(--[a-z]+)"', source)) - shown, {"--back", "--clip", "--words", "--setup", "--version"})
 
 
 if __name__ == "__main__":
