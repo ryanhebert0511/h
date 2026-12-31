@@ -20,7 +20,7 @@ import sys
 import time
 import urllib.request
 
-VERSION = "1.1.4"
+VERSION = "1.2.0"
 DESK = (os.environ.get("DESK_BASE") or "https://raw.githubusercontent.com/ryanhebert0511/h/main/desk").rstrip("/")
 TOOLS = (os.environ.get("MYTOOLS_BASE") or "https://ryanhebert0511.github.io/h").rstrip("/")
 SIRI = (os.environ.get("SIRI_BASE") or "https://rcheber76-siri-find.static.hf.space").rstrip("/")
@@ -143,10 +143,26 @@ def deal_desk():
     return ok, "", said
 
 
+def oprun():
+    listed = json.loads(fetch(TOOLS + "/oprun/version.json").decode("utf-8"))
+    data = fetch(TOOLS + "/oprun/oprun.py")
+    if hashlib.sha256(data).hexdigest() != listed["sha256"]:
+        raise IOError("the download does not match its fingerprint; if it was just updated, try again in ten minutes")
+    code, said = inside(data, ["--selftest"])        # no key and no internet needed; the copy you had stays unless this passes
+    if code or not re.search(r"Self-check: (\d+) of \1 passed", said):
+        return False, listed["version"], said
+    path = os.path.join(DOCS, "oprun.py")
+    with open(path + ".new", "wb") as f:
+        f.write(data)
+    os.replace(path + ".new", path)
+    return True, listed["version"], said
+
+
 SETS = (("Reply Desk", "chats, drafts, numbers, scam check", "desk", reply_desk),
         ("Picture reader, OCR Plus, API key", "text in pictures, who is waiting, your Claude key", "ictrl-ocr last   and   ocrplus", my_tools),
         ("siri_find", "finds an old Siri talk", "siri --ask", siri_find),
-        ("Deal Desk", "compares deals", "python3 dealdesk.py", deal_desk))
+        ("Deal Desk", "compares deals", "python3 dealdesk.py", deal_desk),
+        ("oprun", "lends a key from 1Password to one script", "python3 oprun.py --test", oprun))
 
 
 def scrub(text):

@@ -42,7 +42,7 @@ Then type `desk`. Run the same two lines again to update; `desk undo` goes back 
 ## Files
 
 - `install_desk.py`: everything in one file. It checks itself before it writes anything.
-- `all.py`: installs Reply Desk, the picture reader, OCR Plus, the API key keeper, siri_find and Deal Desk.
+- `all.py`: installs Reply Desk, the picture reader, OCR Plus, the API key keeper, siri_find, Deal Desk and oprun.
 - `desk.py`, `ocrfix.py`, `fbphones.py`, `replydesk.py`, `insight.py`: the source. Standard library only, Python 3.9 or later.
 - `test_insight.py`: checks for `insight.py`. Every tool also has `--selftest`; `desk test` runs them all.
 - `version.json`: the version and the fingerprints that `desk update` checks.
