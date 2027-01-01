@@ -86,7 +86,7 @@ class Phone:
         for folder in (self.docs, self.group, tools):
             os.mkdir(folder)
         self.clip, self.opened = os.path.join(self.root, "clip"), os.path.join(self.root, "opened")
-        for name, body in (("pbpaste", 'cat "$CLIP"; echo'), ("pbcopy", 'cat > "$CLIP"'), ("clear", "true"), ("openurl", 'printf "%s\\n" "$1" > "$OPENED"')):
+        for name, body in (("pbpaste", 'cat "$CLIP"; echo'), ("pbcopy", 'printf "%s" "$*" > "$CLIP"'), ("clear", "true"), ("openurl", 'printf "%s\\n" "$1" > "$OPENED"')):
             with open(os.path.join(tools, name), "w") as stream:
                 stream.write("#!/bin/sh\n%s\n" % body)
             os.chmod(os.path.join(tools, name), 0o755)
@@ -215,11 +215,11 @@ class Page(unittest.TestCase):
         self.assertEqual(self.page.inner_text("#setup"), "Set up oprun")
         phone.copy("not a key")
         said = phone.tap(self.href("#setup"))
-        self.assertIn("oprun 3.0 is installed at ~/Documents/oprun.py", said)
+        self.assertIn("oprun 3.1 is installed at ~/Documents/oprun.py", said)
         self.assertIn("Self-check: 4 of 4 passed.", said)
         self.assertEqual(sorted(os.listdir(phone.docs)), ["oprun.py"])
         self.page = self.open(phone.back().replace(SITE, ""))
-        self.assertIn("oprun 3.0 is ready.", self.news())
+        self.assertIn("oprun 3.1 is ready.", self.news())
         self.assertEqual(self.page.evaluate("location.hash"), "")
         self.assertEqual(self.page.inner_text("#setup"), "Test the copied key")
         self.assertEqual(self.page.locator("#todo .done").count() >= 2, True)
@@ -299,8 +299,8 @@ class Page(unittest.TestCase):
 
     def test_only_real_results_are_taken(self):
         before = self.state()
-        for mark in ("#r-3%2E0-test-ANTHROPIC_API_KEY-hacked", "#r-x-test-ANTHROPIC_API_KEY-works", "#r-3%2E0-boom-a-b", "#r-", "#r-%-%-%",
-                     "#r-3%2E0-save-..%2Fevil%2Epy:X", "#r-3%2E0-save-%3Cimg%20src%3Dx%3E:X", "#r-3%2E0-test-" + KEY + "-works", "#r-3%2E0-check-" + KEYS["HF_TOKEN"] + "-unknown", "#nothere", "#r-3%2E0-find-" + "a" * 4000):
+        for mark in ("#r-3%2E1-test-ANTHROPIC_API_KEY-hacked", "#r-x-test-ANTHROPIC_API_KEY-works", "#r-3%2E1-boom-a-b", "#r-", "#r-%-%-%",
+                     "#r-3%2E1-save-..%2Fevil%2Epy:X", "#r-3%2E1-save-%3Cimg%20src%3Dx%3E:X", "#r-3%2E1-test-" + KEY + "-works", "#r-3%2E1-check-" + KEYS["HF_TOKEN"] + "-unknown", "#nothere", "#r-3%2E1-find-" + "a" * 4000):
             page = self.open(mark)
             self.assertEqual(page.inner_text("#news"), "", mark)
             now = json.loads(page.evaluate("localStorage.getItem('oprun-site')"))
@@ -311,7 +311,7 @@ class Page(unittest.TestCase):
         for mark in ("save-a%2Epy:K_KEY", "save-b%2Epy:K_KEY", "save-a%2Epy:", "test-HF_TOKEN-works", "test-HF_TOKEN-nokey", "find-a%2F%2Fb%2Epy:K_KEY"):
             before = json.loads(self.page.evaluate("localStorage.getItem('oprun-site')"))
             self.page.close()
-            self.page = self.open("#r-3%2E0-" + mark)
+            self.page = self.open("#r-3%2E1-" + mark)
         self.assertEqual([f["path"] for f in before["found"]], ["a.py", "b.py"])
         self.assertEqual(self.state()["keys"]["HF_TOKEN"]["said"], "works")  # "no key was copied" says nothing new about it
         self.page.click("#found button")
@@ -319,8 +319,8 @@ class Page(unittest.TestCase):
         self.assertEqual(self.state()["runs"], [])
 
     def test_an_older_oprun_is_offered_the_update(self):
-        for version, words, lines in (("2%2E1", "Update oprun to 3.0", 3), ("2%2E10%2E9", "Update oprun to 3.0", 3), ("3%2E0", "Test the copied key", 2),
-                                      ("3%2E0%2E1", "Test the copied key", 2), ("10%2E0", "Test the copied key", 2)):
+        for version, words, lines in (("2%2E1", "Update oprun to 3.1", 3), ("3%2E0", "Update oprun to 3.1", 3), ("3%2E0%2E9", "Update oprun to 3.1", 3), ("3%2E1", "Test the copied key", 2),
+                                      ("3%2E1%2E1", "Test the copied key", 2), ("10%2E0", "Test the copied key", 2)):
             self.page = self.open("#r-%s-setup-ready" % version)
             self.assertEqual((self.page.inner_text("#setup"), len(self.line("#setup"))), (words, lines), version)
 
@@ -349,7 +349,7 @@ class Page(unittest.TestCase):
         self.assertEqual(self.page.evaluate("scrollY"), 500)
 
     def test_strange_names_are_only_ever_text(self):
-        self.page = self.open("#r-3%2E0-find-%3Cb%3Ex%2Epy:K-ok%2Epy:MY_KEY-a%22b%2Epy:K-a%3Bb%2Epy:K-%2E%2E%2Fx%2Epy:K-ok2%2Epy:bad%20key")
+        self.page = self.open("#r-3%2E1-find-%3Cb%3Ex%2Epy:K-ok%2Epy:MY_KEY-a%22b%2Epy:K-a%3Bb%2Epy:K-%2E%2E%2Fx%2Epy:K-ok2%2Epy:bad%20key")
         self.assertEqual([f["path"] for f in self.state()["found"]], ["ok.py"])
         self.assertEqual(self.page.locator("#found b").count(), 1)
 
@@ -359,13 +359,13 @@ class Page(unittest.TestCase):
         self.tab("home")
         self.assertEqual(self.line("#setup")[2], "python3 ~/Documents/oprun.py --setup")
         self.assertTrue(self.page.is_visible("#bring"))
-        for text, words in ((KEY, "not a result"), ("shopping", "no result to bring in"), ("x" * len(CLEARED) + " r-3%2E0-test-HF_TOKEN-works", "no result to bring in"), (CLEARED, "left no result")):
+        for text, words in ((KEY, "not a result"), ("shopping", "no result to bring in"), ("x" * len(CLEARED) + " r-3%2E1-test-HF_TOKEN-works", "no result to bring in"), (CLEARED, "left no result")):
             self.page.evaluate("t => { sessionStorage.clip = t; }", text)
             self.page.click("#bring")
             self.page.wait_for_function("w => document.getElementById('toast').innerText.includes(w)", arg=words)
             self.assertEqual(self.news(), "")
         self.assertNotIn(KEY, self.page.evaluate("JSON.stringify(localStorage)"))
-        self.page.evaluate("t => { sessionStorage.clip = t; }", CLEARED + " r-3%2E0-test-HF_TOKEN-refused")
+        self.page.evaluate("t => { sessionStorage.clip = t; }", CLEARED + " r-3%2E1-test-HF_TOKEN-refused")
         self.page.click("#bring")
         self.page.wait_for_selector("#news .bad")
         self.assertIn("Hugging Face: the key was refused.", self.news())
@@ -377,22 +377,22 @@ class Page(unittest.TestCase):
         words = set(re.findall(r'^        "([a-z]+)": "', source, re.M)) | {"nokey", "looksright", "unknown"}
         self.assertGreater(len(words), 9)
         for word in words:
-            self.page = self.open("#r-3%2E0-test-OPENAI_API_KEY-" + word)
+            self.page = self.open("#r-3%2E1-test-OPENAI_API_KEY-" + word)
             self.assertIn("OpenAI: ", self.news(), word)
             self.assertNotIn("undefined", self.page.inner_text("body"))
 
     def test_result_shows_once_and_only_where_it_belongs(self):
-        self.page = self.open("#r-3%2E0-test-OPENAI_API_KEY-works")
+        self.page = self.open("#r-3%2E1-test-OPENAI_API_KEY-works")
         self.page.reload()
         self.assertEqual(self.news(), "")
         self.assertEqual(len(self.state()["log"]), 1)
-        self.page = self.open("#r-3%2E0-test-OPENAI_API_KEY-works")
+        self.page = self.open("#r-3%2E1-test-OPENAI_API_KEY-works")
         self.tab("keys")
         self.tab("home")
         self.assertEqual(self.news(), "")
 
     def test_two_windows_agree(self):
-        other = self.open("#r-3%2E0-test-GROQ_API_KEY-works")
+        other = self.open("#r-3%2E1-test-GROQ_API_KEY-works")
         self.page.wait_for_selector('#rack [data-key="GROQ_API_KEY"]')
         other.close()
 
@@ -461,7 +461,7 @@ class Page(unittest.TestCase):
         self.assertEqual(len(self.state()["runs"]), 3)
 
     def test_change_move_remove_and_undo(self):
-        self.page = self.open("#r-3%2E0-find-a%2Epy:K_KEY-b%2Epy:K_KEY-morning_report%2Epy:K_KEY")
+        self.page = self.open("#r-3%2E1-find-a%2Epy:K_KEY-b%2Epy:K_KEY-morning_report%2Epy:K_KEY")
         for _ in range(3):
             self.page.click("#found button >> nth=0")
         self.tab("home")
@@ -636,7 +636,7 @@ class Page(unittest.TestCase):
         self.page.click("#search >> text=Close")
 
     def test_backup_round_trip_and_bad_backups(self):
-        self.page = self.open("#r-3%2E0-find-a%2Epy:K_KEY")
+        self.page = self.open("#r-3%2E1-find-a%2Epy:K_KEY")
         self.page.click("#found button")
         self.tab("help")
         self.fold("backup")
@@ -741,7 +741,7 @@ class Page(unittest.TestCase):
 
     def test_security_rule(self):
         self.start()
-        page = self.open("#r-3%2E0-test-ANTHROPIC_API_KEY-works")
+        page = self.open("#r-3%2E1-test-ANTHROPIC_API_KEY-works")
         page.wait_for_selector("#news .good")
         self.assertEqual(page.inner_text('#rack [data-key="ANTHROPIC_API_KEY"] .name'), "Claude")
         self.assertEqual(self.errors, [])

@@ -3,7 +3,7 @@
    saved copy is used. Only this page and its icons are handled. Everything else, and every other
    folder on this site, is left alone. build.py fills in the name below. */
 "use strict";
-var CACHE = "oprun-site-da337795771f";
+var CACHE = "oprun-site-22e585e0de36";
 var FILES = ["./", "manifest.webmanifest", "zilla.woff2", "icon-180.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
 var HOME = new URL("./", self.location).href;
 

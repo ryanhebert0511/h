@@ -290,6 +290,7 @@ def fonts_css():
 
 # What changed, newest first.
 NEWS = [
+    ("Tool 1.5.1", "Take as long as you like to answer Allow Paste. Before, a-Shell could close if the question stayed open for a minute and a half."),
     ("Site 3.0", "One red tag does the whole setup and brings you back with the result filled in. The site is now an app you can keep on the Home Screen, works with no signal, carries its own fonts, and tells you when the tool on the phone is older. New tools: Reply, Remind and Backup."),
     ("Tool 1.5.0", "go does everything in one run: both tools, the key, the check and the trip back here. Reads can open as a page with chat bubbles and copy buttons. The tiny test can report back here too."),
     ("Site 2.2", "Step 3 covers Scope and Expires, which Claude's key page asks for. A key pasted into any box is removed at once. The browser itself blocks this page from sending anything."),
@@ -576,8 +577,10 @@ def build(tool_path, out_dir):
         stream.write(worker)
     report = os.path.join(os.path.dirname(os.path.abspath(tool_path)), "report.json")
     if os.path.exists(report):
-        with open(report, "rb") as source_file, open(os.path.join(out_dir, "report.json"), "wb") as copy_file:
-            copy_file.write(source_file.read())
+        with open(report, "rb") as source_file:
+            told = source_file.read()  # before the copy is opened, because it can be the same file
+        with open(os.path.join(out_dir, "report.json"), "wb") as copy_file:
+            copy_file.write(told)
     if not os.path.exists(os.path.join(out_dir, "icon-maskable-512.png")):
         make_icons(out_dir)
     return {"version": version, "checks": checks, "sha": sha, "page_bytes": len(page.encode("utf-8")),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""oprun 3.0: lend a key from 1Password to one Python script, for one run. For a-Shell on iPhone.
+"""oprun 3.1: lend a key from 1Password to one Python script, for one run. For a-Shell on iPhone.
 
     python3 oprun.py ANTHROPIC_API_KEY myscript.py   run myscript.py with the copied key
     python3 oprun.py --test                          is the copied key accepted by its company?
@@ -10,6 +10,7 @@
     python3 oprun.py --find                          your scripts here, and the key each one wants
     python3 oprun.py --save myscript.py              save copied code as a script
     python3 oprun.py --selftest                      check that oprun works on this phone
+    python3 oprun.py --tools                         which of your iPhone tools are here
 
 Copy the key in 1Password, then start oprun: it takes the copied key right away and
 puts harmless text on the clipboard in its place. If you had to copy the command,
@@ -46,8 +47,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = "3.0"
+VERSION = "3.1"
 SITE = "https://ryanhebert0511.github.io/h/oprun/"
+DESK = "https://ryanhebert0511.github.io/h/keydesk/"  # the page with every command of all seven tools
 TRIES = 5
 CLEARED = "(key cleared by oprun)"
 CLAUDE = "ANTHROPIC_API_KEY"
@@ -142,19 +144,23 @@ def whose(value):
 
 # ---- the clipboard, the screen and the way back to the website ----
 
-def run_tool(command, text=None):
-    """What a command such as pbpaste printed, or None if it could not be run."""
-    words = command if isinstance(command, list) else [command]
+def run_tool(*command):
+    """What a command such as pbpaste printed, or None if it could not be run.
+
+    It gets no time limit, on purpose. pbpaste waits for as long as iOS shows its Allow Paste
+    question, and Python ends a helper that is too slow with a kill signal. In a-Shell every
+    command is a thread of the app itself, so that signal would close a-Shell."""
     try:
-        done = subprocess.run(words, input=None if text is None else text.encode("utf-8"),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, check=False)
-        return done.stdout.decode("utf-8", "replace").strip()
-    except Exception:  # missing, too slow, or not supported here: all mean "no clipboard"
+        helper = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return helper.communicate()[0].decode("utf-8", "replace").strip()
+    except Exception:  # missing, or not supported here: both mean "not on this device"
         return None
 
 
 def set_clipboard(text):
-    """Overwrite the clipboard. True only if the new text is really there afterwards."""
+    """Overwrite the clipboard. True only if the new text is really there afterwards. It goes
+    to pbcopy as a word behind the command: as input it would need a pipe, and a-Shell's
+    pbcopy never ends if reading that pipe fails."""
     run_tool("pbcopy", text)
     return run_tool("pbpaste") == text
 
@@ -173,23 +179,80 @@ def coded(text):
     return re.sub(r"[-.~]", lambda hit: "%%%02X" % ord(hit.group()), urllib.parse.quote(text, safe=""))
 
 
-class Result:
-    """What the website is told afterwards. It holds names and one word, never a key."""
+def marked(parts):
+    return "-".join(["r", coded(VERSION)] + [":".join(coded(x) for x in (p if isinstance(p, tuple) else (p,))) for p in parts])
 
-    def __init__(self, back, clip):
-        self.back, self.clip = back, clip
+
+class Result:
+    """What the website is told afterwards. It holds names and one word, never a key.
+    The Key Desk page (desk) also gets its own code back and the versions of the other tools.
+    With clip the result waits on the clipboard, for a page that was added to the Home Screen:
+    a-Shell can only open the one in the browser."""
+
+    def __init__(self, back, clip, desk=""):
+        self.back, self.clip, self.desk = back, clip, desk
 
     def tell(self, *parts):
-        mark = "-".join(["r", coded(VERSION)] + [":".join(coded(x) for x in (p if isinstance(p, tuple) else (p,)))
-                                                 for p in parts])
+        if self.desk:
+            parts += (("at", self.desk), ("have",) + tuple(state for _, state in other_tools()))
+        mark = marked(parts)
         if self.clip:
             if set_clipboard(CLEARED + " " + mark):
                 print("The result is on the clipboard. Go back to the app and tap  Bring in the result.")
-        if self.back:
-            address = SITE + "#" + mark  # a % code in it, as in 3%2E0, stops a-Shell coding the # as well
-            sys.stdout.flush()
-            if run_tool(["openurl", address]) is None:
-                print("Go back to %s" % SITE)
+        # A % code in the address, as in 3%2E1, stops a-Shell coding the # as well.
+        if self.desk and not self.clip:
+            self.open(DESK, mark)
+        elif self.back:
+            self.open(SITE, mark)
+
+    @staticmethod
+    def open(page, mark):
+        sys.stdout.flush()
+        if run_tool("openurl", page + "#" + mark) is None:
+            print("Go back to %s" % page)
+
+
+# ---- the other six tools ----
+
+# name: (where it is below Documents, where its installer keeps its last result)
+BY_MYTOOLS, BY_ALL = ("mytools", "last-result.txt"), ("replydesk", "out", "all-install.txt")
+OTHER_TOOLS = {"claudekey": (("claudekey.py",), BY_MYTOOLS), "ictrl-ocr": (("bin", "ictrl-ocr"), BY_MYTOOLS),
+               "OCR Plus": (("ocrplus", "ocr_plus.py"), BY_MYTOOLS), "Reply Desk": (("replydesk", "desk.py"), BY_ALL),
+               "siri_find": (("siri_find.py",), BY_ALL), "Deal Desk": (("dealdesk.py",), BY_ALL)}
+
+
+def tool_state(name):
+    """The tool's version, "none" if it is not on this phone, or the version and "-problem" if
+    its installer noted a problem and the tool has not been replaced since."""
+    tool, result = (os.path.join(documents(), *parts) for parts in OTHER_TOOLS[name])
+    try:
+        with open(tool, "rb") as stream:
+            found = re.search(rb'^VERSION = "([0-9.]{1,12})"', stream.read(), re.M)
+    except OSError:
+        return "none"
+    version = found.group(1).decode("ascii") if found else "0"
+    try:
+        with open(result, encoding="utf-8", errors="replace") as stream:
+            noted = re.search(r"^PROBLEM +%s( |$)" % re.escape(name), stream.read(), re.M)
+        if noted and os.path.getmtime(result) >= os.path.getmtime(tool):
+            return version + "-problem"
+    except OSError:
+        pass  # no notes, so nothing is known to be wrong
+    return version
+
+
+def other_tools():
+    return [(name, tool_state(name)) for name in OTHER_TOOLS]
+
+
+def list_tools(result):
+    """Say which of the seven tools are here. The Key Desk page asks this right after an install."""
+    for name, state in [("oprun", VERSION)] + other_tools():
+        version, _, problem = state.partition("-")
+        print("  %-10s %s" % (name, "not here" if state == "none" else version + (
+            "   its installer noted a problem" if problem else "")))
+    result.tell("tools")
+    return 0
 
 
 # ---- reading a key ----
@@ -273,7 +336,11 @@ def from_clipboard(name):
 
 def get_key(name, by_hand):
     """(the key's name, the key), with the clipboard already cleared, or (name, None)."""
-    value = from_typing(name) if by_hand else from_clipboard(name)
+    try:
+        value = from_typing(name) if by_hand else from_clipboard(name)
+    except KeyboardInterrupt:  # Ctrl-C while iOS asks about the paste
+        value = None
+        print()
     if value is None:
         print("Stopped: no key, so nothing was run.")
         return name, None
@@ -1293,11 +1360,11 @@ def set_up(result):
 
 # ---- the command line ----
 
-MODES = ("--check", "--test", "--ask", "--file", "--models", "--find", "--save", "--selftest", "--setup", "--version")
+MODES = ("--check", "--test", "--ask", "--file", "--models", "--find", "--save", "--selftest", "--setup", "--tools", "--version")
 
 
 def main(argv):
-    words, flags, mode, model, told = list(argv), set(), "", "", ""
+    words, flags, mode, model, told, desk = list(argv), set(), "", "", "", ""
     while words and words[0].startswith("-"):
         word = words.pop(0)
         if word in MODES and not mode:
@@ -1306,6 +1373,8 @@ def main(argv):
             flags.add(word)
         elif word == "--model" and words:
             model = words.pop(0)
+        elif word == "--desk" and words and re.fullmatch(r"[a-z0-9]{4,16}", words[0]):
+            desk = words.pop(0)  # the Key Desk page's code for this one tap
         elif word == "--words" and words:  # how the page sends a question that has any characters in it
             sent = words.pop(0)
             try:
@@ -1331,12 +1400,14 @@ def main(argv):
         print("Stopped: that has the key itself in it. Give its name only, such as ANTHROPIC_API_KEY.")
         print("a-Shell saves the commands you type, so replace that key with a new one.")
         return 2
-    result, by_hand = Result("--back" in flags, "--clip" in flags), "--paste" in flags
+    result, by_hand = Result("--back" in flags, "--clip" in flags, desk), "--paste" in flags
     if mode == "--selftest":
         good, checks = selftest()
         return 0 if good == checks else 1
     if mode == "--setup":
         return set_up(result)
+    if mode == "--tools":
+        return list_tools(result)
     if mode == "--find":
         return list_scripts(result)
     if mode == "--save":

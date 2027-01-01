@@ -6,13 +6,13 @@
 # the fingerprint below, swaps itself in and runs a practice run. An older copy
 # stays in place unless the fingerprint matches. Run it again at any time to update.
 CK_BASE="${CK_BASE:-https://ryanhebert0511.github.io/h/claudekey}"
-CK_SHA="cec308ccff772506eceb113c2cbcdf7a3a44b4323438a0f6e07223679be5edab"
+CK_SHA="2bdd0c43fa30b881b98f481ebad25353b18498bd1bc2c77f2ac80d1f8f004d5a"
 CK_DIR="$HOME/Documents"
 ck_ok=0
 if [ ! -d "$CK_DIR" ]; then
   CK_DIR="$HOME"
 fi
-echo "Downloading claudekey 1.5.0 ..."
+echo "Downloading claudekey 1.5.1 ..."
 rm -f "$CK_DIR/claudekey.new"
 # What counts is that the file arrived, not curl's exit code: older a-Shell versions
 # share one exit code between commands that run at the same time, as these do.

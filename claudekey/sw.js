@@ -2,7 +2,7 @@
    internet first, so a new version shows the next time it opens. It only handles this page and its
    icons; every other file, and every other folder on this site, is left alone. */
 "use strict";
-var CACHE = "claudekey-site-d4163b94bb3e";
+var CACHE = "claudekey-site-e87269ff48a0";
 var FILES = ["./", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-maskable-512.png"];
 var HOME = new URL("./", self.location).href;
 

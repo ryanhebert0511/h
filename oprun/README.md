@@ -3,7 +3,7 @@
 Lends a key you copy in 1Password to one Python script in a-Shell on iPhone, for one run.
 The site is https://ryanhebert0511.github.io/h/oprun/ and it is also a Home Screen app.
 
-This is tool version 3.0. It is one file, `oprun.py`, with nothing else to install.
+This is tool version 3.1. It is one file, `oprun.py`, with nothing else to install.
 
 ## Install
 
@@ -19,8 +19,13 @@ Tap **Set up oprun** on the site, or paste this line into a-Shell:
     python3 ~/Documents/oprun.py --file notes.txt "Sum this up"
     python3 ~/Documents/oprun.py --find
     python3 ~/Documents/oprun.py --selftest
+    python3 ~/Documents/oprun.py --tools
 
 Run it with no words after it for the whole list.
+
+`--tools` lists which of the seven iPhone tools on this site are in a-Shell, with their versions. The
+[Key Desk](https://ryanhebert0511.github.io/h/keydesk/) page adds `--desk` and a one-time code to a command, so the
+result and that list come back to it. No key is ever part of that.
 
 ## What it does with a key
 
@@ -49,6 +54,12 @@ oprun runs asks for it, a small stand-in inside `oprun.py` is used. It covers `m
 | `test_*.py` | The tests, with made-up keys. `test_page.py` needs Playwright |
 
 The heading font is Zilla Slab, under the license in `zilla-license.txt`.
+
+## Helpers and time limits
+
+`pbpaste` waits for as long as iOS shows its Allow Paste question. oprun gives it no time limit, and must not get one:
+Python ends a slow helper with a kill signal, and in a-Shell every command is a thread of the app, so the signal closes
+a-Shell. Version 3.0 had a limit of 60 seconds. `test_oprun.py` keeps it from coming back.
 
 ## Tested
 

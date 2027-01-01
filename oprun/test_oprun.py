@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Checks for oprun.py. Run on a computer:  python3 test_oprun.py
 Uses made-up keys and stand-ins for pbpaste and pbcopy that copy a-Shell's behaviour."""
+import ast
+import contextlib
 import importlib.util
+import io
 import os
 import random
 import re
+import signal
 import stat
 import subprocess
 import sys
@@ -25,7 +29,7 @@ box = os.environ["BOX"]; queue = os.path.join(box, "queue"); clip = os.path.join
 def flag(n): return os.path.exists(os.path.join(box, n))
 open(os.path.join(box, "log"), "a").write(os.path.basename(sys.argv[0]) + "\\n")
 if sys.argv[0].endswith("pbcopy"):
-    data = sys.stdin.buffer.read()
+    data = " ".join(sys.argv[1:]).encode() if len(sys.argv) > 1 else sys.stdin.buffer.read()  # a-Shell's does the same
     if flag("nocopy"): sys.exit(1)
     open(clip, "wb").write(data); open(os.path.join(box, "copied"), "w").close()
 else:
@@ -136,7 +140,7 @@ class Running(Base):
         self.run_it("ANTHROPIC_API_KEY", "s.py", "ANTHROPIC_API_KEY", "a b", "--flag")
         self.assertIn("RAN True ['a b', '--flag'] sib", self.out)
         self.assertEqual((self.rc, self.reads()), (0, 2))
-        self.assertIn("oprun 3.0\n", self.out)
+        self.assertIn("oprun 3.1\n", self.out)
         self.assertEqual(self.wiped(), 0)
         self.assertNotIn("could not be cleared", self.out)
         self.assertEqual(self.clip_now(), "(key cleared by oprun)")
@@ -432,6 +436,10 @@ class Clipboard(Base):
         self.assertIn("The screen was cleared", self.out)
         self.assertIn("type  clear  before you leave a-Shell", self.out)
         self.assertIn("clipboard could not be cleared", self.out)
+        self.assertIn("the clipboard could not be read", self.run_it("--check", "ANTHROPIC_API_KEY", tools=False))
+
+    def test_version_alone(self):
+        self.assertEqual((self.run_it("--version"), self.rc, self.reads()), ("oprun %s\n" % load().VERSION, 0, 0))
 
     def test_paste_mode(self):
         for typed, words in (("\n", "no text to use"), ("", "no text to use"), ("nope\n", "should start with")):
@@ -447,17 +455,71 @@ class Clipboard(Base):
 
 
 class Inside(unittest.TestCase):
-    def test_frozen_or_odd_clipboard_command(self):
+    def test_missing_or_odd_clipboard_command(self):
         module = load()
-        real = module.subprocess.run
-        self.addCleanup(setattr, module.subprocess, "run", real)
-        for error in (subprocess.TimeoutExpired("pbpaste", 60), OSError(8, "exec"), ValueError("x"), TypeError("x"), NotImplementedError()):
-            def broken(*a, **k):
-                self.assertTrue(0 < k["timeout"] <= 60)
-                raise error
-            module.subprocess.run = broken
-            self.assertIsNone(module.run_tool("pbpaste"))
-            self.assertFalse(module.set_clipboard("x"))
+        self.addCleanup(setattr, subprocess, "Popen", subprocess.Popen)
+        for error in (FileNotFoundError(2, "none"), OSError(8, "exec"), ValueError("x"), TypeError("x"), NotImplementedError()):
+            for stage in ("start", "talk"):
+                class Odd:
+                    def __init__(self, *_, stage=stage, error=error, **__):
+                        self.error = error
+                        if stage == "start":
+                            raise error
+
+                    def communicate(self, *_, **__):
+                        raise self.error
+                subprocess.Popen = Odd
+                self.assertIsNone(module.run_tool("pbpaste"))
+                self.assertFalse(module.set_clipboard("x"))
+
+    def test_helper_gets_no_time_limit_and_no_kill(self):
+        """In a-Shell a kill signal aimed at pbpaste would close the app, however slow the answer."""
+        module = load()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        tool = os.path.join(folder.name, "pbpaste")
+        with open(tool, "w") as stream:
+            stream.write("#!/bin/sh\nsleep 1.5\necho ' the-answer '\n")
+        os.chmod(tool, 0o755)
+        seen = []
+        originals = {(os, "kill"): os.kill, (os, "killpg"): os.killpg, (signal, "pthread_kill"): signal.pthread_kill,
+                     (subprocess.Popen, "kill"): subprocess.Popen.kill, (subprocess.Popen, "terminate"): subprocess.Popen.terminate,
+                     (subprocess.Popen, "send_signal"): subprocess.Popen.send_signal,
+                     (subprocess.Popen, "communicate"): subprocess.Popen.communicate, (subprocess, "run"): subprocess.run}
+        for (owner, name), value in originals.items():
+            self.addCleanup(setattr, owner, name, value)
+            if name not in ("communicate", "run"):
+                setattr(owner, name, lambda *a, _name=name, **k: seen.append("signal:" + _name))
+
+        def talk(helper, input=None, timeout=None):
+            seen.append("limit:%r" % (timeout,))
+            return originals[(subprocess.Popen, "communicate")](helper, input, timeout)
+        subprocess.Popen.communicate = talk
+        subprocess.run = lambda *a, **k: seen.append("run")
+        path = os.environ.get("PATH", "")
+        self.addCleanup(os.environ.__setitem__, "PATH", path)
+        os.environ["PATH"] = folder.name + os.pathsep + path
+        self.assertEqual(module.run_tool("pbpaste"), "the-answer")
+        self.assertEqual(seen, ["limit:None"])
+
+    def test_no_helper_is_ever_given_a_limit_or_a_signal(self):
+        with open(OPRUN, encoding="utf-8") as stream:
+            tree = ast.parse(stream.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and getattr(getattr(node.func, "value", None), "id", "") == "subprocess":
+                self.assertEqual((node.func.attr, [k.arg for k in node.keywords]), ("Popen", ["stdin", "stdout", "stderr"]))
+            if isinstance(node, ast.Attribute):
+                self.assertNotIn(node.attr, ("kill", "killpg", "terminate", "send_signal", "pthread_kill", "check_output", "check_call", "getoutput", "popen", "system"))
+
+    def test_ctrl_c_at_the_paste_question(self):
+        module, shown = load(), io.StringIO()
+
+        def stopped(*_):
+            raise KeyboardInterrupt
+        module.run_tool = stopped
+        with contextlib.redirect_stdout(shown):
+            self.assertEqual(module.get_key("ANTHROPIC_API_KEY", False), ("ANTHROPIC_API_KEY", None))
+        self.assertIn("Stopped: no key, so nothing was run.", shown.getvalue())
 
     def test_random_clipboards(self):
         module, rng = load(), random.Random(7)
@@ -476,6 +538,14 @@ class Inside(unittest.TestCase):
                 self.assertNotIn(text, reason)
         os.environ.pop("OPRUN_FUZZ", None)
 
+    def test_the_reasons_word_for_word(self):
+        problem = load().problem_with
+        for value, reason in ((None, "the clipboard could not be read"), ("", "there is no text to use"),
+                              ("(null)", "iOS did not allow the paste (tap Allow Paste when it asks)"),
+                              ("(key cleared by oprun)", "the key was used and cleared, so copy it again"),
+                              ("two words", "that text has spaces or more than one line, so it is not a key")):
+            self.assertEqual(problem("MY_TOKEN", value), reason)
+
     def test_help_matches_program(self):
         module = load()
         with open(OPRUN, encoding="utf-8") as stream:
@@ -485,7 +555,7 @@ class Inside(unittest.TestCase):
         shown = set(re.findall(r"--[a-z]+", module.__doc__))
         self.assertEqual(shown - set(re.findall(r'"(--[a-z]+)"', source)), set())
         # used only by the website, so the help leaves them out
-        self.assertEqual(set(re.findall(r'"(--[a-z]+)"', source)) - shown, {"--back", "--clip", "--words", "--setup", "--version"})
+        self.assertEqual(set(re.findall(r'"(--[a-z]+)"', source)) - shown, {"--back", "--clip", "--desk", "--words", "--setup", "--version"})
 
 
 if __name__ == "__main__":

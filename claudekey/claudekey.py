@@ -44,7 +44,7 @@ import warnings
 import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 ENV_NAME = "ANTHROPIC_API_KEY"
 API_HOST = "https://api.anthropic.com"
 API_VERSION = "2026-10-21"
@@ -357,15 +357,20 @@ def profile_status(key):
 
 def _run_raw(args, text=None, patience=12):
     """Run a small helper command. Returns (exit code, output, error text), or None if it
-    is missing or does not finish in time (so a stuck helper can never freeze the tool)."""
+    is missing or does not finish in time (so a stuck helper can never freeze the tool).
+
+    A helper that is too slow is left to finish by itself. It must never be given a time
+    limit of its own: Python enforces one with a kill signal, and in a-Shell every command
+    is a thread of the app, so that signal would close a-Shell."""
     box = []
 
     def work():
         try:
-            done = subprocess.run(args, input=text, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                  timeout=max(2, patience - 4), universal_newlines=True, errors="replace", check=False)
-            box.append((done.returncode, done.stdout or "", done.stderr or ""))
-        except Exception:  # missing tool, no subprocess support, timeout
+            helper = subprocess.Popen(args, stdin=None if text is None else subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, universal_newlines=True, errors="replace")
+            out, err = helper.communicate(text)
+            box.append((helper.returncode, out or "", err or ""))
+        except Exception:  # missing tool, or no way to start one here
             box.append(None)
 
     thread = threading.Thread(target=work)
@@ -389,7 +394,7 @@ def clip_tools():
     return not _missing(_run_raw(["pbpaste", "-h"]))
 
 
-PASTE_WAIT = 90  # seconds to answer iPhone's own question about pasting
+PASTE_WAIT = 300  # seconds to answer iPhone's own question about pasting
 
 
 def clip_read():

@@ -1,0 +1,21 @@
+{
+  "id": "/h/keydesk/",
+  "name": "Key Desk",
+  "short_name": "Key Desk",
+  "description": "One page for seven free iPhone tools in a-Shell: install them with one tap, run every command, test your keys.",
+  "start_url": "./#desk",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e4efec",
+  "theme_color": "#e4efec",
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Tags", "url": "./#tags" },
+    { "name": "Every command", "url": "./#commands" },
+    { "name": "Fix it", "url": "./#fix" }
+  ],
+  "lang": "en"
+}

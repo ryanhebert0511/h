@@ -12,13 +12,13 @@
 # cd, no pipes, no heredocs, no python3 -c. Python is started on the last line,
 # once sh has read the whole script.
 OP_BASE="${OP_BASE:-https://ryanhebert0511.github.io/h/oprun}"
-OP_SHA="70f94161a3b2b166a37d731d2b7f0f831c2d6eaeb0e6b5df862534f221d5ee86"
+OP_SHA="b776ad857218690fedfe8225b17af19aae2d09cb1e79e53092abcdb772703ac1"
 OP_DIR="$HOME/Documents"
 op_ok=0
 if [ ! -d "$OP_DIR" ]; then
   OP_DIR="$HOME"
 fi
-echo "Downloading oprun 3.0 ..."
+echo "Downloading oprun 3.1 ..."
 rm -f "$OP_DIR/oprun.new" "$OP_DIR/oprun-finish.py"
 # What counts is that a file arrived, not curl's exit code: some a-Shell versions
 # share one exit code between commands that run at the same time, as these do.

@@ -11,6 +11,7 @@ COMMANDS = [
     ("cat notes.txt", "Shows a text file."), ("clear", "Clears the screen."),
     ("python3 myscript.py", "Runs a script without a key."),
     ("python3 ~/Documents/oprun.py --selftest", "Checks that oprun works on this iPhone."),
+    ("python3 ~/Documents/oprun.py --tools", "Lists which of your iPhone tools are in a-Shell, and their versions."),
     ("python3 ~/Documents/oprun.py --models", "Lists the Claude models your copied key can use."),
     ("python3 ~/Documents/oprun.py --ask", "Starts a conversation with Claude."),
     ("python3 ~/Documents/oprun.py --paste ANTHROPIC_API_KEY ~/Documents/myscript.py", "Lets you paste the key by hand if the clipboard does not work."),

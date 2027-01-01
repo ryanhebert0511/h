@@ -20,7 +20,7 @@ Install claudekey and OCR Plus together, without a key:
 
     curl -fsSL https://ryanhebert0511.github.io/h/claudekey/install-all.sh | sh
 
-Status: tool version 1.5.0, website 3.0. Tested on Linux with Python 3.9 to 3.14, and in phone-size Chromium and WebKit (the Safari engine). Not yet run on an iPhone.
+Status: tool version 1.5.1, website 3.0. Tested on Linux with Python 3.9 to 3.14, and in phone-size Chromium and WebKit (the Safari engine). Not yet run on an iPhone.
 
 ## The website
 
@@ -34,7 +34,7 @@ The red tag changes with the result: set up everything, finish with my key, try 
 repair, update, check again, or read my newest screenshot.
 
 When setup ends, the tool opens the site with a short result after the # in the address:
-`#setup-VERSION-PASSED-TOTAL-PLUS-KEY`, for example `#setup-1.5.0-40-40-ok-valid`, or
+`#setup-VERSION-PASSED-TOTAL-PLUS-KEY`, for example `#setup-1.5.1-40-40-ok-valid`, or
 `#tested-ok` after the tiny test. It never holds the key. The page accepts only words on its
 own lists, remembers the result in this browser and cleans the address.
 

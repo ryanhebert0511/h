@@ -88,7 +88,7 @@ class Install(unittest.TestCase):
                 code, out = self.install(shell)
                 self.assertEqual((code, self.files()), (0, ["oprun.py"]), out)
                 self.assertEqual(sha(read("oprun.py", "rb")), sha(slurp(os.path.join(self.docs, "oprun.py"), "rb")))
-                self.assertIn("oprun 3.0 is installed at ~/Documents/oprun.py", out)
+                self.assertIn("oprun 3.1 is installed at ~/Documents/oprun.py", out)
                 self.assertIn("python3 ~/Documents/oprun.py --test", out)
                 self.assertNotIn("Traceback", out)
 
@@ -96,7 +96,7 @@ class Install(unittest.TestCase):
         self.install()
         code, out = self.install()
         self.assertEqual((code, self.files()), (0, ["oprun.py"]), out)
-        self.assertIn("oprun 3.0 is updated at", out)
+        self.assertIn("oprun 3.1 is updated at", out)
 
     def test_older_copy_is_replaced(self):
         with open(os.path.join(self.docs, "oprun.py"), "w") as handle:
@@ -178,7 +178,7 @@ class Install(unittest.TestCase):
     def test_wrong_failure_code_from_curl_does_not_stop_a_good_install(self):
         code, out = self.install(curl_says=1)
         self.assertEqual((code, self.files()), (0, ["oprun.py"]), out)
-        self.assertIn("oprun 3.0 is installed", out)
+        self.assertIn("oprun 3.1 is installed", out)
 
     def test_wrong_success_code_from_curl_does_not_hide_a_failure(self):
         for name in ("oprun.py", "oprun.new", "oprun-finish.py"):
@@ -191,7 +191,7 @@ class Install(unittest.TestCase):
 
     def failed_cleanly(self, out):
         lines = [l for l in out.splitlines() if not l.startswith("curl: ") and "retry" not in l]
-        self.assertEqual(lines, ["Downloading oprun 3.0 ...", "The download failed, so nothing was changed.",
+        self.assertEqual(lines, ["Downloading oprun 3.1 ...", "The download failed, so nothing was changed.",
                                  "Check the internet connection, then paste the line again."])
 
     def test_leftovers_are_never_used_when_offline(self):

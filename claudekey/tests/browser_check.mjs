@@ -771,7 +771,7 @@ await page2.click('nav.tabs a[href="#commands"]');
 await page2.selectOption('#task', 'usage');
 await page2.click('#fav-add');
 check('My buttons works without storage', await page2.evaluate(() => document.querySelectorAll('#favs > li').length === 1));
-await page2.evaluate(() => { location.hash = '#setup-1%2E5%2E0-40-40-ok-valid'; });
+await page2.evaluate(() => { location.hash = '#setup-' + document.body.getAttribute('data-version').replace(/\./g, '%2E') + '-40-40-ok-valid'; });
 await page2.waitForTimeout(200);
 check('a result shows without storage', (await page2.textContent('#hello-title')) === 'You are set up.');
 await page2.click('nav.tabs a[href="#tools"]'); await page2.click('#tool-pick .chip[data-tool="backup"]');

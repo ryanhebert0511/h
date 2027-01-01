@@ -2,6 +2,7 @@
 
 Every network call goes to practice servers started here on 127.0.0.1.
 """
+import ast
 import contextlib
 import importlib.util
 import io
@@ -2915,6 +2916,69 @@ class ReadAsAPage(Sandbox):
         self.assertEqual(ck.split_drafts("just one, no numbers"), ["just one, no numbers"])
         self.assertEqual(ck.split_drafts(""), [])
         self.assertEqual(ck.split_drafts(None or " "), [])
+
+
+class SlowHelpers(Sandbox):
+    """In a-Shell every command is a thread of the app, so a kill signal aimed at a helper closes a-Shell.
+    A helper that takes its time, such as pbpaste while iOS asks to Allow Paste, must only ever be waited for."""
+
+    def slow(self, name, seconds, words):
+        path = os.path.join(self.bin, name)
+        with open(path, "w") as stream:
+            stream.write("#!/bin/sh\nsleep %s\nprintf '%%s' '%s'\n" % (seconds, words))
+        os.chmod(path, 0o755)  # noqa: S103
+
+    def no_signals(self):
+        """A start-up file that ends the tool, loudly, the moment it sends any signal."""
+        folder = os.path.join(self.bin, "app")
+        os.mkdir(folder)
+        with open(os.path.join(folder, "sitecustomize.py"), "w") as stream:
+            stream.write("import os\ndef closed(*a):\n    os.write(1, b'APP CLOSED')\n    os._exit(137)\nos.kill = os.killpg = closed\n")
+        return {"PYTHONPATH": folder}
+
+    def test_a_slow_allow_paste_answer_still_saves_the_key(self):
+        self.slow("pbpaste", 13, GOOD)  # longer than the old limits: 8 seconds for the helper, 12 for the tool
+        code, out = self.run_tool(extra=self.no_signals())
+        self.assertNotIn("APP CLOSED", out)
+        self.assertEqual(code, 0, out)
+        self.assertIn("1. Key found (clipboard)", out)
+        self.assertIn("3. Saved on this device.", out)
+        self.assert_key_never_shown()
+
+    def test_a_stuck_helper_is_left_alone(self):
+        self.slow("stuck", 6, "late")
+        sent = []
+        real = os.kill
+        os.kill = lambda *a: sent.append(a)
+        os.environ["PATH"] = self.bin + ":" + os.environ["PATH"]
+        try:
+            began = time.time()
+            self.assertIsNone(ck._run_raw(["stuck"], patience=2))
+            self.assertLess(time.time() - began, 5)
+            time.sleep(5)
+        finally:
+            os.kill = real
+        self.assertEqual(sent, [])
+
+    def test_helper_results(self):
+        os.environ["PATH"] = self.bin + ":" + os.environ["PATH"]
+        with open(os.path.join(self.bin, "both"), "w") as stream:
+            stream.write("#!/bin/sh\ncat\necho bad >&2\nexit 3\n")
+        os.chmod(os.path.join(self.bin, "both"), 0o755)  # noqa: S103
+        self.assertEqual(ck._run_raw(["both"], text="in\n"), (3, "in\n", "bad\n"))
+        self.assertIsNone(ck._run_raw(["no-such-command-here"]))
+
+    def test_no_helper_ever_gets_a_time_limit(self):
+        with open(TOOL, encoding="utf-8") as stream:
+            tree = ast.parse(stream.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "subprocess":
+                self.assertIn(node.attr, ("Popen", "PIPE"))
+            if isinstance(node, ast.Attribute):
+                self.assertNotIn(node.attr, ("kill", "killpg", "terminate", "send_signal", "pthread_kill"))
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "communicate":
+                self.assertEqual((len(node.args), node.keywords), (1, []))
+        self.assertGreaterEqual(ck.PASTE_WAIT, 120)
 
 
 if __name__ == "__main__":

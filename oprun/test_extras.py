@@ -10,12 +10,13 @@ import os
 import re
 import ssl
 import threading
+import time
 import types
 import unittest
 import urllib.error
 import urllib.parse
 
-from test_oprun import KEY, OPRUN, RESEND, Base, load
+from test_oprun import HERE, KEY, OPRUN, RESEND, Base, load
 
 HEX = "0123456789abcdef"
 KEYS = {
@@ -216,7 +217,7 @@ class Testing(Practice):
                 self.assertEqual("make a new one at https://" in self.out, word in ("refused", "blocked"))
                 self.assertEqual(self.rc, rc, self.out)
                 self.assertEqual(len(self.seen), 1)
-                self.assertEqual(self.opened(), ["https://ryanhebert0511.github.io/h/oprun/#r-3%%2E0-test-%s-%s" % (name, word)])
+                self.assertEqual(self.opened(), ["https://ryanhebert0511.github.io/h/oprun/#r-3%%2E1-test-%s-%s" % (name, word)])
                 self.assertNotIn("Traceback", self.out)
 
     def test_offline_account_tokens_and_unknown_keys(self):
@@ -249,7 +250,7 @@ class WayBack(Practice):
     def test_result_in_the_address_and_on_the_clipboard(self):
         self.clip(KEY)
         self.go("--back", "--clip", "--check", "ANTHROPIC_API_KEY")
-        mark = "r-3%2E0-check-ANTHROPIC_API_KEY-looksright"
+        mark = "r-3%2E1-check-ANTHROPIC_API_KEY-looksright"
         self.assertEqual(self.opened(), ["https://ryanhebert0511.github.io/h/oprun/#" + mark])
         self.assertEqual(self.clip_now(), "(key cleared by oprun) " + mark)
         self.assertEqual(self.seen, [])
@@ -266,7 +267,7 @@ class WayBack(Practice):
     def test_no_key_and_no_openurl(self):
         self.clip("hello there")
         self.go("--back", "--test", "OPENAI_API_KEY", typed="q\n")
-        self.assertTrue(self.opened()[0].endswith("#r-3%2E0-test-OPENAI_API_KEY-nokey"))
+        self.assertTrue(self.opened()[0].endswith("#r-3%2E1-test-OPENAI_API_KEY-nokey"))
         self.setUp()
         os.remove(os.path.join(self.bin, "openurl"))
         self.clip(KEY)
@@ -281,6 +282,118 @@ class WayBack(Practice):
             self.assertEqual(urllib.parse.unquote(code), text)
 
 
+class Tools(Practice):
+    """The list of the seven tools, and the Key Desk page's own way back."""
+
+    PLACES = (("claudekey", "claudekey.py", "1.5.1"), ("ictrl-ocr", "bin/ictrl-ocr", "2.2"), ("OCR Plus", "ocrplus/ocr_plus.py", "4.1.1"),
+              ("Reply Desk", "replydesk/desk.py", "1.2.0"), ("siri_find", "siri_find.py", "5.1"), ("Deal Desk", "dealdesk.py", "1.0.2"))
+    FIRST, OTHER = "mytools/last-result.txt", "replydesk/out/all-install.txt"
+
+    def all_tools(self):
+        for _, place, version in self.PLACES:
+            self.doc(place, '#!/usr/bin/env python3\nimport os\nVERSION = "%s"\nOTHER = 1\n' % version)
+        os.makedirs(os.path.join(self.docs, "mytools"), exist_ok=True)
+        os.makedirs(os.path.join(self.docs, "replydesk", "out"), exist_ok=True)
+
+    def states(self):
+        """What the Key Desk page is told about the six tools"""
+        before = len(self.opened())
+        self.go("--tools", "--desk", "abcd1234")
+        self.assertEqual((self.rc, self.reads(), self.seen), (0, 0, []))
+        page, mark = self.opened()[before].split("#")
+        self.assertEqual((page, len(self.opened())), ("https://ryanhebert0511.github.io/h/keydesk/", before + 1))
+        parts = mark.split("-")
+        self.assertEqual(parts[:4], ["r", "3%2E1", "tools", "at:abcd1234"])
+        self.assertEqual(len(parts), 5)
+        have = [urllib.parse.unquote(one) for one in parts[4].split(":")]
+        self.assertEqual((have[0], len(have)), ("have", 7))
+        return have[1:]
+
+    def test_none_and_all(self):
+        self.go("--tools")
+        self.assertEqual(self.opened(), [])
+        self.assertEqual(self.out.splitlines()[:3], ["oprun 3.1", "  oprun      3.1", "  claudekey  not here"])
+        self.assertEqual(self.out.count("not here"), 6)
+        self.assertEqual(self.states(), ["none"] * 6)
+        self.all_tools()
+        self.assertEqual(self.states(), [version for _, _, version in self.PLACES])
+        self.assertIn("  siri_find  5.1\n", self.out)
+        self.doc("siri_find.py", "print(1)\n")
+        self.assertEqual(self.states()[4], "0")
+
+    def test_problems_their_installers_noted(self):
+        self.all_tools()
+        for notes, text, bad in ((self.FIRST, "DONE: 3 of 3 installed and tested.\nOK       ictrl-ocr 2.2\nOK       claudekey 1.5.1\n", ()),
+                                 (self.FIRST, "2 of 3 installed and tested.\nPROBLEM  OCR Plus 4.1.1: It is there, but its test found a problem.\n", (2,)),
+                                 (self.FIRST, "PROBLEM  ictrl-ocr : Couldn't download it.\nPROBLEM  OCR Plus 4.1.1: x\nPROBLEM  claudekey 1.5.1: x\n", (0, 1, 2)),
+                                 (self.FIRST, "PROBLEM  OCR Plusses 1\nNo PROBLEM  ictrl-ocr 2.2\nPROBLEM  siri_find 5.1\nclaudekey: x\n", ()), (self.FIRST, "", ()),
+                                 (self.OTHER, "DONE: 3 of 5\nPROBLEM   Reply Desk 1.2.0\nOK        siri_find 5.1\nPROBLEM   Deal Desk\n\n== Reply Desk\n", (3, 5)),
+                                 (self.OTHER, "PROBLEM   Picture reader, OCR Plus, API key\nPROBLEM   claudekey 1.5.1\nPROBLEM   oprun 3.1\n", ()), (self.OTHER, "", ())):
+            self.doc(notes, text)
+            self.assertEqual(self.states(), [version + ("-problem" if n in bad else "") for n, (_, _, version) in enumerate(self.PLACES)], text)
+            self.assertEqual(self.out.count("its installer noted a problem"), len(bad))
+
+    def test_an_old_note_does_not_blame_a_newer_file(self):
+        self.all_tools()
+        notes, tool = self.doc(self.OTHER, "PROBLEM   siri_find 5.1\n"), os.path.join(self.docs, "siri_find.py")
+        now = time.time()
+        for noted, changed, state in ((now, now - 9, "5.1-problem"), (now, now, "5.1-problem"), (now - 9, now, "5.1")):
+            os.utime(notes, (noted, noted))
+            os.utime(tool, (changed, changed))
+            self.assertEqual(self.states()[4], state)
+
+    def test_every_result_can_go_to_the_key_desk(self):
+        for key, words, middle in ((KEY, ["--test"], "test-ANTHROPIC_API_KEY-works"), (KEY, ["--check", "MY_TOKEN"], "check-MY_TOKEN-looksright"), ("", ["--setup"], "setup-ready"),
+                                   ("", ["--find"], "find"), ("x y", ["--test", "HF_TOKEN"], "test-HF_TOKEN-nokey"), (KEY, ["--setup"], "test-ANTHROPIC_API_KEY-works")):
+            self.setUp()
+            self.clip(key)
+            self.go("--desk", "k2345678b", *words, typed="q\n")
+            self.assertEqual(self.opened(), ["https://ryanhebert0511.github.io/h/keydesk/#r-3%2E1-" + middle + "-at:k2345678b-have:none:none:none:none:none:none"])
+        self.setUp()
+        os.remove(os.path.join(self.bin, "openurl"))
+        self.go("--tools", "--desk", "abcd1234")
+        self.assertIn("Go back to https://ryanhebert0511.github.io/h/keydesk/", self.out)
+
+    def test_the_home_screen_copy_gets_it_from_the_clipboard(self):
+        self.all_tools()
+        self.clip(KEY)
+        self.go("--test", "--clip", "--desk", "x2345678b")
+        self.assertEqual((self.rc, self.opened()), (0, []))
+        self.assertIn("The result is on the clipboard.", self.out)
+        self.assertEqual(self.clip_now(), "(key cleared by oprun) r-3%2E1-test-ANTHROPIC_API_KEY-works-at:x2345678b-have:1%2E5%2E1:2%2E2:4%2E1%2E1:1%2E2%2E0:5%2E1:1%2E0%2E2")
+
+    def test_only_a_plain_code_is_taken(self):
+        for words in (["--desk"], ["--tools", "--desk"], ["--desk", "Abcd1234", "--tools"], ["--desk", "abc", "--tools"], ["--desk", "a" * 17, "--tools"], ["--desk", "ab-d", "--tools"]):
+            self.go(*words)
+            self.assertEqual((self.rc, self.opened()), (2, []), words)
+            self.assertIn("python3 oprun.py --test", self.out)
+
+    def test_the_places_match_the_other_tools(self):
+        """The names and files are the ones the two installers use, where they are here to compare.
+        DESK_ALL is desk/all.py from the main branch of the same repository."""
+        module = load()
+        self.assertEqual([(name, "/".join(place)) for name, (place, _) in module.OTHER_TOOLS.items()], [(name, place) for name, place, _ in self.PLACES])
+        self.assertEqual(["/".join(notes) for _, notes in module.OTHER_TOOLS.values()], [self.FIRST] * 3 + [self.OTHER] * 3)
+        first, other = os.path.join(HERE, "..", "mytools.py"), os.environ.get("DESK_ALL", "")
+        if not os.path.isfile(first) or not os.path.isfile(other):
+            self.skipTest("mytools.py or desk/all.py is not here")
+        with open(first, encoding="utf-8") as stream:
+            source = stream.read()
+        for name, place, _ in self.PLACES[:3]:
+            self.assertIn('("%s", ' % name, source)
+            self.assertIn('"%s"' % place.split("/")[-1], source)
+        self.assertIn('os.path.join(HERE, "last-result.txt")', source)
+        self.assertIn('lines.append("PROBLEM  %s %s: %s" % (name, version, why))', source)
+        with open(other, encoding="utf-8") as stream:
+            source = stream.read()
+        for name, place, _ in self.PLACES[3:]:
+            self.assertIn('("%s", ' % name, source)
+            self.assertIn("there(%s)" % ", ".join('"%s"' % part for part in place.split("/")), source)
+        self.assertIn('HOME = os.path.join(DOCS, "replydesk", "out")', source)
+        self.assertIn('os.path.join(HOME, "all-install.txt")', source)
+        self.assertIn('"%s  %s%s" % ("OK      " if ok else "PROBLEM ", name, " " + version if version else "")', source)
+
+
 class SettingUp(Practice):
     def test_one_button(self):
         self.clip(KEY)
@@ -288,7 +401,7 @@ class SettingUp(Practice):
         self.assertIn("Self-check: 4 of 4 passed.", self.out)
         self.assertIn("Found a copied key for Claude", self.out)
         self.assertIn("The key works", self.out)
-        self.assertTrue(self.opened()[0].endswith("#r-3%2E0-test-ANTHROPIC_API_KEY-works"))
+        self.assertTrue(self.opened()[0].endswith("#r-3%2E1-test-ANTHROPIC_API_KEY-works"))
         self.assertEqual(sorted(os.listdir(self.docs)), ["oprun.py"])
 
     def test_without_a_key(self):
@@ -297,7 +410,7 @@ class SettingUp(Practice):
             self.clip(text)
             self.go("--back", "--setup")
             self.assertEqual((self.rc, self.seen, self.clip_now()), (0, [], text))
-            self.assertTrue(self.opened()[0].endswith("#r-3%2E0-setup-ready"))
+            self.assertTrue(self.opened()[0].endswith("#r-3%2E1-setup-ready"))
             self.assertNotIn("press return", self.out)
         self.setUp()
         self.go("--setup", tools=False)
@@ -317,7 +430,9 @@ class SettingUp(Practice):
         self.go("--back", "--setup")
         self.assertIn("PROBLEM  the stand-in", self.out)
         self.assertEqual((self.rc, self.reads(), self.seen), (1, 0, []))
-        self.assertTrue(self.opened()[0].endswith("#r-3%2E0-setup-problem"))
+        self.assertTrue(self.opened()[0].endswith("#r-3%2E1-setup-problem"))
+        self.go("--selftest")
+        self.assertEqual(self.rc, 1)
 
 
 class Asking(Practice):
@@ -395,6 +510,14 @@ class Asking(Practice):
         self.clip(KEY)
         self.go("--ask", typed="\n")
         self.assertEqual((self.rc, len(self.seen)), (0, 1))
+
+    def test_without_a_key_nothing_is_sent(self):
+        self.script("notes.txt", "words")
+        for words in (("--ask", "hi"), ("--file", "notes.txt"), ("--models",)):
+            self.go(*words)
+            self.assertIn("no key", self.out, words)
+            self.assertEqual((self.rc, self.seen), (1, []), words)
+            self.assertNotIn("Traceback", self.out)
 
     def test_a_key_typed_as_a_question_is_never_sent(self):
         self.clip(KEY)
@@ -657,7 +780,7 @@ class Scripts(Practice):
         self.assertIn("Careful: bad.py has a key written in it", self.out)
         self.assertNotIn("deep.py", self.out)
         parts = self.opened()[0].split("#")[1].split("-")
-        self.assertEqual(parts[:3], ["r", "3%2E0", "find"])
+        self.assertEqual(parts[:3], ["r", "3%2E1", "find"])
         self.assertEqual([[urllib.parse.unquote(x) for x in p.split(":")] for p in parts[3:]], [
             ["a.py", "OPENAI_API_KEY"], ["b.py", "ANTHROPIC_API_KEY"], ["bad.py", "ANTHROPIC_API_KEY", "written"],
             ["c d-e.py", "MY_TOKEN"], ["sub/f.py", "GH_TOKEN"]])
@@ -665,7 +788,7 @@ class Scripts(Practice):
 
     def test_finding_nothing_and_many(self):
         self.go("--back", "--find")
-        self.assertTrue(self.opened()[0].endswith("#r-3%2E0-find"))
+        self.assertTrue(self.opened()[0].endswith("#r-3%2E1-find"))
         self.setUp()
         for n in range(40):
             self.doc("script-with-a-long-name-%02d.py" % n, "import anthropic\n")
@@ -676,7 +799,7 @@ class Scripts(Practice):
         self.clip("import os\r\nprint(os.environ['GROQ_API_KEY'])\r\n")
         self.go("--back", "--save", "my script.py")
         self.assertEqual(self.read("my script.py"), "import os\nprint(os.environ['GROQ_API_KEY'])\n")
-        self.assertTrue(self.opened()[0].endswith("#r-3%2E0-save-my%20script%2Epy:GROQ_API_KEY"))
+        self.assertTrue(self.opened()[0].endswith("#r-3%2E1-save-my%20script%2Epy:GROQ_API_KEY"))
         self.assertIn("2 lines", self.out)
         self.setUp()
         self.doc("x.py", "old = 1\n")
