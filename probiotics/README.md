@@ -6,4 +6,4 @@ The app is at https://ryanhebert0511.github.io/h/probiotics/
 - `install.sh` and `install_probiotics.py` put the same guide in a-Shell on iPhone.
 - The fonts are Gabarito and Figtree, both under the SIL Open Font License 1.1 (see `fonts-license.txt`).
 - Nothing here holds personal data. A plan or log stays in the browser that made it.
-- Built 2026-12-31, version 2.1.0-7ee9e790a7. Information only, not medical advice.
+- Built 2027-01-01, version 2.1.1-9b83d36a5b. Information only, not medical advice.
