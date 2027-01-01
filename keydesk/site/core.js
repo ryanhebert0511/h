@@ -421,7 +421,7 @@ function cut(text, length) { return Array.from(String(text === undefined || text
 function cleanTag(raw) {
   if (!raw || typeof raw !== "object") return null;
   var tag = {
-    id: /^[a-z0-9]{4,16}$/.test(raw.id) ? raw.id : "", name: strip(cut(raw.name, 24)) || "Untitled",
+    id: /^[a-z0-9]{4,16}$/.test(raw.id) ? String(raw.id) : "", name: strip(cut(raw.name, 24)) || "Untitled",
     color: COLORS.indexOf(raw.color) >= 0 ? raw.color : "red", mode: raw.mode
   };
   if (raw.mode === "line") {

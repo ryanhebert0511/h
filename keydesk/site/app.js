@@ -604,14 +604,14 @@ function drawRestore(rest) {
   var found = rest === "file" ? offer : { tags: unpackTags(rest) || [], care: [] };
   if (!found || !found.tags.length) return [title(1, "No tags in this link"), el("p", { "class": "lead" }, "Part of it may be missing. Copy the whole link again, from https to the end."), link("Go to Tags", "#tags", { "class": "btn main" }, "right")];
   function put_(replace) {
-    var before = state.tags;
+    var before = state.tags, notes = state.care.slice();
     change(function (now) {
       now.tags = cleanTags((replace ? [] : now.tags).concat(found.tags.map(function (tag) { return Object.assign({}, tag, { id: token() }); })));
       found.care.forEach(function (entry) { if (!now.care.some(function (one) { return one.name === entry.name; })) now.care.push(entry); });
     });
     offer = null;
     location.hash = "#tags";
-    toast(found.tags.length === 1 ? "One tag is on the board" : found.tags.length + " tags are on the board", "Undo", function () { change(function (now) { now.tags = before; }); refresh(); });
+    toast(found.tags.length === 1 ? "One tag is on the board" : found.tags.length + " tags are on the board", "Undo", function () { change(function (now) { now.tags = before; now.care = notes; }); refresh(); });
   }
   return [title(1, "Put these on your board?"), el("p", { "class": "lead" }, "Nothing has been added yet. These are the commands behind them."),
     el("ul", { "class": "list" }, found.tags.map(function (tag) { return el("li", null, el("div", { "class": "stack" }, el("b", null, tag.name), commandBox(tagLines(tag, "").line))); })),
@@ -1221,7 +1221,7 @@ function drawProof() {
       el("section", null, title(2, "What a-Shell itself keeps"), el("p", { "class": "soft" }, "a-Shell saves three things when you leave it. None of them has your key."), el("ul", { "class": "list" }, KEPT.map(function (one) { return el("li", null, el("div", { "class": "stack" }, el("b", null, one[0]), el("p", { "class": "soft" }, one[1]))); }))),
       el("section", null, title(2, "How it was tested"), el("p", { "class": "soft" }, "On a computer, with a stand-in for a-Shell, on " + day_(report.date) + ". Not on an iPhone yet, so your first tap is a first for it too."),
         el("table", null, el("tbody", null, [["Tests of oprun and its installer", report.oprun], ["Tests of claudekey", report.claudekey], ["Checks of this page", report.page + report.browser], ["Practice compared with the real program", report.practice], ["Bugs planted on purpose, to test the tests", report.planted], ["of those, caught", report.caught]].map(function (one) { return el("tr", null, el("th", { scope: "row" }, one[0]), el("td", { "class": "num" }, new Intl.NumberFormat().format(one[1]))); }))),
-        report.caught < report.planted ? el("p", { "class": "small soft" }, "The others changed nothing you could notice.") : null),
+        report.caught < report.planted ? el("p", { "class": "small soft" }, "The others changed nothing that matters.") : null),
       el("section", null, title(2, "Where to read on"), el("ul", { "class": "list" }, PLACES.map(function (one) { return el("li", null, el("a", { "class": "line go", href: one[0], rel: /^https:/.test(one[0]) ? "noopener" : null }, icon("lines"), el("span", { "class": "grow" }, el("b", { translate: "no" }, one[1]), el("span", { "class": "soft" }, one[2])), icon("out"))); }))))];
 }
 

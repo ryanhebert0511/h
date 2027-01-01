@@ -672,6 +672,35 @@ class Commands(unittest.TestCase):
         found = self.page.call("parseSaid", good.replace("test-ANTHROPIC_API_KEY-works", "find-a%2Epy:K-..%2Fb%2Epy:K-c%2Etxt:K-d%2Epy:" + KEY.replace("-", "%2D") + "-e%2Epy:K:written"))
         self.assertEqual([one["path"] for one in found["files"]], ["a.py", "e.py"])
 
+    def test_what_the_page_remembers(self):
+        """Good memory comes back as it was, for every choice. Odd memory becomes something usable."""
+        clean = lambda raw: self.page.call("cleanState", raw)  # noqa: E731
+        good = clean({"tags": [{"id": "abcd1", "name": "Mine", "color": "olive", "mode": "run", "key": "GH_TOKEN", "script": "a b.py", "words": "--x 1", "paste": True},
+                               {"id": "abcd2", "name": "Word", "color": "rose", "mode": "line", "line": "deal-words", "fill": {"word": "sofa"}}],
+                      "care": [{"name": "Claude key", "made": "2026-12-27", "days": 30, "where": "a-Shell"}], "scripts": [{"path": "a b.py", "key": "GH_TOKEN", "written": True}],
+                      "pending": {"token": "a2345678b", "at": 1e12, "what": "install", "label": "Install everything", "tab": "desk", "back": True}, "build": "abc"})
+        self.assertEqual([len(good[name]) for name in ("tags", "care", "scripts")], [2, 1, 1])
+        self.assertEqual((good["tags"][0]["words"], good["tags"][1]["fill"], good["pending"]["token"], good["scripts"][0]["written"]), ("--x 1", {"word": "sofa"}, "a2345678b", True))
+        self.assertEqual(clean(good), good)
+        for name, choices in (("night", ("auto", "on", "off")), ("size", ("normal", "big", "huge")), ("kit", ("all", "keys", "oprun")), ("after", (True, False)), ("back", (True, False)), ("fresh", (True, False))):
+            for choice in choices:
+                self.assertEqual(clean(dict(good, **{name: choice}))[name], choice, name)
+            self.assertEqual(clean(dict(good, **{name: "odd"}))[name], name == "back" or (False if name in ("after", "fresh") else choices[0]), name)
+        for days in (30, 90, 180, 365):
+            self.assertEqual(clean({"care": [dict(good["care"][0], days=days)]})["care"][0]["days"], days)
+        self.assertEqual(clean({"care": [dict(good["care"][0], days=7)]})["care"][0]["days"], 90)
+        for wrong in ({"name": ""}, {"made": "27.12.2026"}, {"made": "2026-13-41"}, {"name": KEY}, {"where": KEY}):
+            self.assertEqual(clean({"care": [dict(good["care"][0], **wrong)]})["care"], [], wrong)
+        tag = good["tags"][0]
+        kept = clean({"tags": [tag, dict(tag, name="B"), dict(tag, id="<b>x</b>"), dict(tag, id=""), dict(tag, id=12345), dict(tag, mode="odd"), dict(tag, script=""), dict(tag, mode="line", line="nope"), None, 5, "x"]})["tags"]
+        self.assertEqual([one["name"] for one in kept], ["Mine", "B", "Mine", "Mine", "Mine"])
+        self.assertEqual((kept[0]["id"], len({one["id"] for one in kept})), ("abcd1", 5))
+        for one in kept:
+            self.assertRegex(one["id"], r"\A[a-z0-9]{4,16}\Z")
+        for odd in (None, 5, "x", [], [1], {"tags": 5, "log": {}, "care": "x", "scripts": 7, "pending": 3, "seen": "x"}):
+            fresh = clean(odd)
+            self.assertEqual(([one["name"] for one in fresh["tags"]], fresh["log"], fresh["care"], fresh["scripts"], fresh["pending"], fresh["seen"]), (["Test my key", "Ask Claude", "What is installed?"], [], [], [], None, None))
+
 
 if __name__ == "__main__":
     unittest.main(argv=[sys.argv[0], *sys.argv[1:]])

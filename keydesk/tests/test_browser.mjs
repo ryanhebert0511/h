@@ -398,7 +398,7 @@ test("make, change, move and take down a tag", async () => {
 });
 
 test("a copy of the tags comes back from a link and from a file", async () => {
-  const page = await visit("tags");
+  const page = await visit("tags", { state: { care: [{ name: "Claude key", made: "2026-12-27", days: 180, where: "a-Shell" }] } });
   await page.locator("#idea-desk-next").click();
   await press(page, "Copy a link with my tags");
   const link = (await copied(page))[0], names = (await memory(page)).tags.map((tag) => tag.name);
@@ -419,6 +419,9 @@ test("a copy of the tags comes back from a link and from a file", async () => {
   await until(async () => /Put these/.test(await text(other, "h1")), "the file");
   await press(other, "Add them");
   await until(async () => (await memory(other)).tags.length === 3 + names.length, "both");
+  same((await memory(other)).care, [{ name: "Claude key", made: "2026-12-27", days: 180, where: "a-Shell" }]);
+  await other.locator("#toast").getByRole("button", { name: "Undo" }).click();
+  same([(await memory(other)).tags.length, (await memory(other)).care], [3, []]);
   await other.locator('input[type="file"]').setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") });
   await until(async () => /no tags/.test(await toast(other)), "the refusal");
 });
@@ -490,6 +493,8 @@ test("search finds pages, commands, questions and your tags", async () => {
   ok((await page.locator(".results h2").allInnerTexts()).includes("Your tags"));
   await page.locator("#find-all").fill("qqqq");
   ok(/Nothing found for “qqqq”/.test(await text(page, ".results")));
+  await page.locator("#find-all").fill("");
+  same([(await page.locator(".results").innerText()).trim(), await page.locator("main a.line:visible", { hasText: "Key care" }).count()], ["", 1]);   // nothing searched: the list of pages
   await page.locator("#find-all").fill("stolen");
   await page.locator("#find-all").fill("leaked");
   await page.locator(".results a").first().click();
@@ -521,7 +526,13 @@ test("fix it reads what a-Shell said and covers a key", async () => {
   await press(page, "Paste");
   await until(() => page.locator(".results a.bar").count(), "the answer has a tag");
   await page.locator("#find-message").fill("wi-fi");
-  ok((await page.locator("#m-offline, [id^=m-]").count()) < 12);
+  const some = await page.locator("[id^=m-]").count();
+  ok(some > 0 && some < 12 && (await text(page, "main")).includes(some + " of " + /Search all (\d+) messages/.exec(await page.locator("#find-message").getAttribute("placeholder"))[1]), some);
+  await page.locator("#find-message").fill("qqqq");
+  ok(/Nothing found\. Try one word/.test(await text(page, "main")));
+  await to(page, "desk");
+  await to(page, "fix");
+  ok(/^python3: can't open file/.test(await page.locator("#said-in").inputValue()) && await page.locator(".results a.bar").count() === 1, "the text is still there after a look at another page");
   await to(page, "fix/q-0");
   same(await page.evaluate(() => document.querySelector("#q-0").open), true);
   same(page.wrong, []);
@@ -557,6 +568,27 @@ test("practice: every situation can be played to its end", async () => {
   await page.locator("#practice-in").press("Enter");
   ok(!(await text(page, "body")).includes("Ab3_-Ab3_"), "a real key was shown");
   same(page.wrong, []);
+});
+
+test("practice: a paste that is not allowed is told apart", async () => {
+  const page = await visit("practice/fine");
+  await until(() => page.locator(".phone .ask button").count(), "the question");
+  await page.locator(".phone .ask button", { hasText: "Don’t Allow Paste" }).click();
+  await until(async () => /iOS did not allow the paste \(tap Allow Paste when it asks\)/.test(await text(page, ".log")), "the reason");
+  same(page.wrong, []);
+});
+
+test("a command is explained word by word", async () => {
+  const page = await visit("tags/new");
+  await page.locator("#in-script").fill("my.py");
+  await until(() => page.locator(".parts button").count(), "the words");
+  const seen = new Set([await text(page, ".parts + p")]), all = await page.locator(".parts button").count();
+  for (let at = 0; at < all; at++) {
+    await page.locator(".parts button").nth(at).click();
+    seen.add(await text(page, ".parts + p"));
+    same(await page.locator(".parts button[aria-pressed=true]").count(), 1);
+  }
+  ok(all >= 4 && seen.size === all + 1, [...seen].join(" | "));
 });
 
 /* ---- key care, settings, proof ---- */
@@ -604,6 +636,12 @@ test("key care knows every company", async () => {
   same(page.wrong, []);
 });
 
+test("settings count what is remembered", async () => {
+  const page = await visit(said("tools"));
+  await to(page, "settings");
+  ok(/3 tags, 1 answer from a-Shell and 0 key names\./.test(await text(page, "main")), await text(page, "main"));
+});
+
 test("settings: night, text size, erase, and looking for an update", async () => {
   const page = await visit("settings", { colorScheme: "light" });
   const root = () => page.evaluate(() => [document.documentElement.dataset.night, document.documentElement.dataset.size || ""]);
@@ -633,6 +671,8 @@ test("settings: night, text size, erase, and looking for an update", async () =>
 
 test("proof: the files are checked and the code can be read", async () => {
   const page = await visit("proof");
+  same((await page.locator("main h3").allInnerTexts()).slice(0, 3), ["In 1Password", "On the clipboard", "In oprun"]);
+  ok(/Tests of oprun and its installer\s+\d+/.test(await text(page, "main")));
   await press(page, "Check them now");
   await until(async () => /All 5 programs are exactly the ones/.test(await text(page, "main")), "all the same");
   same(await page.locator(".pill.good", { hasText: "Same" }).count(), 5);

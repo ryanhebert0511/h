@@ -376,7 +376,7 @@ var JOBS = [
 var NEWS = [
   ["Key Desk", "1.0", "January 1, 2027", ["One page in front of all seven tools: one tap installs them, tests each one and comes back with the result", "Every command of every tool, to run, copy or hang up as a tag", "Practice, Fix it, Key care, Proof, and a copy for your Home Screen that works without a connection"]],
   ["oprun", "3.1", "January 1, 2027", ["Take as long as you like to answer Allow Paste. Before, a-Shell could close after a minute", "Lists all seven tools, and tells this page which ones are here"]],
-  ["claudekey", "1.5.1", "January 1, 2027", ["The same repair: no more time limit on Allow Paste"]],
+  ["claudekey", "1.5.1", "January 1, 2027", ["The same repair: five minutes to answer Allow Paste, and a-Shell stays open"]],
   ["oprun", "3.0", "December 31, 2026", ["Tests the keys of 16 companies", "Talks with Claude, reads files, finds and saves your scripts", "Brings its own replacement for Claude's Python library"]],
   ["claudekey", "1.5.0", "December 30, 2026", ["One red tag does the whole setup", "Chats as a page with bubbles and copy buttons"]]
 ];

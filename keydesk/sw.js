@@ -1,7 +1,7 @@
 /* Lets Key Desk open without a connection. It looks after this page's own files only. The page and version.json
    come from the network when there is one, so an update is never hidden; the copy kept here is for when there is none.
    build_page.py writes this file from site/sw.js.in. */
-var NAME = "key-desk-91bfafdd37a7";
+var NAME = "key-desk-cd1cf89678e9";
 var ROOT = new URL("./", self.location).pathname;
 var KEEP = ["", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 
