@@ -16,7 +16,7 @@ if [ ! -d "$PFG_DIR" ]; then
   PFG_DIR="$HOME"
 fi
 PFG_FILE="$PFG_DIR/install_probiotics.py"
-echo "Downloading the Probiotic field guide 2.0.0 ..."
+echo "Downloading the Probiotic field guide 2.1.0 ..."
 rm -f "$PFG_FILE"
 # What counts is that the file arrived whole. It checks its own fingerprint when it runs.
 curl -fsSL --connect-timeout 20 --max-time 120 --retry 2 "${PFG_BASE}install_probiotics.py" -o "$PFG_FILE"

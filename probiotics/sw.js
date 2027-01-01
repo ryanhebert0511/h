@@ -2,7 +2,7 @@
    new version shows the next time it opens. It only handles the files listed here; every other folder on this site is left alone.
    Each file has a fingerprint: a version is saved whole and unmixed, or not at all. */
 "use strict";
-const BUILD = "2.0.0-521138bafa", CACHE = "pfg-app-" + BUILD, FILES = {"": "57cec2a729523a22", "manifest.webmanifest": "e0657e2330f86ab6", "icon-180.png": "006e1573701ced3f", "icon-192.png": "e42bd3a187720a3f", "icon-512.png": "b9aed003301abc2d", "icon-maskable-512.png": "7b584343986b880c", "gabarito.woff2": "d47c15d0736e8d89", "figtree.woff2": "85d7f36bea5381fb"};
+const BUILD = "2.1.0-7ee9e790a7", CACHE = "pfg-app-" + BUILD, FILES = {"": "bb19ea8884993f65", "manifest.webmanifest": "e0657e2330f86ab6", "icon-180.png": "006e1573701ced3f", "icon-192.png": "e42bd3a187720a3f", "icon-512.png": "b9aed003301abc2d", "icon-maskable-512.png": "7b584343986b880c", "gabarito.woff2": "d47c15d0736e8d89", "figtree.woff2": "85d7f36bea5381fb"};
 const HOME = new URL("./", self.location).href;
 const mark = async r => [...new Uint8Array(await crypto.subtle.digest("SHA-256", await r.arrayBuffer()))].slice(0, 8).map(b => b.toString(16).padStart(2, "0")).join("");
 self.addEventListener("install", e => e.waitUntil((async () => {
