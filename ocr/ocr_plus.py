@@ -38,7 +38,7 @@ import zlib
 from collections import Counter
 from difflib import SequenceMatcher
 
-VERSION = "4.1.1"
+VERSION = "4.2.0"
 BASE = os.path.dirname(os.path.abspath(globals().get("__file__", "ocr_plus.py")))
 APP_DEFAULT = "Facebook Dating"
 ME, HER, UNK, SYS = "ME", "HER", "?", "SYSTEM"
@@ -868,7 +868,7 @@ Matches repeated messages despite small reading differences
 Groups every screenshot of one contact into one chat
 Orders chats by their newest timestamp when one is known
 Collapses a screenshot saved twice under two names
-Remembers finished files so a rerun reads only new ones
+Remembers finished files, so a rerun reads only new ones and a run cut short goes on where it stopped
 Finds phone numbers written with dots, dashes, spaces or brackets
 Finds numbers spelled out in words
 Finds numbers hidden behind symbols or the words dot and dash
@@ -903,7 +903,7 @@ Moves finished screenshots into a done folder (--archive)
 Prints JSON alone for other tools to read (--json)
 With no arguments reads the shots folder into ocr_out
 Sets itself up: folders, settings file, self-test (--setup)
-Checks what this phone can do: ocr, Pillow, ffmpeg, clipboard (--doctor)
+Tries out what this phone can do: read text, open a picture, read a tiny video, clipboard (--doctor)
 Cuts every bubble out and reads it alone, so messages never bleed into each other
 Knows who said each line on the iPhone too, where the text reader gives no positions
 Turns white-on-colour bubbles into clean black text before reading
@@ -1565,11 +1565,86 @@ def natural_key(p):
     return [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", os.path.basename(p))]
 
 
+SHELF_RE = re.compile(r"^[0-9a-f]{64}$")
+SHELF_FILE_RE = re.compile(r"^(\d+)-\d+-(.+)$", re.S)
+CAMERA_RE = re.compile(rb"(?:iPhone|iPad)[^\0]{0,60}(?:back|front)[^\0]{0,30}camera")
+_SHELF = {}
+
+
+def shown(path):
+    """A picture's name as it is in Photos: a-Shell's photos command gives every photo a folder of its own and puts a kind and a number before the name."""
+    m = SHELF_FILE_RE.match(os.path.basename(path)) if SHELF_RE.match(os.path.basename(os.path.dirname(path))) else None
+    return m.group(2) if m else os.path.basename(path)
+
+
+def shelf_date(path):
+    """When a photo on a-Shell's shelf was last changed in Photos, from the list a-Shell keeps there. The copy's own date is only the day it was copied."""
+    d = os.path.dirname(os.path.abspath(path))
+    if not SHELF_RE.match(os.path.basename(d)):
+        return None
+    idx = os.path.join(os.path.dirname(d), ".photos-index.json")
+    try:
+        key = (idx, os.path.getmtime(idx))
+        if _SHELF.get("key") != key:
+            with open(idx, encoding="utf-8") as f:
+                _SHELF.update(key=key, list=json.load(f))
+        since = datetime.datetime(2001, 1, 1, tzinfo=datetime.timezone.utc)
+        return (since + datetime.timedelta(seconds=float(_SHELF["list"][os.path.basename(d)]["modified"]))).astimezone().replace(tzinfo=None, microsecond=0)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        return None
+
+
+def shell_name():
+    """Which of the two apps this runs in, by the name the iPhone shows."""
+    return "a-Shell mini" if os.environ.get("APPNAME") == "a-Shell-mini" else "a-Shell"
+
+
+def few_photos():
+    """The button of the iPhone's own question that shares only some photos. iOS 27 gave it a new name."""
+    try:
+        import platform
+        return "Limit Access" if 0 < int(platform.ios_ver().release.split(".")[0]) < 27 else "Select Photos"
+    except Exception:
+        return "Select Photos"
+
+
+def in_files(path):
+    """Where something is, in the words of the iPhone's Files app. On a computer, the path itself."""
+    docs, p = (os.path.realpath(os.path.expanduser(x)) for x in ("~/Documents", path))
+    if not _on_iphone() or not (p + os.sep).startswith(docs + os.sep):
+        return path
+    return " > ".join(["Files", "On My iPad" if os.uname().machine.startswith("iPad") else "On My iPhone", shell_name()] + [x for x in os.path.relpath(p, docs).split(os.sep) if x != "."])
+
+
+def from_photos(root):
+    """The screenshots and screen recordings on the shelf that a-Shell's photos command fills, oldest first. Raw copies, sound, the clips
+    of Live Photos, camera photos and camera films stay out: they hold no chat, and reading them would take hours."""
+    out = []
+    for name in sorted(os.listdir(root)):
+        d = os.path.join(root, name)
+        if not SHELF_RE.match(name) or not os.path.isdir(d):
+            continue
+        for f in sorted(os.listdir(d)):
+            m, p = SHELF_FILE_RE.match(f), os.path.join(d, f)
+            if not m or not os.path.isfile(p):
+                continue
+            if m.group(1) == "1" and f.lower().endswith(IMG_EXT):
+                with open(p, "rb") as fh:
+                    if CAMERA_RE.search(fh.read(262144)):
+                        continue
+            elif not (m.group(1) == "2" and f.lower().endswith(VID_EXT) and re.match(r"screen ?recording|rpreplay", m.group(2), re.I)):
+                continue
+            out.append((shot_time(p)[0] or datetime.datetime.min, natural_key(m.group(2)), p))
+    return [p for _, _, p in sorted(out)]
+
+
 def list_inputs(paths):
     out = []
     for p in paths:
         p = os.path.expanduser(p)
-        if os.path.isdir(p):
+        if os.path.isfile(os.path.join(p, ".photos-cache")):
+            out += from_photos(p)
+        elif os.path.isdir(p):
             names = [os.path.join(p, n) for n in os.listdir(p)]
             out += sorted((n for n in names if os.path.isfile(n)), key=natural_key)
         else:
@@ -1690,11 +1765,43 @@ def read_ppm(data):
     return Pix(int(m.group(1)), int(m.group(2)), data[m.end():])
 
 
+def _paper(dots):
+    """What lies under a see-through picture, told from some of its dots (red, green, blue, how solid): white, or black where light writing stands on nothing."""
+    solid = sum(a for _, _, _, a in dots)
+    light = sum((r * 0.299 + g * 0.587 + b * 0.114) * a for r, g, b, a in dots)
+    return 0 if 0 < solid < 127.5 * len(dots) and light > 160 * solid else 255
+
+
+def _flat(w, h, rgba):
+    """Four bytes a dot -> Pix, on paper where it is see-through."""
+    a, rgb = rgba[3::4], bytearray(w * h * 3)
+    for i in range(3):
+        rgb[i::3] = rgba[i::4]
+    if a.count(255) < len(a):
+        step = max(1, len(a) // 4096)
+        while math.gcd(step, w) > 1:
+            step += 1
+        under = _paper([rgba[i * 4:i * 4 + 4] for i in range(0, len(a), step)])
+        for i, v in enumerate(a):
+            if v < 255:
+                for j in range(i * 3, i * 3 + 3):
+                    rgb[j] = (rgb[j] * v + under * (255 - v) + 127) // 255
+    return Pix(w, h, bytes(rgb))
+
+
+def read_pam(data):
+    """The same as PPM, with a fourth byte that says how solid a dot is."""
+    m = re.match(rb"P7\nWIDTH (\d+)\nHEIGHT (\d+)\nDEPTH 4\nMAXVAL 255\n(?:TUPLTYPE RGB_ALPHA\n)?ENDHDR\n", data[:160])
+    if not m:
+        raise ValueError("not a PAM picture")
+    return _flat(int(m.group(1)), int(m.group(2)), data[m.end():])
+
+
 def read_png(data):
-    """PNG pixels in plain Python (8-bit grey, RGB, palette or with alpha, not interlaced)."""
+    """PNG pixels in plain Python, every kind but the interlaced one."""
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError("not a PNG")
-    pos, idat, pal = 8, [], b""
+    pos, idat, pal, clear = 8, [], b"", b""
     w = h = depth = ct = lace = 0
     while pos + 8 <= len(data):
         n = int.from_bytes(data[pos:pos + 4], "big")
@@ -1704,15 +1811,22 @@ def read_png(data):
             depth, ct, lace = body[8], body[9], body[12]
         elif kind == b"PLTE":
             pal = body
+        elif kind == b"tRNS":
+            clear = body
         elif kind == b"IDAT":
             idat.append(body)
         elif kind == b"IEND":
             break
         pos += 12 + n
     ch = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(ct)
-    if depth not in (8, 16) or lace or not ch:
+    if depth not in ((1, 2, 4, 8, 16) if ct in (0, 3) else (8, 16)) or lace or not ch:
         raise ValueError("unsupported kind of PNG")
-    bpp, stride = ch * depth // 8, w * ch * depth // 8
+    bpp, stride = max(1, ch * depth // 8), (w * ch * depth + 7) // 8
+    tone = [v * 255 // ((1 << depth) - 1) for v in range(1 << depth)] if ct == 0 and depth < 8 else None
+    bits = [[v >> s & (1 << depth) - 1 for s in range(8 - depth, -1, -depth)] for v in range(256)] if depth < 8 else None
+    see = ct in (4, 6) or ct == 3 and clear          # some of it may be see-through
+    clear += b"\xff" * (256 - len(clear))
+    pal += bytes(768 - len(pal))
     raw = zlib.decompress(b"".join(idat))
     prev, out, p = bytearray(stride), bytearray(), 0
     for _ in range(h):
@@ -1734,20 +1848,29 @@ def read_png(data):
                 pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
                 cur[i] = (cur[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
         prev = cur
-        line = cur if depth == 8 else cur[0::2]
-        if ct == 2:
+        line = cur if depth == 8 else cur[0::2] if depth == 16 else bytes(x for v in cur for x in bits[v])[:w]
+        if tone:
+            line = bytes(tone[v] for v in line)
+        if ct == 2 or ct == 6:
             out += line
+        elif see:
+            dots = bytearray(w * 4)
+            if ct == 3:
+                for i, v in enumerate(line):
+                    dots[i * 4:i * 4 + 4] = pal[v * 3:v * 3 + 3] + clear[v:v + 1]
+            else:
+                dots[0::4] = dots[1::4] = dots[2::4] = line[0::2]
+                dots[3::4] = line[1::2]
+            out += dots
         else:
             rgb = bytearray(w * 3)
             if ct == 3:
                 for i, v in enumerate(line):
                     rgb[i * 3:i * 3 + 3] = pal[v * 3:v * 3 + 3]
             else:
-                rgb[0::3] = line[0::ch]
-                rgb[1::3] = line[(1 if ct == 6 else 0)::ch]
-                rgb[2::3] = line[(2 if ct == 6 else 0)::ch]
+                rgb[0::3] = rgb[1::3] = rgb[2::3] = line
             out += rgb
-    return Pix(w, h, bytes(out))
+    return _flat(w, h, bytes(out)) if see else Pix(w, h, bytes(out))
 
 
 def png_gray(w, h, data):
@@ -1759,30 +1882,133 @@ def png_gray(w, h, data):
             + chunk(b"IDAT", zlib.compress(raw, 1)) + chunk(b"IEND", b""))
 
 
+_OPENED = [None, None]
+
+
 def open_image(path):
-    """Pixels of an image file: Pillow, else ffmpeg, else plain Python for a PNG. None if nothing works."""
+    """Pixels of an image file, or None when nothing here can open it. The last one stays at hand: a screenshot is asked for twice."""
     try:
-        from PIL import Image, ImageOps
-        with Image.open(path) as im:
-            im = ImageOps.exif_transpose(im).convert("RGB")
-            return Pix(im.size[0], im.size[1], im.tobytes())
-    except Exception:
-        pass
-    if shutil.which("ffmpeg") or _on_iphone():
+        st = os.stat(path)
+    except OSError:
+        return None
+    key = (os.path.abspath(path), st.st_size, st.st_mtime_ns)
+    if _OPENED[0] != key:
+        _OPENED[:] = [key, _open_image(path)]
+    return _OPENED[1]
+
+
+def _by_pillow(path):
+    from PIL import Image, ImageOps
+    with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im)
+        if im.mode.startswith("I"):             # grey in 16 bits: on its own, Pillow shows nearly all of it as white
+            im = im.convert("I").point(lambda v: v * (1 / 257.0)).convert("L")
+        if "A" in im.mode or "a" in im.mode or "transparency" in im.info:
+            im = im.convert("RGBA")
+            if im.getextrema()[3][0] < 255:
+                n = _paper(list(zip(*[iter(im.resize((64, 64), 0).tobytes())] * 4)))
+                im = Image.alpha_composite(Image.new("RGBA", im.size, (n, n, n, 255)), im)
+        im = im.convert("RGB")
+        return Pix(im.size[0], im.size[1], im.tobytes())
+
+
+def _by_iphone(path):
+    """The iPhone's own picture reader: everything Photos can show, HEIC too, the right way up. a-Shell mini has no Pillow, and Pillow there opens no HEIC.
+    These are the system's public functions, asked through Python's own ctypes. Nothing leaves the phone."""
+    import ctypes as c
+    P, Z = c.c_void_p, c.c_size_t
+    cf, cg, io = (c.CDLL("/System/Library/Frameworks/%s.framework/%s" % (n, n)) for n in ("CoreFoundation", "CoreGraphics", "ImageIO"))
+
+    class Rect(c.Structure):
+        _fields_ = [(k, c.c_double) for k in ("x", "y", "w", "h")]
+
+    def ask(lib, name, back, *takes):
+        f = getattr(lib, name)
+        f.restype, f.argtypes = back, [t for t, _ in takes]
+        return f(*(v for _, v in takes))
+    held, name = [], os.fsencode(os.path.abspath(path))
+
+    def keep(x):
+        if not x:
+            raise ValueError("this picture cannot be opened")
+        held.append(x)
+        return x
+    try:
+        url = keep(ask(cf, "CFURLCreateFromFileSystemRepresentation", P, (P, None), (c.c_char_p, name), (c.c_long, len(name)), (c.c_bool, False)))
+        keys = (P * 2)(*(P.in_dll(io, "kCGImageSourceCreateThumbnail" + k).value for k in ("FromImageAlways", "WithTransform")))
+        yes, calls = P.in_dll(cf, "kCFBooleanTrue").value, [c.addressof(c.c_char.in_dll(cf, "kCFTypeDictionary%sCallBacks" % k)) for k in ("Key", "Value")]
+        values = (P * 2)(yes, yes)              # the lists themselves are passed, never the address of one that Python may already have thrown away
+        how = keep(ask(cf, "CFDictionaryCreate", P, (P, None), (P, keys), (P, values), (c.c_long, 2), (P, calls[0]), (P, calls[1])))
+        src = keep(ask(io, "CGImageSourceCreateWithURL", P, (P, url), (P, None)))
+        img = keep(ask(io, "CGImageSourceCreateThumbnailAtIndex", P, (P, src), (Z, 0), (P, how)))
+        w, h = ask(cg, "CGImageGetWidth", Z, (P, img)), ask(cg, "CGImageGetHeight", Z, (P, img))
+        if not 0 < w * h < 200000000:
+            raise ValueError("this picture is too big")
+        own = ask(cg, "CGImageGetColorSpace", P, (P, img))
+        spaces = ([own] if own and ask(cg, "CGColorSpaceGetModel", c.c_int32, (P, own)) == 1 else []) + [keep(ask(cg, "CGColorSpaceCreateDeviceRGB", P))]
+
+        def draw(wide, high, under, kind):
+            """The picture at this size, four bytes a dot, in its own colours, unchanged, where that works."""
+            buf, ctx = bytearray([under]) * (wide * high * 4), None
+            room = (c.c_ubyte * len(buf)).from_buffer(buf)
+            for space in spaces:
+                ctx = ctx or ask(cg, "CGBitmapContextCreate", P, (P, room), (Z, wide), (Z, high), (Z, 8), (Z, wide * 4), (P, space), (c.c_uint32, kind | 4 << 12))
+            if not ctx:
+                raise ValueError("this picture cannot be drawn")
+            ask(cg, "CGContextDrawImage", None, (P, ctx), (Rect, Rect(0, 0, wide, high)), (P, img))
+            ask(cg, "CGContextFlush", None, (P, ctx))
+            ask(cf, "CFRelease", None, (P, ctx))
+            return buf
+        see = ask(cg, "CGImageGetAlphaInfo", c.c_uint32, (P, img)) in (1, 2, 3, 4)          # some of it may be see-through: what fits under it?
+        buf = draw(w, h, _paper([(r * 255.0 / (a or 1), g * 255.0 / (a or 1), b * 255.0 / (a or 1), a) for r, g, b, a in zip(*[iter(draw(64, 64, 0, 1))] * 4)]) if see else 255, 5)
+    finally:
+        for x in reversed(held):
+            ask(cf, "CFRelease", None, (P, x))
+    rgb = bytearray(w * h * 3)
+    for i in range(3):
+        rgb[i::3] = buf[i::4]
+    return Pix(w, h, bytes(rgb))
+
+
+def _by_tool(tool, words):
+    """A command that writes the picture out as plain dots, with what is see-through in it."""
+    def way(path):
+        if not (shutil.which(tool) or _on_iphone()):
+            raise ValueError("no " + tool)
+        with tempfile.TemporaryDirectory(prefix="ocrplus-") as tmp:
+            plain = os.path.join(tmp, "p.pam")
+            args = words(path, plain)
+            r = run_ffmpeg(args, 120) if tool == "ffmpeg" else subprocess.run([tool] + args, capture_output=True, timeout=120)
+            if r.returncode:
+                raise ValueError(tool + " could not open it")
+            with open(plain, "rb") as f:
+                return read_pam(f.read())
+    return way
+
+
+def _by_python(path):
+    with open(path, "rb") as f:
+        return read_png(f.read())
+
+
+CAREFUL = [False]
+
+
+def picture_ways():
+    """The ways to open a picture here, best first. After a picture that stopped a-Shell: only those that run beside Python and cannot take it down."""
+    ff = ("ffmpeg", _by_tool("ffmpeg", lambda a, b: ["-loglevel", "error", "-nostdin", "-y", "-i", a, "-frames:v", "1", "-pix_fmt", "rgba", b]))
+    im = ("ImageMagick", _by_tool("magick", lambda a, b: [a + "[0]", "-auto-orient", "-colorspace", "sRGB", "-type", "TrueColorAlpha", "-depth", "8", b]))
+    inside = [("Pillow", _by_pillow)] + ([("the iPhone's own reader", _by_iphone)] if _on_iphone() else [])
+    return ([] if CAREFUL[0] else inside) + ([im, ff] if _on_iphone() else [ff, im]) + [("plain Python", _by_python)]
+
+
+def _open_image(path):
+    for _, way in picture_ways():
         try:
-            with tempfile.TemporaryDirectory(prefix="ocrplus-") as tmp:
-                ppm = os.path.join(tmp, "p.ppm")
-                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", path, "-frames:v", "1", "-pix_fmt", "rgb24", ppm],
-                               capture_output=True, timeout=120)
-                with open(ppm, "rb") as f:
-                    return read_ppm(f.read())
+            return way(path)
         except Exception:
             pass
-    try:
-        with open(path, "rb") as f:
-            return read_png(f.read())
-    except Exception:
-        return None
+    return None
 
 
 def px_kind(p, bg=(255, 255, 255), dark=False):
@@ -2797,11 +3023,40 @@ def join_frames(pics, offsets):
     return Pix(W, len(data) // rb, data)
 
 
-def _ffmpeg(args, timeout=900):
+def fresh_ffmpeg():
+    """a-Shell keeps ffmpeg loaded after a run, with the counts of its open files still set, though the files are gone. The next run trips over
+    them: "segmentation fault", every time but the first. This puts the counts back to none, and its messages back to where they belong. On a computer there is nothing to do."""
+    if not _on_iphone():
+        return False
+    try:
+        import ctypes
+        app = os.environ.get("APPDIR") or os.path.dirname(os.path.dirname(shutil.which("ffmpeg") or ""))
+        lib = ctypes.CDLL(os.path.join(app, "Frameworks", "ffmpeg.framework", "ffmpeg"))
+        lists = ("input_files", "input_streams", "output_files", "output_streams", "filtergraphs")
+        counts = [ctypes.c_int.in_dll(lib, "nb_" + n) for n in lists]
+        for n, count in zip(lists, counts):
+            ctypes.c_void_p.in_dll(lib, n).value, count.value = None, 0
+        ctypes.c_int.in_dll(lib, "video_sync_method").value = -1
+        lib.av_log_set_callback.argtypes, lib.av_log_set_callback.restype = [ctypes.c_void_p], None
+        lib.av_log_set_callback(ctypes.cast(lib.av_log_default_callback, ctypes.c_void_p))      # after "ffmpeg -version" everything it says goes elsewhere
+        return True
+    except Exception:       # another ffmpeg than the one this was written for: it runs as it is
+        return False
+
+
+def run_ffmpeg(args, timeout=900, text=False):
     exe = shutil.which("ffmpeg") or ("ffmpeg" if _on_iphone() else None)
     if not exe:
-        raise RuntimeError("ffmpeg is needed to read a recording and was not found")
-    return subprocess.run([exe, "-hide_banner", "-loglevel", "error", "-y"] + args, capture_output=True, text=True, timeout=timeout)
+        raise RuntimeError("ffmpeg is needed to read a video and was not found")
+    fresh_ffmpeg()
+    r = subprocess.run([exe] + args, capture_output=True, text=text, errors="replace" if text else None, timeout=timeout)
+    if r.returncode and _on_iphone() and "segmentation fault" in (r.stderr if text else r.stderr.decode("utf-8", "replace")):
+        raise RuntimeError("ffmpeg stopped in this a-Shell. Close a-Shell in the app switcher, open it and run this again, or read the video on the website: https://ryanhebert0511.github.io/h/ocr/")
+    return r
+
+
+def _ffmpeg(args, timeout=900):
+    return run_ffmpeg(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"] + args, timeout, True)
 
 
 def small_frames(path, tmp, fps, wide):
@@ -2826,7 +3081,7 @@ def full_frames(path, tmp, fps, want, scale=""):
     """Full-size pictures of the frames that small_frames numbered `want`: a list of files."""
     pick = "+".join("eq(n\\,%d)" % n for n in want)
     files = []
-    for flag in (["-fps_mode", "vfr"], ["-vsync", "vfr"]):
+    for flag in (["-vsync", "vfr"], ["-fps_mode", "vfr"])[::1 if _on_iphone() else -1]:       # the older word for it first on the phone, whose ffmpeg is older
         r = _ffmpeg(["-i", path, "-vf", "fps=%g,select='%s'%s" % (fps, pick, "," + scale if scale else "")] + flag + ["-pix_fmt", "rgb24", os.path.join(tmp, "k%04d.ppm")])
         files = sorted(f for f in os.listdir(tmp) if f.startswith("k") and f.endswith(".ppm"))
         if r.returncode == 0 and files:
@@ -7072,6 +7327,10 @@ def read_inbox(lines, src, W=None, H=None, opts=None):
 SHOT_NAME_RE = re.compile(r"(20\d\d)[-_.]?([01]\d)[-_.]?([0-3]\d)(?:\D{1,8}([0-2]?\d)[.:\-_]?([0-5]\d)(?:[.:\-_]?([0-5]\d))?(?:\s?([AP]M))?)?", re.I)
 
 
+REC_NAME_RE = re.compile(r"screen ?recording[ _]([01]\d)-([0-3]\d)-(20\d\d)[ _]([0-2]\d)-([0-5]\d)-([0-5]\d)", re.I)
+REPLAY_RE = re.compile(r"rpreplay_final(1\d{9})(?!\d)", re.I)
+
+
 def shot_time(path, given=None, head=None):
     """(when the screenshot was taken, how we know): --date, the photo's own date, its file name, else the file's date."""
     if given:
@@ -7089,7 +7348,7 @@ def shot_time(path, given=None, head=None):
                 return datetime.datetime(*(int(x) for x in m.groups())), "photo"
     except (OSError, ValueError):
         pass
-    m = SHOT_NAME_RE.search(os.path.basename(path))
+    m = SHOT_NAME_RE.search(shown(path))
     if m:
         try:
             y, mo, d, h, mi, se, ap = m.groups()
@@ -7099,6 +7358,18 @@ def shot_time(path, given=None, head=None):
             return datetime.datetime(int(y), int(mo), int(d), h, int(mi or 0), int(se or 0)), "name"
         except ValueError:
             pass
+    try:
+        m, r = REC_NAME_RE.search(shown(path)), REPLAY_RE.search(shown(path))    # an iPhone screen recording carries its time in its name
+        if m:
+            mo, d, y, h, mi, se = (int(x) for x in m.groups())
+            return datetime.datetime(y, mo, d, h, mi, se), "name"
+        if r:
+            return datetime.datetime.fromtimestamp(int(r.group(1))), "name"
+    except (ValueError, OSError, OverflowError):
+        pass
+    d = shelf_date(path)
+    if d:
+        return d, "file"
     try:
         return datetime.datetime.fromtimestamp(os.path.getmtime(path)).replace(microsecond=0), "file"
     except OSError:
@@ -7144,12 +7415,16 @@ class NotAChat(ValueError):
     """The picture was read, but it is not a chat or an inbox."""
 
 
+class NoText(ValueError):
+    """Nothing to read in it."""
+
+
 def read_screen(src, text=None, tokens=None, opts=None):
     """One screen from plain text or word boxes."""
     opts = opts or {}
     lines = tokens_to_lines(tokens, opts.get("min_conf", 40)) if tokens is not None else text_to_lines(text or "")
     if not lines:
-        raise ValueError("no text found")
+        raise NoText("no text found")
     why = private_kind(" ".join(L["raw"] for L in lines))
     if why:
         raise NotAChat("skipped on purpose: this looks like %s, so nothing from it was kept" % why)
@@ -7203,11 +7478,15 @@ def pick_engine(want="auto"):
         return "ashell"
     if want in ("auto", "tesseract") and shutil.which("tesseract"):
         return "tesseract"
-    raise RuntimeError(NO_READER)
+    raise RuntimeError(no_reader())
 
 
-NO_READER = ("no text reader here. In a-Shell type:  ocr --help   If that says command not found, use the web page "
-             "instead, or Shortcuts > Extract Text from Image, copy, then:  pbpaste | python3 ocr_plus.py --text -")
+def no_reader():
+    """What to do when nothing here can read a picture."""
+    return ("this a-Shell cannot read pictures yet: its ocr command came in December 2026. Update a-Shell in the App Store and run this again"
+            if _on_iphone() else "no text reader here. Install tesseract and run this again") + ". The website reads pictures too: https://ryanhebert0511.github.io/h/ocr/"
+
+
 _HAS_OCR = None
 
 
@@ -7219,6 +7498,11 @@ def _ashell_has_ocr():
     return _HAS_OCR
 
 
+def speaks(s):
+    """Whether a screen that was read without its colours holds words, and not just the scraps that a photo of leaves or water gives."""
+    return sum(len(w) > 2 and w in words()[0] for m in s["messages"] if m["side"] != SYS for w in re.findall(r"[a-z']+", m["text"].lower())) > 1
+
+
 def read_file(path, opts=None):
     """One image file -> dict. Raises on failure."""
     opts = opts or {}
@@ -7228,7 +7512,7 @@ def read_file(path, opts=None):
         raise ValueError("empty file")
     if not opts.get("shot"):
         opts = with_shot(opts, path)
-    src = os.path.basename(path)
+    src = shown(path)
     engine = pick_engine(opts.get("engine", "auto"))
     im = open_image(path)
     if im is not None and im.size[1] >= im.size[0]:
@@ -7240,10 +7524,17 @@ def read_file(path, opts=None):
         text = run_ashell_ocr(path, opts.get("lang", ""))
         if text is None or not text.strip():
             text = run_ashell_ocr(path, opts.get("lang", ""), fast=True)
+        if text is None:
+            raise RuntimeError("a-Shell ocr gave no answer for this picture")      # not remembered as read, so the next run tries it again
     else:
         tokens = run_tesseract(path, "6", opts.get("lang", ""))
-    out = read_screen(src, text=text, tokens=tokens, opts=opts)
-    if im is not None and (out["type"] == "chat" and not opts.get("force")):
+    if not (tokens if text is None else text.strip()):
+        raise NotAChat("no words were found in this picture")
+    try:
+        out = read_screen(src, text=text, tokens=tokens, opts=opts)
+    except NoText:
+        raise NotAChat("no words were found in this picture") from None        # a few scraps, none of them sure enough to be a word
+    if out["type"] == "chat" and not opts.get("force") and (im is not None or not speaks(out)):
         raise NotAChat("skipped: no chat bubbles or inbox rows in this picture")
     out["engine"] = "a-Shell ocr" if engine == "ashell" else "tesseract"
     if im is None:
@@ -7623,11 +7914,8 @@ def video_result(name, seconds, job, found, note=""):
 
 
 def _seconds(path):
-    exe = shutil.which("ffmpeg") or ("ffmpeg" if _on_iphone() else None)
-    if not exe:
-        raise RuntimeError("ffmpeg is needed to read a video and was not found")
-    r = subprocess.run([exe, "-hide_banner", "-i", path], capture_output=True, text=True, timeout=60)
-    m = re.search(r"Duration:\s*(\d+):(\d\d):(\d\d(?:\.\d+)?)", r.stderr or "")
+    r = run_ffmpeg(["-hide_banner", "-loglevel", "info", "-nostdin", "-i", path], 60, True)      # the level is said out loud: a-Shell's ffmpeg keeps the last one
+    m = re.search(r"Duration:\s*(\d+):(\d\d):(\d\d(?:\.\d+)?)", (r.stderr or "") + "\n" + (r.stdout or ""))
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0.0
 
 
@@ -7776,8 +8064,7 @@ def merge(screens, app=APP_DEFAULT, opts=None):
             c["town"] = c["town"] or s.get("town", "")
             c["photo"] = c["photo"] or s.get("photo")
             c["shot"] = max([x for x in (c["shot"], s.get("shot")) if x], default=None)
-            if s["file"] not in c["files"]:
-                c["files"].append(s["file"])
+            c["files"] += [f for f in s.get("from_files") or [s["file"]] if f not in c["files"]]
             c["notes"] += [n for n in s["notes"] if n not in c["notes"]]
         else:
             for r in s["rows"]:
@@ -8297,7 +8584,7 @@ def reminder_ics(items, now, hour=18, minute=30):
     head = "Answer %s" % (names[0] if len(names) == 1 else "%s and %d more" % (names[0], len(names) - 1) if len(names) > 3 else ", ".join(names))
     body = "\\n".join(_vc("%s, %s, %s: %s" % (i["name"], i["app"], waited(i["days"]), i["last"] or "preview not read")) for i in items[:25])
     uid = hashlib.sha256(("%s%s" % (t.date(), ",".join(names))).encode()).hexdigest()[:20]
-    return "\r\n".join(["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//OCR Plus//EN", "BEGIN:VEVENT", "UID:%s@ocrplus-wait" % uid, "DTSTAMP:" + now.strftime("%Y%m%dT%H%M%S"),
+    return ics_text(["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//OCR Plus//EN", "BEGIN:VEVENT", "UID:%s@ocrplus-wait" % uid, "DTSTAMP:" + utc_stamp(),
                         "DTSTART:" + t.strftime("%Y%m%dT%H%M%S"), "DTEND:" + (t + datetime.timedelta(minutes=30)).strftime("%Y%m%dT%H%M%S"),
                         "SUMMARY:" + _vc(head), "DESCRIPTION:" + body, "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + _vc(head), "TRIGGER:PT0M", "END:VALARM",
                         "END:VEVENT", "END:VCALENDAR", ""])
@@ -8593,11 +8880,62 @@ DOC_B85 = (
 )
 
 
+VALUE_KINDS = (
+    ("amount", re.compile(r"[-+(]?\s?\$\s?-?\d[\d,]*(?:\.\d\d)?\)?-?(?:\s?(?:CR|DR))?|[-+(]?\d{1,3}(?:,?\d{3})*\.\d\d\)?-?(?:\s?(?:CR|DR))?", re.I)),
+    ("date", re.compile(r"(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?,?\s+)?(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:,?\s+20\d\d)?|\d{1,2}[/.-]\d{1,2}[/.-](?:20)?\d\d|20\d\d-\d\d-\d\d", re.I)),
+    ("number", re.compile(r"(?=(?:.*\d){4})[A-Z]{0,4}[-# ]?[\d(][\dA-Z ()./-]{3,24}")),
+)
+LABEL_KINDS = (
+    ("date", re.compile(r"\b(?:date|issued|billed|due (?:on|by)|service (?:from|to))\b", re.I)),
+    ("number", re.compile(r"\b(?:number|no\.?|account|acct|invoice|reference|ref|order|meter|policy|member|claim|case|phone|tel|fax|id)\b|#", re.I)),
+    ("amount", re.compile(r"\b(?:amount|total|subtotal|balance|due|charges?|payments?|fees?|price|tax|cost|credit|deposit|paid|pay)\b", re.I)),
+)
+
+
+def value_kind(s):
+    return next((k for k, rx in VALUE_KINDS if rx.fullmatch(s.strip())), None)
+
+
+def _cents(s):
+    n = int(re.sub(r"\D", "", s if re.search(r"\.\d\d(?!\d)", s) else s + "00"))
+    return -n if re.search(r"^\s*[-(]|\$\s?-|-\s*$|\bCR\b", s, re.I) else n
+
+
+def paired(lines):
+    """Puts a paper's two columns back side by side. a-Shell's ocr gives a whole column of labels and then the whole column of what belongs to them.
+    They are only joined when that can be checked: every label fits its own kind of value, or the amounts add up to the last one."""
+    out, i = [], 0
+    while i < len(lines):
+        n, kinds = i, []
+        while n < len(lines) and value_kind(lines[n]):
+            kinds.append(value_kind(lines[n]))
+            n += 1
+        k = len(kinds)
+        labels = out[-k:] if k >= 2 and len(out) >= k else []
+        if labels and all(len(x) <= 48 and "  " not in x and not value_kind(x) and not re.search(r"[.!?]$", x.strip()) for x in labels):
+            fits = k >= 3 and all(next((w for w, rx in LABEL_KINDS if rx.search(x)), None) == v for x, v in zip(labels, kinds)) and len(set(kinds)) > 1
+            cents = [_cents(x) for x in lines[i:n]] if set(kinds) == {"amount"} else []
+            adds = k >= 3 and cents and any(cents) and cents[-1] == sum(cents[:-1]) and re.search(r"\b(?:total|due|balance|pay)\b", labels[-1], re.I)
+            if fits or adds:
+                out[-k:] = ["%s  %s" % (x.rstrip(" :."), v.strip()) for x, v in zip(labels, lines[i:n])]
+                i = n
+                continue
+        out += lines[i:max(n, i + 1)]
+        i = max(n, i + 1)
+    return out
+
+
 def doc_tool(args):
     """ocrplus doc FILE ...: reads photos of papers, PDFs, zips and links with the document reader that is packed inside."""
     code = zlib.decompress(base64.b85decode(DOC_B85)).decode("utf-8")
     space = {"__name__": "ocrplus_doc", "__file__": os.path.join(BASE, "ictrl_ocr.py")}
     exec(compile(code, "ictrl_ocr.py", "exec"), space)
+    plain = space["read_picture"]
+
+    def side_by_side(path, opts, work):
+        lines, how = plain(path, opts, work)
+        return paired(lines), how
+    space["read_picture"] = side_by_side
     return space["main"](list(args))
 
 
@@ -11209,7 +11547,7 @@ def _export_files(path):
                 full = os.path.join(d, n)
                 rel = os.path.relpath(full, path).replace(os.sep, "/")
                 if wanted.search(rel) and not n.startswith(".") and not (whole and other(rel)) and os.path.getsize(full) <= MAX_PART * (16 if n.endswith(".db") else 1):
-                    yield rel, full, (lambda full=full: open(full, "rb").read())
+                    yield rel, full, (lambda full=full: read_bytes(full))
         return
     with zipfile.ZipFile(path) as z:
         whole = any(FB_MSG_RE.search(n) or "your_facebook_activity/" in n for n in z.namelist())
@@ -11394,8 +11732,10 @@ def join_sources(screens):
         hit["notes"] += [n for n in s["notes"] if n not in hit["notes"]]
         hit["number"] = hit["number"] or s["number"]
         hit["key"] = hit.get("key") or s.get("key", "")
-        if s["file"] not in hit["file"]:
-            hit["file"] += ", " + s["file"]
+        hit["from_files"] = hit.get("from_files") or [hit["file"]]
+        if s["file"] not in hit["from_files"]:
+            hit["from_files"].append(s["file"])
+            hit["file"] = ", ".join(hit["from_files"])
         for k in ("request", "one_side"):
             if k in hit and k not in s:
                 hit.pop(k)
@@ -11565,6 +11905,25 @@ def mask(s):
     return US_RE.sub(us, INTL_RE.sub(intl, s))
 
 
+def ics_text(lines):
+    """The lines of a calendar file, folded so none is longer than 75 bytes, as the standard asks."""
+    out = []
+    for s in lines:
+        row, n = "", 0
+        for c in s:
+            k = len(c.encode("utf-8"))
+            if n + k > 75:
+                out.append(row)
+                row, n = " ", 1
+            row, n = row + c, n + k
+        out.append(row)
+    return "\r\n".join(out)
+
+
+def utc_stamp():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
 def _vc(s):
     return str(s).replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\n", " ")
 
@@ -11592,7 +11951,7 @@ def calendar(result):
             seen.add((c["label"], p["date"], p["time"]))
             t = datetime.datetime.fromisoformat(p["date"] + "T" + p["time"])
             uid = hashlib.sha256(("%s%s" % (c["label"], t)).encode()).hexdigest()[:20]
-            ev.append("\r\n".join(["BEGIN:VEVENT", "UID:%s@ocrplus" % uid, "DTSTAMP:%s" % t.strftime("%Y%m%dT%H%M%S"), "DTSTART:%s" % t.strftime("%Y%m%dT%H%M%S"),
+            ev.append(ics_text(["BEGIN:VEVENT", "UID:%s@ocrplus" % uid, "DTSTAMP:" + utc_stamp(), "DTSTART:%s" % t.strftime("%Y%m%dT%H%M%S"),
                                    "DTEND:%s" % (t + datetime.timedelta(hours=2)).strftime("%Y%m%dT%H%M%S"), "STATUS:TENTATIVE",
                                    "SUMMARY:" + _vc("%s (check: from a chat)" % c["name"]), "DESCRIPTION:" + _vc(p["text"]), "END:VEVENT"]))
     return "\r\n".join(["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//OCR Plus//EN"] + ev + ["END:VCALENDAR", ""]) if ev else ""
@@ -11618,6 +11977,14 @@ def old_shots(result):
         return []
     n = _days(max(shots), when_dt(result["made"]))
     return ["The newest screenshot is from %s (%s ago). Answers you sent since then are not counted." % (max(shots)[:10], waited(n)), ""] if n else []
+
+
+def skipped_lines(items):
+    """What was left out and why. Many pictures with the same reason share one line."""
+    why = {}
+    for s in items:
+        why.setdefault(re.sub(r"^skipped: ", "", s["why"]), []).append(s["file"])
+    return [x for w, f in why.items() for x in (["SKIPPED %s: %s" % (n, w) for n in f] if len(f) < 4 else ["SKIPPED %d files: %s (%s and %d more)" % (len(f), w, ", ".join(f[:2]), len(f) - 2)])]
 
 
 def report(result, errors=(), redact=False, me="YOU"):
@@ -11672,7 +12039,7 @@ def report(result, errors=(), redact=False, me="YOU"):
     L += waiting_lines(result.get("quiet", []), "WENT QUIET, you wrote last 3 or more days ago")
     L += waiting_lines(result.get("alone", []), "LEAVE ALONE, asked you to stop")
     L += ["ERROR %s: %s" % (f, e) for f, e in errors]
-    L += ["SKIPPED %s: %s" % (s["file"], s["why"]) for s in result.get("not_chats", [])]
+    L += skipped_lines(result.get("not_chats", []))
     L.append("%d chat(s), %d message(s), %d inbox row(s), %d waiting, %d number(s), %d error(s)" %
              (len(result["chats"]), sum(len(c["messages"]) for c in result["chats"]), len(result["inbox"]), len(result.get("waiting", [])), len(alerts), len(errors)))
     if result.get("videos"):
@@ -11772,6 +12139,11 @@ def read_text(path):
         return f.read()
 
 
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 def save_text(path, data, newline=None):
     """Writes the whole file or nothing, so a stopped run never leaves half a report."""
     path = os.path.expanduser(path)
@@ -11802,7 +12174,7 @@ def default_opts(**kw):
 
 def read_recording(p, opts):
     """Any video. (chats and inboxes, None) from a scrolling screen recording, ([], the words with their times) from anything else."""
-    out, base, private, note = [], os.path.basename(p), None, ""
+    out, base, private, note = [], shown(p), None, ""
     engine = pick_engine(opts.get("engine", "auto"))
     long = _seconds(p) > 130
     if not long:
@@ -11851,6 +12223,64 @@ def wrap_up(screens, errors, skipped, odd, opts, now, hist=None):
     return result, hist
 
 
+class Notes:
+    """What a run has read so far, one line for each file, kept until the run is over. When a-Shell is closed half way, or a picture stops it, the next run goes on from there."""
+    ASIDE = ("now", "shot", "shot_iso", "state", "history", "part", "tick", "all", "limit", "dry", "archive", "texts", "sources", "remind", "aliases", "lost")
+
+    def __init__(self, opts):
+        self.path, self.had, self.falls, self.used = opts.get("part") if not opts.get("dry") else None, {}, {}, 0
+        if not self.path:
+            return
+        mine = json.dumps({k: v for k, v in opts.items() if k not in self.ASIDE}, sort_keys=True, default=str)
+        first = json.dumps({"ocrplus": VERSION, "for": hashlib.sha256(mine.encode("utf-8", "replace")).hexdigest()[:16]})       # another version, or other settings: read anew
+        try:
+            lines = read_text(self.path).split("\n")
+        except (OSError, ValueError):
+            lines = []
+        if lines[:1] == [first]:
+            for x in lines[1:]:
+                try:
+                    d = json.loads(x)
+                    if "at" in d:
+                        self.falls[d["at"]] = self.falls.get(d["at"], 0) + 1
+                    else:
+                        self.falls.pop(d["h"], None)
+                        if "s" in d or "odd" in d:
+                            self.had[d["h"]] = d
+                except (ValueError, KeyError, TypeError):
+                    pass                                # the line that was being written when it stopped
+            self.put({})
+        else:
+            self.put(None, first)
+
+    def put(self, d, first=""):
+        if self.path:
+            try:
+                with open(self.path, "w" if first else "a", encoding="utf-8") as f:
+                    f.write(first + "\n" if first else "\n" + json.dumps(d) + "\n" if d == {} else json.dumps(d) + "\n")
+            except OSError:
+                self.path = None                        # no room, or a folder that may not be written: it reads on without notes
+
+    def over(self):
+        if self.path:
+            try:
+                os.remove(self.path)
+            except OSError:
+                pass
+
+
+def read_one(p, opts, prints):
+    """One picture or video -> what is kept of it: screens (s), the words of a video (v), a small print to know the same screen by (pr). A screen seen before comes back as twin."""
+    if p.lower().endswith(VID_EXT):
+        got, words_in = read_recording(p, opts)
+        return {"s": got, "v": words_in}
+    im = open_image(p)
+    pr = small_print(im) if im is not None and im.size[1] > im.size[0] else None
+    if pr and any(sum(abs(a - b) for a, b in zip(pr, q)) / len(pr) < 0.35 and max(abs(a - b) for a, b in zip(pr, q)) < 14 for q in prints):
+        return {"twin": True}
+    return {"s": [read_file(p, opts)], "pr": pr and list(pr)}
+
+
 def run(paths, opts, text=None, tokens=None, progress=None):
     screens, errors, skipped, odd, prints, videos = [], [], [], [], [], []
     state = load_config(opts["state"]) if opts.get("state") else {}
@@ -11878,9 +12308,9 @@ def run(paths, opts, text=None, tokens=None, progress=None):
     files = list_inputs(paths)
     if opts.get("limit"):
         files = files[-opts["limit"]:]
-    finished = []
+    finished, notes = [], Notes(opts)
     for n, p in enumerate(files, 1):
-        base = os.path.basename(p)
+        base = shown(p)
         if progress:
             progress(n, len(files), base)
         try:
@@ -11888,27 +12318,37 @@ def run(paths, opts, text=None, tokens=None, progress=None):
             if h in done:
                 skipped.append(base)
                 continue
-            o = with_shot(opts, p)
-            if p.lower().endswith(VID_EXT):
-                got, words_in = read_recording(p, o)
-                screens += got
-                videos += [words_in] if words_in else []
-            else:
-                im = open_image(p)
-                pr = small_print(im) if im is not None and im.size[1] > im.size[0] else None
-                if pr and any(sum(abs(a - b) for a, b in zip(pr, q)) / len(pr) < 0.35 and max(abs(a - b) for a, b in zip(pr, q)) < 14 for q in prints):
-                    skipped.append(base)
-                    done.add(h)
-                    continue
-                s = read_file(p, o)
-                if pr:
-                    prints.append(pr)
-                screens.append(s)
+            key = h + " " + base
+            got, fell = notes.had.get(key), notes.falls.get(key, 0) if not p.lower().endswith(VID_EXT) else 0
+            notes.used += bool(got)
+            if fell > 2:
+                done.add(h)
+                raise RuntimeError("the last three runs stopped while it was being read, so it was left out. The website may read it: https://ryanhebert0511.github.io/h/ocr/")
+            if not got:
+                notes.put({"at": key})
+                CAREFUL[0] = fell > 0
+                try:
+                    got = read_one(p, with_shot(opts, p), prints)
+                    notes.put(dict(got, h=key) if "s" in got else {"h": key, "no": 1})
+                except NotAChat as e:
+                    got = {"odd": str(e)}
+                    notes.put(dict(got, h=key))
+                except (Exception, KeyboardInterrupt):
+                    notes.put({"h": key, "no": 1})
+                    raise
+                finally:
+                    CAREFUL[0] = False
             done.add(h)
+            if got.get("twin"):
+                skipped.append(base)
+                continue
+            if "odd" in got:
+                odd.append({"file": base, "why": got["odd"]})
+                continue
+            screens += got["s"]
+            videos += [got["v"]] if got.get("v") else []
+            prints += [got["pr"]] if got.get("pr") else []
             finished.append(p)
-        except NotAChat as e:
-            odd.append({"file": base, "why": str(e)})
-            done.add(h)
         except Exception as e:
             errors.append((base, str(e) or e.__class__.__name__))
     for p in paths:
@@ -11917,6 +12357,8 @@ def run(paths, opts, text=None, tokens=None, progress=None):
     hist = load_config(opts["history"]) if opts.get("history") else None
     result, hist = wrap_up(screens, errors, skipped, odd, opts, now, hist)
     result["videos"] = videos
+    if notes.used:
+        result["went_on"] = notes.used
     if not opts.get("dry"):
         if opts.get("state"):
             save_text(opts["state"], json.dumps({"done": sorted(done)}))
@@ -11924,11 +12366,14 @@ def run(paths, opts, text=None, tokens=None, progress=None):
             save_text(opts["history"], json.dumps(hist))
         if opts.get("archive"):
             for p in finished:
+                if shown(p) != os.path.basename(p):
+                    continue  # a-Shell looks after its own copies
                 dd = os.path.join(os.path.dirname(p), "done")
                 os.makedirs(dd, exist_ok=True)
                 dest = os.path.join(dd, os.path.basename(p))
                 if not os.path.exists(dest):
                     os.replace(p, dest)
+        notes.over()
     return result, errors, len(screens) + len(videos)
 
 
@@ -11988,25 +12433,64 @@ def write_outputs(result, errors, outdir, formats, redact=False, me="YOU", alias
 HOME_URL = "https://raw.githubusercontent.com/ryanhebert0511/h/main/ocr/"
 
 
+TINY_JPG = ("|JeWF01!$>Nk#wx0RR9200961|JwjV01XKW3knDg3knMk4h;_zAQcl55)&sJ9v2`kDKRiEDJ?8BI!Zn>HbyrrEkIX6ModmpQ&KWMT47pHU`kO^PygEhLjevB4iga*CKVMXPc<zyPft%zPft%zPft%z"
+    "Pft%zPft%zPft%zPft%zPft%zPft%zPft%zPft%zPft%zPf!2A01*fP7yu9h0TBQK5di}c0sq7R6#xMN00000000000000000007|HJ?k5CH%H0000000000000000095Q02KiN0RR910000000000"
+    "000002LHqW6cGUc00000000000000000030+5ij#0RRFK0}%i}0HuHlBEd2OwvST)|Je")
+TINY_MP4 = ("c-nnbUuYaf7@tc_JT%C)L_IN;iN?3&ZujnTB*BG-5RKB(`lq4L*3Inh?CpB{?`GyMcYQFaAXeWhCD=Tq^f`i}NUfk&t)LY2O<VCHd8kyh{zWLoa(=USG1nM7?9BIPe&6@aH{Z8|5W==-L@p0~gu0NV"
+    "Fmt44s(w^Z5$c}y!?1=B^8A`(p<71x)p#b5{5D78R@7E`H@fZUg72hYqzwFFQI2DF|JR$0efv1u#+A!lEDljiaG(R!<6_f7`c1WMyZU^~CBR_c+M2r(&jS}?VZ^aKwy{%lE!v5k1v#7{f#p$&Nu2fF"
+    "zy_wj=EqJuk2z$u_696Q?T$41s?5VJJ~7XQ;Q{{^7u@Q=oR&rVpR16G&!HKhGaHD$J%GoaYt(ba!ghs7H=D4I0%|H@p}U&vC|v^jW^G66yOgX+yqy32;e(GSP_J`!>YXp%zIpw+H0?J8Yv1XE$6FJn"
+    "xrpz3<9NLYC1Wh4(W#en%-qEGw0a`d-cPq_ayxkde3@H(^|t9S>>ce$5A<E@Kp&OYj#>c*Vcyp|lNomOL=~u3wS?@2QJ=<Cj=|2lL$5FrMPBC}Cf!zZC2dBbDY_fJML_O4*W1%<zW4p~k01VUdFJfW"
+    "@Fjftkzan5mB1s|3>n2Luq>}CV>qu;b=)3@jhPGpvU~SWKQU6kle1HRw5SOiQ(@Hbs4Z|#QSu`>C6@=KBSbWj&CbuyXJku;9tkobD`jPrj3ayxFkvLzFyIr|BnB}x6+_!;Y7tx1@Ite!sT0bCf=NKU"
+    "2B(@*&rc|IHJ`^m)vCUOdDQ?;RdB=`U<|9yEKSWQU<C{I-8!}O*e96ij07dB<qFtzSm+a7+G4?|=eb<V;j#LdWeQN46<<@}48%Gb24J8Lt17k$7kb3YZX^*c2bD+<ZJSe}jpVR!7+7#EkG(J~69)u+"
+    "L#JZyxhCCIC^%qo4Ab?Akmqm%L77JY1bV}(GSbk^(2s}!nG08#4lz85G~veJfpP=z2Ud(o1Dg?_a%~hFdei{kwICxyCl-lB%o#3`VWCMVB$>za)Gax}0Doab1HBYRu-j5bU{IzF@U0cwj1G^6%)+Dr"
+    "HLF4^C^!x+FPBm7fGsoie-j5gW@;w0u@Ao@jZe*NEnmzixFWOCluQxWNV<(FscXe?V7Q=>R={oq)q>uDVnQfVfliQRMT_z^q{ok;JM`ZUtaS5QVOIa(%%PpnzWb7~X5W}w`sCo5ee%zkTuvU^vGC%B"
+    ")$~0-qw@4qmsWdTcw^Q5^P^zblWUoapWQ1RO)jUtUEBTT$xpM*n}6s_Ll>`!hyK2E`m3JT*Z1FFdVa5b`4TJX*G??FocL?8DIf1$lgkf0Q%^m1YESaxSM&Yfe0}8bwZ&}Z)aR#vI(Ot40Cpx;2Jb$x"
+    "@bvi`uRP~9uI#(={@_33f}~C")       # six frames: a bar steps down a white page
+
+
+def try_picture():
+    """Opens a tiny JPEG: how it was opened, or nothing."""
+    with tempfile.TemporaryDirectory(prefix="ocrplus-") as tmp:
+        p = os.path.join(tmp, "tiny.jpg")
+        with open(p, "wb") as f:
+            f.write(base64.b85decode(TINY_JPG))
+        for name, way in picture_ways():
+            try:
+                im = way(p)
+                if im.size == (16, 24) and max(abs(a - b) for a, b in zip(im.getpixel((8, 12)), (10, 120, 250))) < 24:
+                    return name
+            except Exception:
+                pass
+    return ""
+
+
+def try_video():
+    """Reads a tiny clip the way a real one is read, which takes ffmpeg three times: an empty text when all is well, else what went wrong."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="ocrplus-") as tmp:
+            p = os.path.join(tmp, "tiny.mp4")
+            with open(p, "wb") as f:
+                f.write(zlib.decompress(base64.b85decode(TINY_MP4)))
+            long = _seconds(p)
+            frames, w, h = small_frames(p, tmp, 6.0, 32)
+            files = full_frames(p, tmp, 6.0, [0, 5])
+            with open(files[1], "rb") as f:
+                last = read_ppm(f.read())
+        good = 0.9 < long < 1.1 and len(frames) == 6 and (w, h) == (32, 48) and last.size == (64, 96) and last.getpixel((30, 74))[1] < 90 < 170 < last.getpixel((30, 14))[1]
+        return "" if good else "the test clip came out wrong"
+    except Exception as e:
+        return str(e) or e.__class__.__name__
+
+
 def doctor(config_path):
     """What works on this device. Prints one line per item; returns the facts."""
-    def cmd_ok(name, arg):
-        if not (shutil.which(name) or _on_iphone()):
-            return False
-        r = _ashell([name, arg], 30)
-        return r is not None and r.returncode in (0, 1)
-    try:
-        import PIL
-        pil = PIL.__version__
-    except Exception:
-        pil = None
     cfg = load_config(config_path)
     facts = {"python": "%d.%d.%d" % sys.version_info[:3], "iphone": _on_iphone(), "ocr": bool(shutil.which("ocr")) or _on_iphone() and _ashell_has_ocr(),
-             "tesseract": bool(shutil.which("tesseract")), "pillow": pil, "ffmpeg": cmd_ok("ffmpeg", "-version"),
+             "tesseract": bool(shutil.which("tesseract")), "pictures": try_picture(), "ffmpeg": try_video(),
              "clipboard": bool(shutil.which("pbcopy")) or _on_iphone(), "config": os.path.isfile(os.path.expanduser(config_path)),
              "words": len(words()[0]), "names": len(first_names())}
     say = [("Python " + facts["python"], True), ("a-Shell ocr command", facts["ocr"]), ("tesseract (computer only)", facts["tesseract"]),
-           ("Pillow %s (opens HEIC and JPEG faster)" % (pil or ""), bool(pil)), ("ffmpeg (videos)", facts["ffmpeg"]),
+           ("opens pictures" + (" (%s)" % facts["pictures"] if facts["pictures"] else ""), bool(facts["pictures"])), ("reads videos" + (": " + facts["ffmpeg"] if facts["ffmpeg"] else ""), not facts["ffmpeg"]),
            ("clipboard", facts["clipboard"]), ("settings file", facts["config"]),
            ("word list %d, name list %d" % (facts["words"], facts["names"]), facts["words"] > 1000 and facts["names"] > 1000)]
     for label, ok in say:
@@ -12014,7 +12498,7 @@ def doctor(config_path):
     for p in config_problems(cfg):
         print("  fix  settings file: " + p)
     if not (facts["ocr"] or facts["tesseract"]):
-        print("  " + NO_READER)
+        print("  " + no_reader())
     return facts
 
 
@@ -12031,7 +12515,7 @@ def setup(config_path):
             print("kept your settings from the last version")
         save_text(config_path, json.dumps(cfg, indent=1))
         print("made settings file: " + os.path.basename(config_path))
-    print("OCR Plus %s is set up in %s" % (VERSION, BASE))
+    print("OCR Plus %s is set up in %s" % (VERSION, in_files(BASE)))
     doctor(config_path)
     print("Checking itself...", flush=True)
     rc = selftest(quick=True)
@@ -12135,10 +12619,21 @@ def learn_names(result, config_path):
 
 
 def allowed_photos():
-    """a-Shell's photos command copies in the pictures you allowed it to see. Returns their folder, or None."""
-    r = _ashell(["photos"], 600)
+    """a-Shell's photos command copies in the pictures it may see. Returns (their folder or None, what he should know)."""
     d = os.path.expanduser("~/Documents/Photos")
-    return d if r is not None and r.returncode == 0 and os.path.isdir(d) else None
+    r = _ashell(["photos"], 1800)
+    said = " ".join(((r.stderr or "") + " " + (r.stdout or "")).split()) if r is not None else ""
+    if r is not None and (r.returncode == 127 or re.search(r"command not found|unknown command", said, re.I)):
+        return None, "This a-Shell has no photos command yet. Update a-Shell in the App Store, then run this again."
+    if "access denied" in said:
+        return None, "a-Shell may not see your photos. Open Settings > Apps > %s > Photos, choose Limited Access, pick your screenshots, then run this again." % shell_name()
+    if "not a managed Photos cache" in said:
+        return None, "The Photos folder in a-Shell holds something else. Give it another name in the Files app, then run this again."
+    if os.path.isdir(d) and list_inputs([d]):
+        return d, "" if r is not None and r.returncode == 0 else "a-Shell could not copy every photo. Here is what came over; run it again for the rest."
+    if r is None or r.returncode != 0:
+        return None, "a-Shell could not copy your photos%s. Try it by itself:  photos" % (": " + said[:160] if said else "")
+    return None, "a-Shell sees no screenshots yet. Type:  photos --select   pick them, then run this again."
 
 
 def find_people(res, text, who=False):
@@ -12203,11 +12698,11 @@ def connect_tool(args):
     os.makedirs(folder, exist_ok=True)
     cfg = load_config(os.path.join(BASE, "ocr_plus_config.json"))
     rows = connect_status(folder, default_opts(my_number=str(cfg.get("my_number", "")), my_names=[x for x in cfg.get("my_names", []) if isinstance(x, str)] if isinstance(cfg.get("my_names"), list) else []))
-    print("CONNECTED APPS (files go in %s)" % folder)
+    print("CONNECTED APPS (files go in %s)" % in_files(folder))
     for app, line in rows:
         print("  %-16s %s" % (app, line))
     if "--steps" in args or any("nothing" in line for _, line in rows):
-        print("\n" + CONNECT_STEPS)
+        print("\n" + CONNECT_STEPS.replace("> a-Shell >", "> %s >" % shell_name()))
     return 0
 
 
@@ -12338,9 +12833,11 @@ def main(argv=None):
         return 2
     home_run = False
     if a.photos:
-        d = allowed_photos()
+        print("Getting your screenshots. If the iPhone asks, tap %s and pick only your screenshots: a-Shell copies every photo it may see." % few_photos(), file=sys.stderr)
+        d, note = allowed_photos()
+        if note:
+            print(note, file=sys.stderr)
         if not d:
-            print("a-Shell could not see any photos. Type:  photos --help   then allow the screenshots you want read.", file=sys.stderr)
             return 1
         a.paths, home_run = a.paths + [d], True
     elif text is None and tokens is None and not a.paths and not a.texts and not opts["sources"]:
@@ -12365,12 +12862,16 @@ def main(argv=None):
         os.makedirs(out_home, exist_ok=True)
     if a.fresh:
         opts["history"] = None
+    if not a.dry_run and (opts["state"] or os.path.isdir(out_home)):
+        opts["part"] = (opts["state"] or os.path.join(out_home, "files.json")) + ".part"
 
     def tick(n, total, name):
         print("reading %d of %d: %s" % (n, total, name), file=sys.stderr)
     if sys.stderr.isatty() and not a.json:
         opts["tick"] = lambda n, total: print("  picture %d of %d" % (n, total), file=sys.stderr) if n % 10 == 0 else None
     result, errors, good = run(a.paths, opts, text, tokens, tick if sys.stderr.isatty() and not a.json else None)
+    if result.get("went_on"):
+        print("The last run was cut short. This one went on from there: %d file(s) had been read already." % result["went_on"], file=sys.stderr)
     if a.plain_emoji:
         result = plain_emoji(result)
     if a.learn and not a.dry_run:
@@ -12395,7 +12896,7 @@ def main(argv=None):
         fm = ["text", "html", "json", "csv", "people"] if a.format == "all" else [x.strip() for x in a.format.split(",")]
         made = write_outputs(result, errors, os.path.expanduser(a.out), fm, a.redact, me, opts["aliases"])
         if not a.json:
-            print("saved: " + ", ".join(made))
+            print("saved in %s: %s" % (in_files(a.out), ", ".join(made)))
     if a.copy:
         if shutil.which("pbcopy") or _on_iphone():
             try:
@@ -12495,6 +12996,189 @@ def _demo_inbox(rows=5, W=828):
         if n == 1:
             p.box(666, y + 10, 780, y + 44, (142, 101, 242))
     return p
+
+
+def plain_pictures_test(T, G, td):
+    """Pictures whose colours cannot be opened, pictures without words, and a reader that gives no answer."""
+    kept = {k: G[k] for k in ("run_ashell_ocr", "pick_engine", "_open_image")}
+    folder, opened = os.path.join(td, "plain"), []
+    os.makedirs(folder)
+    say = {"falls.jpg": "ij\n.'y'>:I S.'.*'. 14\n+'Jlr*i,:* I\n", "talk.heic": "Greta\nAre you coming to the market on Saturday?\nYes, I will bring the basket\n", "leaves.jpg": "", "late.jpg": None, "sky1.jpg": "", "sky2.jpg": " \n", "sky3.jpg": ""}
+    for n in say:
+        with open(os.path.join(folder, n), "wb") as fh:
+            fh.write(b"picture " + n.encode())
+
+    def no_colours(path):
+        opened.append(os.path.basename(path))
+        return None
+    try:
+        G["pick_engine"], G["_open_image"], G["run_ashell_ocr"] = lambda want="auto": "ashell", no_colours, lambda p, lang="", fast=False: say[os.path.basename(p)]
+        state = os.path.join(td, "plain_state.json")
+        result, errors, n = run([folder], default_opts(state=state, now=datetime.datetime(2026, 12, 22, 12)))
+        text = report(result, errors)
+        T(6, [e[0] for e in errors] == ["late.jpg"] and "no answer" in errors[0][1], errors)
+        T(7, [s["file"] for s in result["not_chats"]] == ["falls.jpg", "leaves.jpg", "sky1.jpg", "sky2.jpg", "sky3.jpg"] and [m["text"] for c in result["chats"] for m in c["messages"]][-1:] == ["Yes, I will bring the basket"], (result["not_chats"], result["chats"]))
+        T(7, "SKIPPED falls.jpg: no chat bubbles" in text and "SKIPPED 4 files: no words were found in this picture (leaves.jpg, sky1.jpg and 2 more)" in text and "1 error(s)" in text, text)
+        T(7, len(opened) == len(say) and "the picture's colours could not be opened here" in text, opened)       # each one is opened once, though it is asked for twice
+        say["late.jpg"] = "Ona\nDid the boat get fixed yet?\nIt floats again\n"
+        again, errors, n = run([folder], default_opts(state=state, now=datetime.datetime(2026, 12, 22, 12)))
+        T(6, not errors and len(again["skipped"]) == 6 and [c["name"] for c in again["chats"]] == ["Ona"], (errors, again["skipped"], [c["name"] for c in again["chats"]]))
+        with open(os.path.join(folder, "leaves.jpg"), "wb") as fh:
+            fh.write(b"another picture under the same name")
+        del opened[:]
+        for _ in range(3):
+            open_image(os.path.join(folder, "leaves.jpg"))
+        T(7, opened == ["leaves.jpg"] and open_image(os.path.join(folder, "not there.jpg")) is None, opened)
+    finally:
+        G.update(kept)
+        _OPENED[:] = [None, None]
+
+
+def notes_test(T, G, td):
+    """A run that is cut short: the next one goes on from there, and steps around a picture that stopped it."""
+    class Stop(BaseException):
+        pass
+    kept = {k: G[k] for k in ("run_ashell_ocr", "pick_engine", "_open_image")}
+    folder, state, asked, stop = os.path.join(td, "cut"), os.path.join(td, "cut_state.json"), [], [""]
+    part, now = state + ".part", datetime.datetime(2026, 12, 22, 12)
+    os.makedirs(folder)
+    says = {"p1.jpg": "Greta\nIs the gate still stuck?\nYes, give it a kick\n", "p2.jpg": "", "p3.jpg": "Ona\nDid the boat get fixed yet?\nIt floats again\n", "p4.jpg": "Ruth\nBring the blue chairs\nThey are in the van\n"}
+    for n in says:
+        with open(os.path.join(folder, n), "wb") as fh:
+            fh.write(b"picture " + n.encode())
+
+    def colours(path):
+        asked.append((os.path.basename(path), CAREFUL[0]))
+        if os.path.basename(path) == stop[0]:
+            raise Stop if stop[1:] != ["keys"] else KeyboardInterrupt
+        return None
+
+    def go(**kw):
+        del asked[:]
+        _OPENED[:] = [None, None]
+        try:
+            return run([folder], default_opts(now=now, **kw))
+        except (Stop, KeyboardInterrupt):
+            return None
+    chats = lambda r: [(c["name"], [m["text"] for m in c["messages"]]) for c in r[0]["chats"]]
+    try:
+        G["pick_engine"], G["_open_image"], G["run_ashell_ocr"] = lambda want="auto": "ashell", colours, lambda p, lang="", fast=False: says[os.path.basename(p)]
+        whole, stop[:] = go(), ["p3.jpg"]
+        T(78, len(whole[0]["chats"]) == 3 and go(state=state, part=part) is None and not os.path.exists(state) and os.path.exists(part), asked)
+        with open(part, "a") as fh:
+            fh.write('{"h": "half a li')
+        stop[:] = [""]
+        rest = go(state=state, part=part)
+        T(78, asked == [("p3.jpg", True), ("p4.jpg", False)] and chats(rest) == chats(whole) and rest[0]["went_on"] == 2 and not rest[1] and not os.path.exists(part), (asked, rest))
+        T(78, [s["file"] for s in rest[0]["not_chats"]] == ["p2.jpg"] and go(state=state, part=part)[2] == 0 and not asked, rest[0]["not_chats"])
+        for turn in range(3):
+            stop[:] = ["p3.jpg"]
+            T(78, go(state=state + "2", part=part) is None and asked[-1] == ("p3.jpg", turn > 0), asked)
+        stop[:] = [""]
+        out = go(state=state + "2", part=part)
+        T(78, [e[0] for e in out[1]] == ["p3.jpg"] and "left out" in out[1][0][1] and asked == [("p4.jpg", False)] and len(chats(out)) == 2, (asked, out[1]))
+        T(78, go(state=state + "2", part=part)[1] == [] and not asked, asked)           # said once, and not tried again
+        stop[:] = ["p3.jpg", "keys"]
+        T(78, go(state=state + "3", part=part) is None and go(state=state + "3", part=part) is None and asked == [("p3.jpg", False)], asked)       # Ctrl-C is not the picture's fault
+        stop[:] = [""]
+        other = go(state=state + "3", part=part, lang="es-MX")
+        T(78, len(asked) == 4 and "went_on" not in other[0], asked)         # other settings: read anew
+        T(78, go(state=state + "4", part=part, dry=True) and not os.path.exists(part) and go(state=state + "4", part=os.path.join(td, "no folder", "x.part"))[2] == 3)
+    finally:
+        G.update(kept)
+        CAREFUL[0] = False
+        _OPENED[:] = [None, None]
+    ways = lambda: [n for n, _ in picture_ways()]
+    full, CAREFUL[0] = ways(), True
+    T(78, "Pillow" in full and "Pillow" not in ways() and ways()[-1] == "plain Python" and set(ways()) < set(full), (full, ways()))
+    CAREFUL[0] = False
+
+
+def photos_test(T, G, td):
+    """The folder that a-Shell's photos command fills, laid out the way a-Shell does it: one folder per photo, kind-number-name inside, a list beside them."""
+    import contextlib
+    kept_home, kept = os.environ.get("HOME"), (G["_ashell"], G["_on_iphone"])
+    home = os.path.join(td, "phone")
+    root = os.path.join(home, "Documents", "Photos")
+    os.makedirs(root)
+    shelf = lambda n: ("%x" % n) * 64
+    secs = lambda y, mo, d, h: (datetime.datetime(y, mo, d, h).astimezone() - datetime.datetime(2001, 1, 1, tzinfo=datetime.timezone.utc)).total_seconds()
+    camera = b"\xff\xd8 Apple\0iPhone 18 Pro\0iPhone 18 Pro back triple camera 6.86mm f/1.78\0"
+    items = {1: (secs(2026, 12, 20, 10), {"1-0-IMG_0011.PNG": b"\x89PNG later"}),
+             2: (secs(2026, 12, 24, 9), {"1-0-IMG_0010.PNG": b"\x89PNG eXIf 2026:12:19 09:00:00"}),
+             3: (secs(2026, 12, 18, 9), {"1-0-IMG_0003.HEIC": camera, "9-1-IMG_0003.MOV": b"clip"}),
+             4: (secs(2026, 12, 26, 9), {"2-0-ScreenRecording_12-21-2026 10-00-05_1.MP4": b"film"}),
+             5: (secs(2026, 12, 18, 9), {"2-0-IMG_0005.MOV": b"film"}),
+             6: (None, {"3-0-song.m4a": b"sound", "4-1-IMG_0006.DNG": b"raw", "1-2-IMG_0009.PNG": b"\x89PNG no date"}),
+             7: (secs(2026, 12, 22, 9), {"2-0-RPReplay_Final1766400000.MP4": b"film"})}
+    for n, (when, files) in items.items():
+        os.makedirs(os.path.join(root, shelf(n)))
+        for name, data in files.items():
+            with open(os.path.join(root, shelf(n), name), "wb") as fh:
+                fh.write(data)
+    index = {shelf(n): dict({"files": {k: len(v) for k, v in f.items()}}, **({} if w is None else {"modified": w})) for n, (w, f) in items.items()}
+    for name, text in ((".photos-cache", "a-Shell Photos cache 1\n"), (".photos-index.json", json.dumps(index)), ("notes.png", "not from Photos")):
+        with open(os.path.join(root, name), "w") as fh:
+            fh.write(text)
+    os.makedirs(os.path.join(root, ".photos-stage-1"))
+    old = os.path.join(root, shelf(6), "1-2-IMG_0009.PNG")
+    os.utime(old, (1000000000, 1000000000))
+    got = list_inputs([root])
+    T(212, [shown(p) for p in got] == ["IMG_0009.PNG", "RPReplay_Final1766400000.MP4", "IMG_0010.PNG", "IMG_0011.PNG", "ScreenRecording_12-21-2026 10-00-05_1.MP4"], [shown(p) for p in got])
+    T(212, [shot_time(p)[1] for p in got] == ["file", "name", "photo", "file", "name"] and shot_time(got[3])[0] == datetime.datetime(2026, 12, 20, 10) and shot_time(got[4])[0] == datetime.datetime(2026, 12, 21, 10, 0, 5))
+    T(212, shown("/x/shots/1-0-IMG_1.PNG") == "1-0-IMG_1.PNG" and shelf_date("/x/shots/IMG_1.PNG") is None and shelf_date(os.path.join(root, shelf(9), "1-0-a.png")) is None)
+    answer = {"rc": 0, "err": "", "gone": False}
+
+    def fake(args, timeout=0):
+        return None if answer["gone"] else subprocess.CompletedProcess(args, answer["rc"], "~/Documents/Photos\n" if not answer["rc"] else "", answer["err"])
+    try:
+        os.environ["HOME"], G["_ashell"], G["_on_iphone"] = home, fake, lambda: True
+        ok = allowed_photos()
+        answer.update(rc=1, err="photos: could not export asset 11: The Internet connection appears to be offline.\n")
+        part = allowed_photos()
+        answer.update(rc=1, err="photos: Photos access denied. Allow full or limited access in Settings.\n")
+        denied = allowed_photos()
+        answer.update(rc=127, err="photos: command not found\n")
+        missing = allowed_photos()
+        answer.update(rc=1, err="photos: ~/Documents/Photos already exists and is not a managed Photos cache. Move it before running photos.\n")
+        taken = allowed_photos()
+        answer.update(gone=True)
+        slow = allowed_photos()
+        with contextlib.redirect_stderr(io.StringIO()) as buf:
+            answer.update(gone=False, rc=127, err="photos: command not found\n")
+            rc = main(["--photos", "--config", os.path.join(td, "no.json")])
+        os.rename(root, root + "2")
+        answer.update(gone=True)
+        nothing = allowed_photos()
+        os.makedirs(root)
+        answer.update(gone=False, rc=0, err="")
+        none_yet = allowed_photos()
+    finally:
+        G["_ashell"], G["_on_iphone"] = kept
+        if kept_home is None:
+            os.environ.pop("HOME", None)
+        else:
+            os.environ["HOME"] = kept_home
+    T(212, ok == (root, "") and part[0] == root and "run it again" in part[1] and slow == part, (ok, part, slow))
+    T(212, denied[0] is None and "Limited Access" in denied[1] and missing[0] is None and "Update a-Shell" in missing[1] and taken[0] is None and "another name" in taken[1])
+    was = os.environ.get("APPNAME")
+    try:
+        G["_on_iphone"] = lambda: True
+        os.environ["HOME"], os.environ["APPNAME"] = home, "a-Shell-mini"
+        mini = in_files("~/Documents/ocrplus/ocr_out"), in_files(os.path.join(home, "Documents")), in_files("/somewhere/else"), denied[1]
+        os.environ["APPNAME"] = "a-Shell"
+        big = in_files("~/Documents/ocrplus")
+        G["_on_iphone"] = lambda: False
+        T(212, mini[:3] == ("Files > On My iPhone > a-Shell mini > ocrplus > ocr_out", "Files > On My iPhone > a-Shell mini", "/somewhere/else") and big == "Files > On My iPhone > a-Shell > ocrplus" and in_files("~/Documents/ocrplus") == "~/Documents/ocrplus", (mini, big))
+    finally:
+        G["_on_iphone"] = kept[1]
+        for k, v in (("HOME", kept_home), ("APPNAME", was)):
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    T(212, rc == 1 and "tap %s and pick" % few_photos() in buf.getvalue() and few_photos() in ("Select Photos", "Limit Access") and "Update a-Shell" in buf.getvalue(), buf.getvalue())
+    T(212, nothing[0] is None and "could not copy" in nothing[1] and none_yet[0] is None and "photos --select" in none_yet[1], (nothing, none_yet))
 
 
 def more_tests(T, td, ph):
@@ -12875,14 +13559,9 @@ def more_tests(T, td, ph):
         T(210, load_config(bj) == {} and "WARNING" in buf.getvalue() and config_problems({"my_number": "12", "names": "x", "zip": 1}) == ["unknown setting: zip", "names should be a list in [ ]", "my_number should have 10 digits"])
     only = find_people(full, "cook")
     T(211, [c["name"] for c in only["chats"]] == ["Tessa"] and [i["name"] for i in only["waiting"]] == ["Tessa"] and [c["name"] for c in find_people(full, "jol", True)["chats"]] == ["Jolie"])
-    G["_ashell"] = lambda args, timeout=0: subprocess.CompletedProcess(args, 1, "", "no access")
-    try:
-        no = allowed_photos()
-        with contextlib.redirect_stderr(io.StringIO()) as buf:
-            rc = main(["--photos", "--config", os.path.join(td, "no.json")])
-    finally:
-        G["_ashell"] = _KEEP["_ashell"]
-    T(212, no is None and rc == 1 and "photos --help" in buf.getvalue())
+    photos_test(T, G, td)
+    plain_pictures_test(T, G, td)
+    notes_test(T, G, td)
     G["BASE"] = td
     prog = b"#!/usr/bin/env python3\n" + b"# pad\n" * 9000 + b"# END OF OCR PLUS\n"
     good = {"version.json": json.dumps({"version": "99.0.0", "sha256": hashlib.sha256(prog).hexdigest()}).encode(), "ocr_plus.py": prog}
@@ -13050,7 +13729,7 @@ def selftest(verbose=True, full=False, quick=False):
             cfgp = os.path.join(base, "ocr_plus_config.json")
             with contextlib.redirect_stdout(io.StringIO()) as buf:
                 rc = main(["--config", cfgp, "--doctor"])
-            T(113, rc == 0 and "a-Shell ocr command" in buf.getvalue() and "Pillow" in buf.getvalue() and "ffmpeg" in buf.getvalue(), buf.getvalue()[-300:])
+            T(113, rc == 0 and "a-Shell ocr command" in buf.getvalue() and "opens pictures" in buf.getvalue() and "reads videos" in buf.getvalue(), buf.getvalue()[-300:])
             if not os.environ.get("OCRPLUS_IN_SELFTEST"):
                 os.environ["OCRPLUS_IN_SELFTEST"] = "1"
                 try:
@@ -13748,6 +14427,16 @@ def new_words(T, td, full=False):
     with contextlib.redirect_stdout(io.StringIO()) as cap, contextlib.redirect_stderr(io.StringIO()):
         rc = main(["doc", note, "--private"])
     T(311, rc == 0 and "45.10" in cap.getvalue() and len(DOC_B85) > 20000, (rc, cap.getvalue()[:200]))
+    top, mid = ["Account number", "Statement date", "Due date", "Amount due"], ["Fuel adjustment", "Lab work", "Payment received, thank you", "Late fee", "Total amount due"]
+    got = paired(["Pelican Water Service", "Baton Rouge, LA 70806"] + top + ["865-5849-99", "December 21, 2026", "January 11, 2027", "$16.14", "Summary of charges"] + mid
+                 + ["$22.25", "$62.91", "-$86.61", "$17.59", "$16.14", "Call us at 225-555-0122 Monday to Friday."])     # the order a-Shell's ocr gives a bill in
+    T(311, got == ["Pelican Water Service", "Baton Rouge, LA 70806", "Account number  865-5849-99", "Statement date  December 21, 2026", "Due date  January 11, 2027", "Amount due  $16.14",
+                   "Summary of charges", "Fuel adjustment  $22.25", "Lab work  $62.91", "Payment received, thank you  -$86.61", "Late fee  $17.59", "Total amount due  $16.14",
+                   "Call us at 225-555-0122 Monday to Friday."], got)
+    for same in (["Gas", "Electric", "Total", "$10.00", "$20.00", "$31.00"], ["Milk", "Bread", "Eggs", "$3.00", "$2.00", "$4.00"], ["Due date", "Invoice number", "Balance", "INV-20418", "12/31/2026", "$1,204.50"],
+                 ["See you at 7", "ok", "$20", "$30"], ["$5.00", "$6.00", "$11.00"], [], ["Total", "$9.00"]):
+        T(311, paired(same) == same, (same, paired(same)))         # when it cannot be checked, nothing is moved
+    T(311, paired(["Invoice number", "Invoice date", "Due date", "Balance", "INV-20418", "12/01/2026", "12/31/2026", "$1,204.50"])[3] == "Balance  $1,204.50" and _cents("$1,204.50 CR") == -120450 and _cents("$15") == 1500, paired(["Balance"]))
     with contextlib.redirect_stdout(io.StringIO()) as cap:
         main(["--entries"])
     el = cap.getvalue()
@@ -14148,7 +14837,7 @@ def connect_tests(T, td):
     r, e, n = run([], dict(opts, sources=[twins]))
     T(362, sorted((c["label"], len(c["messages"])) for c in r["chats"]) == [("Facebook user", 2), ("Facebook user 2", 1), ("Kim Lee", 1)] or sorted((c["label"], len(c["messages"])) for c in r["chats"]) == [("Facebook user", 1), ("Facebook user 2", 2), ("Kim Lee", 1)], [(c["label"], [m["text"] for m in c["messages"]]) for c in r["chats"]])
     hurt = os.path.join(td, "hurt.zip")
-    data = bytearray(open(twins, "rb").read())
+    data = bytearray(read_bytes(twins))
     data[data.index(b"Hey from the first")] ^= 1
     with open(hurt, "wb") as f:
         f.write(data)
@@ -14202,9 +14891,9 @@ def connect_tests(T, td):
     dbp = os.path.join(td, "sms.db")
     if have_db:
         _imsg_db(dbp)
-        before = open(dbp, "rb").read()
+        before = read_bytes(dbp)
         s = {x["name"]: x for x in read_source(dbp, dict(opts, contact_numbers={"2255550142": "Greta Brooks"}))}
-        T(353, sorted(s) == ["(337) 555-0111", "(504) 555-0177", "Crew", "Greta Brooks"] and source_kind(dbp) == "imessage" and open(dbp, "rb").read() == before and sorted(os.listdir(td)).count("sms.db-journal") == 0, sorted(s))
+        T(353, sorted(s) == ["(337) 555-0111", "(504) 555-0177", "Crew", "Greta Brooks"] and source_kind(dbp) == "imessage" and read_bytes(dbp) == before and sorted(os.listdir(td)).count("sms.db-journal") == 0, sorted(s))
         d = s["Greta Brooks"]
         T(353, [(m["side"], m["text"], m["ts"]) for m in d["messages"]][:2] == [(ME, "Want to see the lights Friday?", "2026-12-20T18:00"), (HER, "Yes! What time?", "2026-12-20T18:05")] and d["app"] == "Messages" and d["number"] == "+12255550142", d)
         T(354, s["(504) 555-0177"]["messages"][0]["text"].startswith("Packed words that only") and s["(504) 555-0177"]["messages"][0]["text"].endswith("to write down.") and s["(504) 555-0177"]["request"], s["(504) 555-0177"])

@@ -6,7 +6,7 @@ const ready = (async () => {
   const [p, ...files] = await Promise.all([
     loadPyodide({ indexURL: new URL("./lib/", self.location.href).href }),
     ...["ocr_plus.py", "web.py"].map(async (f) => {
-      const r = await fetch(f + "?v=f948b7fcce08");
+      const r = await fetch(f + "?v=315f9fa0b3dd");
       if (!r.ok) throw new Error(f + " did not load");
       return r.text();
     }),
@@ -35,11 +35,11 @@ self.onmessage = async (e) => {
     const version = await ready;
     if (cmd === "ready") return self.postMessage({ id, ok: version });
     if (cmd === "room") return self.postMessage({ id, ok: py._module.HEAPU8.length });     // how much memory Python has taken so far
-    if (cmd === "source" || cmd === "word_file" || cmd === "print") {   // a big download is read from the phone's own copy, a piece at a time
+    if (cmd === "source" || cmd === "word_file") {   // a big download is read from the phone's own copy, a piece at a time
       const [file, ...more] = args, name = (file.name || "messages.txt").replaceAll("/", "_");
       try { py.FS.mkdir("/in"); } catch { /* it is there already */ }
       py.FS.mount(py.FS.filesystems.WORKERFS, { blobs: [{ name, data: file }] }, "/in");
-      try { return self.postMessage({ id, ok: cmd === "source" ? web.source("/in/" + name, file.name || name, ...more) : cmd === "print" ? web.fingerprint("/in/" + name) : web.word_file("/in/" + name) }); } finally { py.FS.unmount("/in"); }
+      try { return self.postMessage({ id, ok: cmd === "source" ? web.source("/in/" + name, file.name || name, ...more) : web.word_file("/in/" + name) }); } finally { py.FS.unmount("/in"); }
     }
     if (cmd === "folder") {                          // an unzipped download: the message files of the folder that was picked
       const [name, files, ...more] = args;

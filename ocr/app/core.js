@@ -21,8 +21,10 @@ const P = {
   doc: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6", cover: "M3 5h18v14H3zM7 12h10M7 12v0", check: "M5 12.5 10 17.5 19.5 7", phone: "M5 3h4l1.5 5L8 10c1 2.5 3.5 5 6 6l2-2.5 5 1.500v4c0 1-1 2-2 2C11 21 3 13 3 5c0-1 1-2 2-2z", gear: "M12 15.500a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.600l2.2 2.200M16.2 16.200l2.2 2.200M5.6 18.400l2.2-2.200M16.2 7.800l2.2-2.2",
   down: "M12 4v11M7.5 11 12 15.5 16.5 11M4 20h16", book: "M5 4h9a4 4 0 0 1 4 4v12H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10", back: "M15 5l-7 7 7 7", pin: "M9 3h6l-1 7 3 3H7l3-3zM12 13v8", clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2",
   bin: "M5 7h14M10 7V4h4v3M7 7l1 14h8l1-14M10 11v6M14 11v6", share: "M12 15V4M8 7.5 12 3.500l4 4M6 11H4.500v9.500h15V11H18", copy: "M9 9h11v11H9zM15 9V4H4v11h5", edit: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3", film: "M3 5h18v14H3zM10 9l5 3-5 3z",
-  dots: "M5 12h.01M12 12h.01M19 12h.01",
+  dots: "M5 12h.01M12 12h.01M19 12h.01", lines: "M4 7.500h16M4 12h16M4 16.500h9", chev: "M6 9.500l6 6 6-6", addbox: "M5 5h14v14H5zM12 9v6M9 12h6", arrow: "M12 4v15M5.500 13 12 19.500 18.500 13",
   qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z", palette: "M12 21a9 9 0 1 1 9-9c0 2-1.500 3-3 3h-2a2 2 0 0 0-1.500 3.300c.6.8.2 2.700-2.500 2.700zM7.500 12h.01M10 8h.01M14.500 8h.01",
+  device: "M8 2.500h8a1.500 1.500 0 0 1 1.500 1.500v16a1.500 1.500 0 0 1-1.500 1.500H8a1.500 1.500 0 0 1-1.500-1.500V4A1.500 1.500 0 0 1 8 2.500zM11 18.500h2",
+  grid: "M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14", binder: "M6 3h13v18H6zM9.5 3v18M3.5 7H8M3.5 12H8M3.5 17H8M13 8h3", shrink: "M4 4h16v16H4zM14 10l4-4M14 6v4h4M10 14l-4 4M10 18v-4H6", compare: "M4 4h7v16H4zM13 4h7v16h-7zM6.500 9h2M6.500 13h2M15.500 9h2M15.500 13h2",
   plug: "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4", ask: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.500a2.5 2.5 0 1 1 3.5 2.300c-.7.3-1 .8-1 1.700M12 16.500h.01", play: "M7 4l13 8-13 8z", person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 21c0-4.5 3.5-7 7.5-7s7.5 2.5 7.5 7", tag: "M3 12V4h8l10 10-7 7zM7.5 8h.01", star: "M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.300L12 17.100l-5.6 3.1 1.2-6.300L3 9.600l6.3-.8z",
 };
 export function icon(name) {
@@ -33,6 +35,7 @@ export function icon(name) {
 export const low = (x) => String(x || "").trim().toLowerCase();
 export const plural = (k, one, many = one + "s") => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
 export const local = (d = Date.now()) => new Date(d - new Date(d).getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+export const dated = (f) => f?.lastModified > 946e9 && f.lastModified < Date.now() + 864e5 ? f.lastModified : Date.now();      // a file with no date of its own, or an impossible one, counts as new
 export const today = () => local().slice(0, 10);
 export const dayDiff = (a, b) => Math.round((Date.UTC(...a.slice(0, 10).split("-").map((x, i) => x - (i === 1))) - Date.UTC(...b.slice(0, 10).split("-").map((x, i) => x - (i === 1)))) / 864e5);
 const at = (iso) => new Date(iso.length === 10 ? iso + "T00:00" : iso);
@@ -46,6 +49,11 @@ export const when = (iso) => !iso ? "" : iso.length > 10 ? `${dayName(iso)}, ${c
 export const face = (t) => String(t || "").replaceAll("[emoji]", "(emoji)");
 export const size = (n) => n > 1e6 ? (n / 1e6).toFixed(n > 1e8 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
 
+// Keeps the screen on while something long runs, also after you looked at another app for a moment -> what to call when it is done
+export function stayOn() {
+  let lock, over = false; const ask = async () => { if (over || document.hidden) return; try { const l = await navigator.wakeLock?.request("screen"); if (over) l?.release(); else lock = l; } catch { /* the phone may dim: what runs goes on when it is opened again */ } };
+  ask(); document.addEventListener("visibilitychange", ask); return () => { over = true; document.removeEventListener("visibilitychange", ask); lock?.release?.().catch(() => {}); };
+}
 let bye;
 export function toast(text, action, act) {
   const box = $("toast"); clearTimeout(bye);
@@ -56,12 +64,22 @@ export async function copy(text, what = "Copied") {
   try { await navigator.clipboard.writeText(text); toast(what); return true; }
   catch { sheet("Copy this by hand", [h("p", { class: "soft" }, "This browser didn't allow copying. Select the words below."), h("textarea", { rows: 10, readonly: true, "aria-label": "The words to copy" }, text)]); return false; }
 }
-export async function hand(name, type, data, again) {
-  const f = data instanceof File ? data : new File([data], name.replace(/[\\/:*?"<>|]+/g, " "), { type });
-  if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === "AbortError") return; if (e.name === "NotAllowedError" && !again) return void sheet("It's ready", (shut) => [h("p", {}, `${f.name} is made. iPhone needs one more tap to save it.`), h("div", { class: "acts" }, h("button", { class: "main big", onclick: () => { shut(); hand(name, type, f, true); } }, "Save it"))]); } }
-  const a = h("a", { href: URL.createObjectURL(f), download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  toast(`Saved ${f.name}`);
+// hands files over: to the share menu on a phone, as a download elsewhere -> true when they were saved or sent on, false when you closed the menu
+async function give(files, again) {
+  if (navigator.canShare?.({ files })) {
+    try { await navigator.share({ files }); return true; }
+    catch (e) {
+      if (e.name === "AbortError") return false;
+      if (e.name === "NotAllowedError" && !again) return new Promise((yes) => { let took = false; sheet("It's ready", (shut) => [h("p", {}, `${files.length > 1 ? `${files.length} files are` : `${files[0].name} is`} made. iPhone needs one more tap to save ${files.length > 1 ? "them" : "it"}.`), h("div", { class: "acts" }, h("button", { class: "main big", onclick: () => { took = true; shut(); yes(give(files, true)); } }, files.length > 1 ? "Save them" : "Save it"))], { done: () => { if (!took) yes(false); } }); });
+    }
+  }
+  for (const f of files) { const a = h("a", { href: URL.createObjectURL(f), download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); if (files.length > 1) await new Promise((k) => setTimeout(k, 250)); }
+  toast(files.length > 1 ? `Saved ${files.length} files` : `Saved ${files[0].name}`); return true;
 }
+export const fileName = (n) => String(n).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "File";
+export const hand = (name, type, data) => give([data instanceof File ? data : new File([data], fileName(name), { type })]);
+export const handAll = (files) => give(files);
+let took; export function choose(accept, act, many) { const i = $("any"); i.accept = accept; i.multiple = !!many; i.onchange = () => { const f = [...i.files]; i.value = ""; if (f.length) took?.(f); }; took = act; i.click(); }      // one file button for every tool, outside the screens, so a refresh never closes it
 let open = [];
 export function sheet(title, kids, opts = {}) {
   const d = h("dialog", { class: "sheet" + (opts.wide ? " wide" : ""), "aria-label": title });
@@ -80,7 +98,7 @@ export const link = (label, href, cls = "btn", more = {}) => h("a", { href, clas
 export const field = (label, input, note) => h("label", { class: "field" }, h("span", {}, label), input, note && h("small", {}, note));
 export const empty = (title, text, ...acts) => h("div", { class: "empty" }, h("h2", {}, title), h("p", {}, text), acts.length ? h("div", { class: "acts" }, acts) : null);
 export function marked(text, words) {                // the words looked for, marked in the text
-  const f = document.createDocumentFragment(), t = String(text), l = t.toLowerCase(), w = words.filter(Boolean); let i = 0;
+  const f = document.createDocumentFragment(), t = String(text), l = t.toLowerCase().length === t.length ? t.toLowerCase() : [...t].map((c) => c.toLowerCase().length === c.length ? c.toLowerCase() : c).join(""), w = words.filter(Boolean); let i = 0;
   while (w.length) {
     const hit = w.map((x) => [l.indexOf(x, i), x.length]).filter((x) => x[0] >= 0).sort((a, b) => a[0] - b[0] || b[1] - a[1])[0];
     if (!hit) break;

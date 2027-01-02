@@ -75,7 +75,7 @@ Matches repeated messages despite small reading differences
 Groups every screenshot of one contact into one chat
 Orders chats by their newest timestamp when one is known
 Collapses a screenshot saved twice under two names
-Remembers finished files so a rerun reads only new ones
+Remembers finished files, so a rerun reads only new ones and a run cut short goes on where it stopped
 Finds phone numbers written with dots, dashes, spaces or brackets
 Finds numbers spelled out in words
 Finds numbers hidden behind symbols or the words dot and dash
@@ -110,7 +110,7 @@ Moves finished screenshots into a done folder (--archive)
 Prints JSON alone for other tools to read (--json)
 With no arguments reads the shots folder into ocr_out
 Sets itself up: folders, settings file, self-test (--setup)
-Checks what this phone can do: ocr, Pillow, ffmpeg, clipboard (--doctor)
+Tries out what this phone can do: read text, open a picture, read a tiny video, clipboard (--doctor)
 Cuts every bubble out and reads it alone, so messages never bleed into each other
 Knows who said each line on the iPhone too, where the text reader gives no positions
 Turns white-on-colour bubbles into clean black text before reading
