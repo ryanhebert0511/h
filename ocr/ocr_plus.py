@@ -35,10 +35,11 @@ import tempfile
 import unicodedata
 import zipfile
 import zlib
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from difflib import SequenceMatcher
 
-VERSION = "4.2.0"
+VERSION = "4.2.1"
 BASE = os.path.dirname(os.path.abspath(globals().get("__file__", "ocr_plus.py")))
 APP_DEFAULT = "Facebook Dating"
 ME, HER, UNK, SYS = "ME", "HER", "?", "SYSTEM"
@@ -8215,20 +8216,27 @@ def cross_check(res):
     same, parts, near = {}, {}, set()       # each wording is compared once, however many people sent it
     for i, (_, _, d) in enumerate(lines):
         same.setdefault(d, []).append(i)
-    texts, tally = list(same), []
-    for j, d in enumerate(texts):           # a letter that differs spoils at most one piece of five, so near-copies share nearly all their pieces
-        for k in range(0, len(d) - 4, 5):
-            parts.setdefault(d[k:k + 5], []).append(j)
+    texts, tally, ones = list(same), [], getattr(int, "bit_count", None) or (lambda x: bin(x).count("1"))
+    order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
+    sizes, cut = [len(texts[i]) for i in order], [[d[k:k + 5] for k in range(0, len(d) - 4, 5)] for d in texts]
+    often = Counter(itertools.chain.from_iterable(cut))
+    for at, j in enumerate(order):          # a letter that differs spoils at most one piece of five, so of near-copies one of the rarest pieces is always left whole
+        for g in sorted(cut[j], key=often.__getitem__)[:int(0.07 * 2 / 0.93 * sizes[at] + 0.001) + 1]:
+            parts.setdefault(g, []).append(at)
+    for d in texts:
         bits = 0                            # how often each letter comes, as marks in a row, so two lines are held side by side at once
         for ch in set(d) if len(d) < 400 else ():
             bits |= ((1 << d.count(ch)) - 1) << (400 * "abcdefghijklmnopqrstuvwxyz0123456789".index(ch))
         tally.append(bits)
-    for i, d in enumerate(texts):
-        hits = Counter(itertools.chain.from_iterable(parts.get(g, ()) for g in {d[k:k + 5] for k in range(len(d) - 4)}))
-        for j, n in hits.items():
-            size = len(texts[j])
-            both = 0.93 * (size + len(d))
-            if i != j and size <= len(d) and 2 * size >= both and n >= size // 5 - 0.07 * (size + len(d)) - 0.001 and (max(size, len(d)) >= 400 or 2 * bin(tally[i] & tally[j]).count("1") >= both - 0.001):
+    for i, d in enumerate(texts):           # and only lines of nearly the same length are held side by side
+        size, hits = len(d), set()
+        first, last = bisect_left(sizes, 0.93 / 1.07 * size - 0.001), bisect_right(sizes, size)
+        for g in {d[k:k + 5] for k in range(size - 4)}:
+            if g in parts:
+                hits.update(parts[g][bisect_left(parts[g], first):bisect_left(parts[g], last)])
+        for at in hits:
+            j, both = order[at], 0.93 * (sizes[at] + size) - 0.001
+            if i != j and 2 * sizes[at] >= both and (size >= 400 or 2 * ones(tally[i] & tally[j]) >= both):
                 near.add((min(i, j), max(i, j)))
     pairs = [(x, y) for at in same.values() for k, x in enumerate(at) for y in at[k + 1:] if lines[x][0] is not lines[y][0]]
     for i, j in near:

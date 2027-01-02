@@ -2,7 +2,7 @@
 import { $, h, icon, toast, sheet, btn, link, copy, size, local, when, plural, stayOn } from "./core.js";
 import * as db from "./db.js";
 import { S, changed } from "./state.js";
-import { getReady, python, wordsIn } from "./engine.js";
+import { ask, getReady, wordsIn } from "./engine.js";
 import { sha256 } from "./sha.js";
 import { top } from "./views.js";
 
@@ -33,7 +33,7 @@ async function parts(signal) {
     if (!had || await sha256(await had.blob()) !== sum) for (let go = 1; ; go++) {
       await shown(); while (S.busy) await rest(500);      // it waits while the page is out of sight, and while something is being read
       try {
-        const r = await fetch(`${f}?part=${sum.slice(0, 12)}${go > 1 ? "." + go : ""}`, { signal, cache: go > 1 ? "reload" : "default" }); if (!r.ok) throw new Error(`the site answered ${r.status}`);
+        const r = await fetch(`${f}?part=${sum.slice(0, 12)}${go > 1 ? "." + go : ""}`, { signal, cache: "no-store" }); if (!r.ok) throw new Error(`the site answered ${r.status}`);
         const bits = [], read = r.body?.getReader(); if (read) for (let x; !(x = await read.read()).done;) { bits.push(x.value); P.got += x.value.length; tell(); } else bits.push(await r.arrayBuffer());
         const b = new Blob(bits, { type: r.headers.get("content-type") || "application/octet-stream" }); if (await sha256(b) !== sum) throw new Error("a part arrived broken");
         await c.put(key, new Response(b, { headers: { "content-type": b.type, "content-length": String(b.size) } })); break;
@@ -44,7 +44,7 @@ async function parts(signal) {
   return [want.length, lib];
 }
 export async function readsLetters() {                 // the quickest honest test: a line drawn here, read by the reader
-  await getReady(); S.ready ||= await python("ready"); const c = document.createElement("canvas"); c.width = 620; c.height = 120; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 620, 120); g.fillStyle = "#111"; g.font = "44px Arial, sans-serif"; g.fillText("Dinner Friday at seven", 24, 76);
+  S.ready ||= await ask("ready"); await getReady(); const c = document.createElement("canvas"); c.width = 620; c.height = 120; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 620, 120); g.fillStyle = "#111"; g.font = "44px Arial, sans-serif"; g.fillText("Dinner Friday at seven", 24, 76);
   const w = (await wordsIn(c, 620, 120, "6")).flat().map((x) => x.text).join(" "); c.width = 0; if (!/dinner friday at seven/i.test(w)) throw new Error("it read: " + (w || "nothing")); return w;
 }
 let running;

@@ -1,6 +1,6 @@
 // Today, Chats, one chat, People, one person, Plans, Search and Insights.
 import { $, h, icon, low, plural, local, today, clock, when, dayName, face, toast, copy, hand, sheet, sure, btn, link, field, empty, marked, say, dayDiff } from "./core.js";
-import { S, LOOK, pictureOf, waiting, slow, answered, setMeta, metaOf, personBy, personId, sinceYou, fix, rename, same, apart, plans, saveMine, changed, redo, chatOf, fileData } from "./state.js";
+import { S, LOOK, pictureOf, waiting, slow, answered, setMeta, jotMeta, metaOf, personBy, personId, sinceYou, fix, rename, same, apart, plans, saveMine, changed, redo, chatOf, fileData } from "./state.js";
 import { columns, bars, tiles, heat, grid } from "./charts.js";
 import { replyPad, askClaude } from "./reply.js";
 import { dueSoon, paperRow } from "./papers.js";
@@ -63,7 +63,7 @@ function slipMenu(it, number) {
       h("div", { class: "acts grow" }, p && btn("See the whole chat", act(() => openChat(p, it.pk)), "", "chat"), it.number && btn("Save contact card", act(() => cardFor(it.show, it.app, it.number)), "", "person"), btn(it.meta.pin ? "Unpin" : "Pin to the top", act(() => setMeta(p, { pin: !it.meta.pin })), "", "pin"),
         btn("Copy the message", act(() => copy(it.last)), "", "copy"), btn("Read it aloud", () => say(`${it.show} said: ${it.last}`), "", "play"), btn("Remind me in Calendar", act(() => remindIcs([it])), "", "cal")),
       h("h3", { style: "margin-top:1.2rem" }, "Put it off"), h("div", { class: "acts grow" }, LATER().map(([t, at]) => btn(t, act(() => { setMeta(p, { later: at }); toast(`${it.show} comes back ${when(at)}`, "Undo", () => setMeta(p, { later: "" })); }), "", "clock"))),
-      field("Your note", h("textarea", { rows: 2, value: it.meta.note || "", placeholder: "Only you see this", onchange: (e) => setMeta(p, { note: e.target.value.trim() }) }))];
+      field("Your note", h("textarea", { rows: 2, value: it.meta.note || "", placeholder: "Only you see this", oninput: (e) => jotMeta(p, { note: e.target.value.trim() }), onchange: (e) => setMeta(p, { note: e.target.value.trim() }) }))];
   });
 }
 const openChat = (p, pk) => { const i = S.last.result.chats.findIndex((c) => c.pk === pk); if (i >= 0) go("chat", S.last.result.chats[i].pk); else if (p) go("person", personId(p)); };
@@ -201,7 +201,7 @@ export function personView(k) {
     asked.length ? h("section", {}, h("h2", {}, "Asked you, still open"), h("div", { class: "box" }, asked.map((x) => h("p", {}, face(x))))) : null,
     cs.length ? h("section", {}, h("h2", {}, "Chats"), h("ul", { class: "rows" }, cs.map((c) => h("li", {}, h("a", { class: "row", href: to("chat", c.pk) }, icon("chat"), h("div", {}, h("b", {}, shortApp(c.app)), h("p", {}, (c.messages.at(-1)?.side === "ME" ? "You: " : "") + face(c.last_text || c.messages.at(-1)?.text))), h("span", { class: "end" }, plural(c.messages.length, "message"))))))) : null,
     rows.length ? h("section", {}, h("h2", {}, "Seen in your inbox"), h("div", { class: "box" }, rows.map((x) => h("p", {}, h("span", { class: "soft" }, `${shortApp(x.app)} ${x.when} `), (x.from_me ? "You: " : "") + face(x.preview || "not read"))))) : null,
-    h("section", {}, h("h2", {}, "Your notes"), h("div", { class: "box" }, h("textarea", { rows: 3, placeholder: "Only on this phone. What you want to remember before you write back.", "aria-label": "Your note", value: m.note || "", onchange: (e) => setMeta(p, { note: e.target.value.trim() }) }), h("div", { class: "chips", style: "margin:0.7rem 0 0;padding:0;flex-wrap:wrap" }, (m.tags || []).map((t) => h("button", { type: "button", "aria-label": `Remove the tag ${t}`, onclick: () => setMeta(p, { tags: m.tags.filter((x) => x !== t) }) }, t + "  ×"))), tagIn)),
+    h("section", {}, h("h2", {}, "Your notes"), h("div", { class: "box" }, h("textarea", { rows: 3, placeholder: "Only on this phone. What you want to remember before you write back.", "aria-label": "Your note", value: m.note || "", oninput: (e) => jotMeta(p, { note: e.target.value.trim() }), onchange: (e) => setMeta(p, { note: e.target.value.trim() }) }), h("div", { class: "chips", style: "margin:0.7rem 0 0;padding:0;flex-wrap:wrap" }, (m.tags || []).map((t) => h("button", { type: "button", "aria-label": `Remove the tag ${t}`, onclick: () => setMeta(p, { tags: m.tags.filter((x) => x !== t) }) }, t + "  ×"))), tagIn)),
     pl.length ? h("section", {}, h("h2", {}, "Plans"), planRows(pl)) : null,
     all.length > 1 ? h("section", {}, h("h2", {}, "So far"), tiles([[String(hers), "from them"], [String(mine), "from you"], ts[0] && [dayName(ts[0]), "first message here"], ts.length && [dayName(ts.at(-1)), "last message"]].filter(Boolean))) : null,
     p.chats.length > 1 ? h("section", {}, h("details", { class: "more" }, h("summary", {}, "One timeline, every app"), all.filter((x) => x.ts).sort((a, b) => a.ts.localeCompare(b.ts)).map((x) => h("p", { style: "margin-top:0.35rem" }, h("span", { class: "soft" }, `${when(x.ts)}, ${shortApp(x.c.app)} `), h("b", {}, x.side === "ME" ? "You: " : ""), face(x.text))))) : null,

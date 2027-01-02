@@ -1,6 +1,6 @@
 // Everything with a date, day by day: messages, papers, plans, voice notes, videos, and what you write down yourself. It can be saved as a PDF or a spreadsheet.
 import { h, icon, hand, toast, sheet, btn, field, empty, plural, local, today, dayDiff, dayName, clock, low, face } from "./core.js";
-import { S, saveMine, changed, plans, summary } from "./state.js";
+import { S, saveMine, jot, jotted, changed, plans, summary } from "./state.js";
 import { top, to, ui, shortApp, whoSaid } from "./views.js";
 import { paperOf, money, dueWords } from "./papers.js";
 import { Sheet } from "./pdf.js";
@@ -29,12 +29,13 @@ export function picked(all, t = state()) {
   return all.filter((e) => (!t.kind || e.kind === t.kind) && (!t.who || e.who === t.who) && (!from || e.date >= from) && (!till || e.date <= till) && (!w.length || w.every((x) => low(`${e.title} ${e.app || ""} ${e.ms ? e.ms.map((m) => m.text).join(" ") : e.text}`).includes(x))));
 }
 export function noteSheet(e) {
-  const n = e || { date: today(), time: local().slice(11, 16), title: "", text: "" }, d = h("input", { type: "date", value: n.date }), t = h("input", { type: "time", value: n.time }), a = h("input", { type: "text", value: n.title, placeholder: "What happened, in a few words", autocomplete: "off" }), b = h("textarea", { rows: 5, value: n.text, placeholder: "The details, if you want" });
-  sheet(e ? "Change this note" : "Write something down", (shut) => [h("div", { class: "pair" }, field("Day", d), field("Time", t, "Leave it empty if you don't know")), field("What", a), field("More", b), h("div", { class: "acts" }, btn("Save", () => {
+  const key = e?.id || "new", kept = S.mine.drafts[key], n = { ...(e || { date: today(), time: local().slice(11, 16), title: "", text: "" }), ...kept }, d = h("input", { type: "date", value: n.date }), t = h("input", { type: "time", value: n.time }), a = h("input", { type: "text", value: n.title, placeholder: "What happened, in a few words", autocomplete: "off" }), b = h("textarea", { rows: 5, value: n.text, placeholder: "The details, if you want" });
+  for (const x of [d, t, a, b]) x.addEventListener("input", () => { if (a.value.trim() || b.value.trim()) S.mine.drafts[key] = { date: d.value, time: t.value, title: a.value, text: b.value }; else delete S.mine.drafts[key]; jot(); });      // closed by a slip of the finger, or by the phone: it is still here the next time
+  sheet(e ? "Change this note" : "Write something down", (shut) => [kept && h("p", { class: "soft", id: "drafted" }, "You had started this, and it was kept. ", h("button", { type: "button", class: "plain", onclick: () => { delete S.mine.drafts[key]; saveMine(); shut(); noteSheet(e); } }, "Start over")), h("div", { class: "pair" }, field("Day", d), field("Time", t, "Leave it empty if you don't know")), field("What", a), field("More", b), h("div", { class: "acts" }, btn("Save", () => {
     if (!isDay(d.value)) return toast("Pick a day"); if (!a.value.trim() && !b.value.trim()) return toast("Write a few words first");
     const v = { date: d.value, time: t.value, title: a.value.trim() || b.value.trim().slice(0, 60), text: a.value.trim() ? b.value.trim() : b.value.trim().slice(60) }, own = notesOf(); if (e) S.mine.events = own.map((x) => x.id === e.id ? { ...x, ...v, changed: local() } : x); else S.mine.events = [...own, { id: "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), made: local(), ...v }];
-    saveMine(); shut(); changed("papers"); toast("Saved");
-  }, "main"), e && btn("Delete", () => { const old = S.mine.events; S.mine.events = old.filter((x) => x.id !== e.id); saveMine(); shut(); changed("papers"); toast("Deleted", "Undo", () => { S.mine.events = [...S.mine.events, e]; saveMine(); changed("papers"); }); }, "danger", "bin"))]);
+    delete S.mine.drafts[key]; saveMine(); shut(); changed("papers"); toast("Saved");
+  }, "main"), e && btn("Delete", () => { delete S.mine.drafts[key]; const old = S.mine.events; S.mine.events = old.filter((x) => x.id !== e.id); saveMine(); shut(); changed("papers"); toast("Deleted", "Undo", () => { S.mine.events = [...S.mine.events, e]; saveMine(); changed("papers"); }); }, "danger", "bin"))], { done: jotted });
 }
 const times = (e) => e.time ? clock(`${e.date}T${e.time}`) + (e.till ? ` to ${clock(`${e.date}T${e.till}`)}` : "") : "";
 export function timelinePdf(es, { title = "Timeline", every = false } = {}) {

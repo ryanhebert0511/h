@@ -1,53 +1,83 @@
 // Pictures, recordings, sound and pages of paper -> words. Python runs in a worker, Tesseract reads the letters, Whisper hears speech. All of it on this phone.
 import { readable, flattened, under } from "./ruled.js";
-import { local, dated } from "./core.js";
+import { local, dated, cut, told, part, nap as rest } from "./core.js";
 let worker, calls = new Map(), n = 0, boot, lens, used = 0, mode = "6";
-const rest = (ms) => new Promise((k) => setTimeout(k, ms)), within = (p, ms) => Promise.race([p, rest(ms)]), asError = (e) => e instanceof Error ? e : new Error(String(e?.message || e || "it stopped without saying why"));
+const within = (p, ms) => Promise.race([p, rest(ms)]), asError = (e) => e instanceof Error ? e : new Error(String(e?.message || e || "it stopped without saying why"));
 // An iPhone gives a page only so much memory, and each reader sets a lot of it aside. When one no longer fits, the others are closed; they open again by themselves.
 export const noRoom = (e) => /out of memory|\boom\b|memoryerror|memory access|cannot enlarge memory|maximum memory|could ?n.t allocate|(failed|could not|unable) to allocate|allocation (failed|size)|(memory|buffer) allocation|canvas (area|memory)/i.test(e?.message || String(e));
 export const broken = (e) => /fatally failed|the reader (was closed|stopped by itself)|unreachable|null function|indirect call|table index/i.test(e?.message || String(e));      // it can't be used again, but a fresh one can
+// A reader can also hang without a word: nothing comes back from it, ever, as when its memory runs out while it starts. So each one is listened to for as long as it owes an answer, and it gives a sign now and then while it works. Two minutes of silence, five for a whole library, not counting time asleep, close it, and whoever waited is told.
+const HUNG = "the reader stopped by itself", CLOSED = "the reader was closed";
+function alarm(most, ring) { let sum = 0, was = 0; const so = spent(), t = setInterval(() => { const now = so(); if (!document.hidden) sum += now - was; was = now; if (sum > most()) { clearInterval(t); ring(); } }, 1000); return { heard: () => { sum = 0; }, off: () => clearInterval(t) }; }      // out of sight the phone may hold it up: that time doesn't count
+const listened = (p, most, give) => new Promise((yes, no) => { const a = alarm(() => most, () => no(new Error(HUNG))); give?.(a.heard); p.then(yes, no).finally(a.off); });
+const soon = (p) => listened(p, 120000);                // the same for what the phone itself opens: a picture, a page of a PDF, the sound of a recording
+let owed, awake = false;
+const BIG = /^(source|folder|word_file|taken|against|keep|finish)$/, patience = () => !awake ? 900000 : [...calls.values()].some((c) => BIG.test(c.cmd)) ? 300000 : 120000;      // a first visit on a weak signal may take its time
+const heard = () => { if (calls.size) owed?.heard(); else { owed?.off(); owed = undefined; } };
 export let turn = 0;                                    // goes up each time Python is closed: what it held has to be handed over again
-const shut = (w, e) => { if (!w || worker !== w) return; worker = boot = undefined; turn++; w.terminate(); const all = [...calls.values()]; calls.clear(); all.forEach((c) => c.no(e)); };
+const shut = (w, e) => { if (!w || worker !== w) return; worker = boot = undefined; awake = false; turn++; w.terminate(); const all = [...calls.values()]; calls.clear(); heard(); all.forEach((c) => c.no(e)); };
 export function python(cmd, args = [], move = []) {
   if (!worker) return getReady().then(() => python(cmd, args, move));                 // it was closed to make room: open it again
-  return new Promise((yes, no) => { calls.set(++n, { yes, no }); worker.postMessage({ id: n, cmd, args }, move); });
+  const w = worker, id = ++n;
+  return new Promise((yes, no) => {
+    w.postMessage({ id, cmd, args }, move); calls.set(id, { yes, no, cmd });
+    owed ??= alarm(patience, () => { owed = undefined; shut(w, new Error(HUNG)); });
+  });
 }
-export function getReady() {
+export async function ask(cmd, args = []) {             // a question that needs nothing from before: when the reader is closed in the middle of it, it is asked once more
+  for (let go = 1; ; go++) try { await getReady(); return await python(cmd, args); } catch (e) { if (go === 2 || !broken(e)) throw e; }
+}
+export function getReady(go = 1) {
   if (boot) return boot;
   const mine = (async () => {
     await 0;
     // on the very first visit, give the saver a moment to take over so the big files are kept for later
     if (navigator.serviceWorker && !navigator.serviceWorker.controller) await within(new Promise((k) => navigator.serviceWorker.addEventListener("controllerchange", k, { once: true })), 2500);
-    if (boot !== mine) throw new Error("the reader was closed");
+    if (boot !== mine) throw new Error(CLOSED);
     const w = worker = new Worker("reader.js?v=@@BUILD@@", { type: "module" });
-    w.onmessage = (e) => { const c = calls.get(e.data.id); calls.delete(e.data.id); if (!c) return; if (!("bad" in e.data)) return c.yes(e.data.ok); const x = new Error(e.data.bad); c.no(x); if (broken(x)) shut(w, x); };
+    w.onmessage = (e) => { const c = calls.get(e.data.id); calls.delete(e.data.id); heard(); if (!c) return; if (!("bad" in e.data)) return c.yes(e.data.ok); const x = new Error(e.data.bad); c.no(x); if (broken(x)) shut(w, x); };
     w.onerror = (e) => { e.preventDefault?.(); shut(w, new Error(e.message ? "the reader stopped by itself: " + e.message : "the reader could not start")); };
-    return (await Promise.all([python("ready"), letters()]))[0];
-  })().catch(async (e) => { if (boot === mine) { shut(worker, asError(e)); boot = undefined; } if (ear && noRoom(e)) { quiet(); await rest(1500); return getReady(); } throw e; });
+    return (await Promise.all([python("ready").then((v) => { awake = true; return v; }), letters()]))[0];
+  })().catch(async (e) => {
+    if (boot === mine) { shut(worker, asError(e)); boot = undefined; }
+    if (e?.message === CLOSED || go > 1 || navigator.onLine === false) throw told(e);
+    if (noRoom(e)) quiet(); await rest(1500); return getReady(go + 1);                 // whatever kept it from starting, it gets one more go by itself
+  });
   return boot = mine;
 }
 // The reader of letters. Its memory only ever grows, so after a long video or a pile of pictures it is closed, and opens fresh for the next one.
+let eyes;                                               // who listens to it right now
+// Tesseract hands out nothing to close when it fails while it starts, so its worker is caught here: one that didn't make it isn't left behind in memory.
+function born(f) { const W = window.Worker; let w; window.Worker = function (...a) { return w = new W(...a); }; try { return [f(), w]; } finally { window.Worker = W; } }
+const script = () => new Promise((yes, no) => { const s = document.createElement("script"); s.onload = yes; s.onerror = () => no(new Error("the reader of letters did not load")); s.src = "lib/tesseract.min.js?again=" + Date.now(); document.head.append(s); });      // the very first visit lost it on the way
 function letters() {
   if (lens) return lens;
   const mine = (async () => {
-    const here = new URL("./lib/", document.baseURI).href, o = await Tesseract.createWorker("eng", 1, { workerPath: here + "worker.min.js", corePath: here, langPath: here, workerBlobURL: false, gzip: true });
-    await o.setParameters({ tessedit_pageseg_mode: "6" }); mode = "6"; used = 0;
-    return o;
+    if (!window.Tesseract) await script();
+    const here = new URL("./lib/", document.baseURI).href; let w;
+    const opening = new Promise((yes, no) => { const [p, made] = born(() => Tesseract.createWorker("eng", 1, { workerPath: new URL("letters.js?v=@@BUILD@@", document.baseURI).href, corePath: here, langPath: here, workerBlobURL: false, gzip: true, logger: () => eyes?.(), errorHandler: (e) => no(asError(e)) })); w = made; p.then(yes, no); });
+    try {
+      const o = await listened(opening, 300000, (f) => { eyes = f; });
+      await o.setParameters({ tessedit_pageseg_mode: "6" }); mode = "6"; used = 0;
+      return o;
+    } catch (e) { w?.terminate(); throw e; }
   })().catch((e) => { if (lens === mine) lens = undefined; throw asError(e); });
   return lens = mine;
 }
-async function shutLetters(after = -1) { if (!lens || used <= after) return; const l = lens; lens = undefined; try { await within((async () => (await l).terminate())(), 4000); } catch { /* already gone */ } }
 let queue = Promise.resolve();
-const recognize = (blob, psm) => { const p = queue.then(() => readTable(blob, psm)); queue = p.catch(() => {}); return p; };      // one picture at a time, also when a tool asks while files are read
+const closeLetters = async () => { if (!lens) return; const l = lens; lens = undefined; try { await within((async () => (await l).terminate())(), 4000); } catch { /* already gone */ } };
+const shutLetters = (after = -1) => { const p = queue.then(() => used > after ? closeLetters() : undefined); queue = p.catch(() => {}); return p; };      // in its turn, after the look that is going on: closed under it, whoever asked for that look would wait for good, and everything behind it in the line too
+const recognize = (blob, psm) => { const p = queue.then(() => readTable(blob, psm).catch((e) => { if (e.message !== HUNG) throw e; return readTable(blob, psm); })); queue = p.catch(() => {}); return p; };      // one picture at a time, also when a tool asks while files are read
 async function readTable(blob, psm) {                   // a picture -> Tesseract's table of words
   const ocr = await letters(); used++;
-  try { if (psm !== mode) { await ocr.setParameters({ tessedit_pageseg_mode: psm }); mode = psm; } return (await ocr.recognize(blob, {}, { text: false, tsv: true })).data.tsv || ""; }
-  catch (e) { await shutLetters(); throw asError(e); }
+  const look = async () => { if (psm !== mode) { await ocr.setParameters({ tessedit_pageseg_mode: psm }); mode = psm; } return ocr.recognize(blob, {}, { text: false, tsv: true }); };
+  try { return (await listened(look(), 120000, (f) => { eyes = f; })).data.tsv || ""; }
+  catch (e) { await closeLetters(); throw asError(e); }
 }
 export async function letGo(all) {                      // all: the speech reader too
   if (all) quiet(); const b = boot, w = worker; if (!b) { await shutLetters(); return false; }
   if (!all) try { await b; } catch { /* it never opened */ }
-  if (boot === b) { shut(w, new Error("the reader was closed")); boot = undefined; } await shutLetters();
+  if (boot === b) { shut(w, new Error(CLOSED)); boot = undefined; } await shutLetters();
   return true;
 }
 async function readAll(req) { while (req) req = await python("feed", [await recognize(new Blob([req.png], { type: "image/png" }), req.psm)]); }
@@ -75,11 +105,13 @@ function pixels(src, w, h, ground = "") {
   return rgb;
 }
 const NOT_PIC = "this phone can't open that picture";
+export async function openedPic(url, why = NOT_PIC) {     // -> the picture, ready to be drawn
+  const im = new Image(); im.src = url; try { await soon(im.decode()); } catch (e) { throw e.message === HUNG ? e : new Error(why); } if (!im.naturalWidth) throw new Error(why); return im;
+}
 export async function openPicture(file) {
   const url = URL.createObjectURL(file);
   try {
-    const im = new Image(); im.src = url; await im.decode().catch(() => { throw new Error(NOT_PIC); }); if (!im.naturalWidth) throw new Error(NOT_PIC);
-    const k = fit(im.naturalWidth, im.naturalHeight, 30e6), w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k); return { rgb: pixels(im, w, h, under(im)), w, h };
+    const im = await openedPic(url), k = fit(im.naturalWidth, im.naturalHeight, 30e6), w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k); return { rgb: pixels(im, w, h, under(im)), w, h };
   } finally { URL.revokeObjectURL(url); }
 }
 // How long something took without the time the phone slept: in a page that just woke up, a plain alarm would call a good video broken and a page of numbers finished.
@@ -227,7 +259,7 @@ export async function lookAgain(src, lines, say = () => {}, doubt = null) {     
   const all = H < 4 ? [] : lines.flatMap((l) => l.map((w, i) => [w, l[i - 1], l[i + 1]])).filter(([w]) => doubt ? doubt(w) : /\d/.test(w.text) || w.sure < 75).slice(0, 600), so = spent(5000), long = doubt ? 8000 : 40000;
   for (const [k, [w, before, after]] of all.entries()) {
     if (so() > long) { for (const [r] of all.slice(k)) r.shaky = /\d/.test(r.text) && r.sure < 92; break; }      // a blurry page may not take minutes: what wasn't looked at again keeps its first reading
-    if (n++ % 10 === 0 && all.length > 20) say(n, all.length);
+    say.still?.(); if (n++ % 10 === 0 && all.length > 20) say(n, all.length);
     const m = H / 2, left = before ? Math.max(1, Math.min(m, (w.x - before.x - before.w) / 2)) : m, right = after ? Math.max(1, Math.min(m, (after.x - w.x - w.w) / 2)) : m, look = (tall, psm) => closer(src, w.x - left, w.y + w.h / 2 - H, w.w + left + right, 2 * H, 2 * tall, psm, [m - left, m - right]), same = (t) => t === w.text || !/\d/.test(t) && t.toLowerCase() === w.text.toLowerCase();
     const seen = [{ t: w.text, s: w.sure }], one = await look(32, "7"), fine = one && same(one.t) && one.s >= 60 && !ODD.test(one.t); if (fine && doubt) continue; if (one) seen.push(one);
     const two = await look(48, "8"); if (fine && two && same(two.t)) continue; if (two) seen.push(two); const three = await look(48, "7"); if (three) seen.push(three);
@@ -245,7 +277,7 @@ const alnum = (t) => t.replace(/[^\p{L}\p{N}]/gu, "").length, weigh = (ls, from 
 async function sliced(src, W, H, say, read) {            // a long screenshot is read piece by piece, so its letters keep their size
   if (H < 2.4 * W || H < 2600) return read(src, W, H, say); const step = Math.round(Math.min(2400, 2 * W)), over = Math.round(step * 0.08), n = Math.max(1, Math.ceil((H - over) / step)), out = [];
   for (let i = 0; i < n; i++) {
-    const y = i * step, h = Math.min(step + over, H - y), g = board(W, h); g.drawImage(src, 0, y, W, h, 0, 0, W, h); say(`Part ${i + 1} of ${n}`);
+    say(`Part ${i + 1} of ${n}`); const y = i * step, h = Math.min(step + over, H - y), g = board(W, h); g.drawImage(src, 0, y, W, h, 0, 0, W, h);
     try { for (const l of await read(g.canvas, W, h, say)) { const m = l.reduce((q, w) => q + w.y + w.h / 2, 0) / l.length; if (i && m < over / 2 || i < n - 1 && m >= step + over / 2) continue; for (const w of l) w.y += y; out.push(l); } } finally { g.canvas.width = g.canvas.height = 0; }      // a line in the overlap is taken once
   }
   return out;
@@ -259,7 +291,7 @@ export async function pageWords(src, W, H, say = () => {}, stay = false, lies = 
       let best = [Math.max(25, weigh(ls) * 1.4), 0]; for (const t of [90, 270, 180]) { const q = readable(src, W, H, 1500, t); try { const n = weigh(await wordsIn(q.canvas, q.canvas.width, q.canvas.height, "6")); if (n > best[0]) best = [n, t]; } finally { q.free(); } }
       if (best[1]) { p.free(); p = readable(src, W, H, 2600, best[1]); ls = await wordsIn(p.canvas, p.canvas.width, p.canvas.height, "6"); }
     }
-    ls = await lookAgain(p.canvas, ls, (i, n) => say(`Checking the numbers, ${i} of ${n}`), shaky);
+    ls = await lookAgain(p.canvas, ls, Object.assign((i, n) => say(`Checking the numbers, ${i} of ${n}`), { still: say.still }), shaky);
     const high = ls.flat().map((w) => w.h).sort((a, b) => a - b), tall = high[high.length >> 1] || 10;
     for (const l of ls) { const gaps = l.slice(1).map((b, i) => b.x - l[i].x - l[i].w), wide = gaps.length > 1 ? [...gaps].sort((a, b) => a - b)[gaps.length >> 1] * 0.55 : 0; for (let i = 0; i < l.length - 1;) { const a = l[i], b = l[i + 1], small = Math.min(a.h, b.h); if (/\p{L}$/u.test(a.text) && /^\p{Ll}/u.test(b.text) && small > 1.25 * tall && b.x - a.x - a.w < Math.min(0.3 * small, Math.max(0.14 * small, wide))) { l.splice(i, 2, { ...a, text: a.text + b.text, w: b.x + b.w - a.x, sure: Math.min(a.sure, b.sure) }); } else i++; } }      // big letters stand wide apart: Com pany is one word
     ls = ls.map((l) => l.filter((w) => w.sure >= (/\d/.test(w.text) ? 30 : 45) && !/^[|_~=\-–—.·•]+$/.test(w.text) || /^[-–—•*]$/.test(w.text) && w === l[0])).filter((l) => { const n = l.reduce((k, w) => k + alnum(w.text), 0), avg = l.reduce((k, w) => k + w.sure, 0) / l.length; return n && avg >= 50 && (l.some((w) => /\d\d|\d[.,]\d/.test(w.text)) || (l.length > 1 ? n / l.length >= 1.7 : n > 1 || avg >= 88)); });      // crumbs of a picture aren't words
@@ -290,15 +322,21 @@ async function oneEvery(src, W, H, say) {
 export const rowText = (l) => l.map((w, i) => (i ? w.far ? "   " : " " : "") + w.text).join("");
 
 // ---------------------------------------------------------------- pages of paper
-let pdf;
+let pdf, pdfs = 0;
 export async function openPdf(f) {                      // -> [the library, the document, close]
-  pdf ??= import(new URL("pdf/pdf.min.mjs", document.baseURI).href).then((m) => { m.GlobalWorkerOptions.workerSrc = new URL("pdf/pdf.worker.min.mjs", document.baseURI).href; return m; }).catch((e) => { pdf = undefined; throw e; });
-  const m = await pdf, task = m.getDocument({ data: await f.arrayBuffer(), useWorkerFetch: false, wasmUrl: new URL("pdf/wasm/", document.baseURI).href, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, verbosity: 0 });
-  try { return [m, await task.promise, () => task.destroy()]; } catch (e) { task.destroy(); throw new Error(e.name === "PasswordException" ? "That PDF has a password. Open it in Files, save a copy without one, and pick that." : "That PDF is damaged or not a PDF."); }
+  for (let go = 1; ; go++) {
+    pdf ??= part("pdf/pdf.min.mjs" + (pdfs ? "?" + pdfs : "")).then((m) => { m.GlobalWorkerOptions.workerSrc = new URL("pdf/pdf.worker.min.mjs" + (pdfs ? "?" + pdfs : ""), document.baseURI).href; return m; }).catch((e) => { pdf = undefined; throw e; });
+    const m = await pdf, task = m.getDocument({ data: await f.arrayBuffer(), useWorkerFetch: false, wasmUrl: new URL("pdf/wasm/", document.baseURI).href, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, verbosity: 0 });
+    try { return [m, await soon(task.promise), () => task.destroy()]; }
+    catch (e) {
+      task.destroy(); if (e.name === "PasswordException") throw new Error("That PDF has a password. Open it in Files, save a copy without one, and pick that."); if (!cut(e) && e.message !== HUNG) throw new Error("That PDF is damaged or not a PDF.");
+      pdf = undefined; pdfs++; if (go === 2 || navigator.onLine === false) throw told(e); await rest(1500);                 // its worker was lost on the way, and a PDF reader that lost it once never asks again: a fresh one does
+    }
+  }
 }
 export async function pagePicture(page, wide, most = MOST) {      // one page of a PDF, drawn
   const v = page.getViewport({ scale: 1 }), big = page.getViewport({ scale: Math.min(4, wide / v.width, Math.sqrt(most / (v.width * v.height))) }), g = board(Math.round(big.width), Math.round(big.height));
-  try { await page.render({ canvas: g.canvas, canvasContext: g, viewport: big }).promise; } catch (e) { g.canvas.width = g.canvas.height = 0; throw e; } return g.canvas;
+  try { await soon(page.render({ canvas: g.canvas, canvasContext: g, viewport: big }).promise); } catch (e) { g.canvas.width = g.canvas.height = 0; throw e; } return g.canvas;
 }
 const letterCount = (ls) => ls.join("").replace(/\s/g, "").length;
 function rowsOf(bits) {                                 // words that stand on one line belong together, whatever order the file keeps them in
@@ -307,19 +345,19 @@ function rowsOf(bits) {                                 // words that stand on o
   return rows.sort((a, b) => a.y - b.y).map((r) => r.bits.sort((a, b) => a.x - b.x).reduce((s, b, i, all) => s + (i && b.x - all[i - 1].end > b.tall * 0.18 && !/\s$/.test(s) ? (b.x - all[i - 1].end > b.tall * 1.6 ? "   " : " ") : "") + b.s, "").trimEnd());
 }
 async function pdfPage(m, page) {                       // -> the lines of one page
-  const v = page.getViewport({ scale: 1 }), t = await page.getTextContent(), across = [], down = [], up = [];
+  const v = page.getViewport({ scale: 1 }), t = await soon(page.getTextContent()), across = [], down = [], up = [];
   for (const it of t.items) {                          // where each piece stands as the page is shown, also when it is stored turned
     if (!it.str?.trim()) continue; const k = m.Util.transform(v.transform, it.transform), tall = Math.hypot(k[2], k[3]) || it.height || 10, wide = (it.width || 0) * (page.userUnit || 1);
     if (Math.abs(k[0]) >= Math.abs(k[1])) across.push({ x: k[4], end: k[4] + wide, y: k[5], tall, s: it.str }); else (k[1] > 0 ? down : up).push({ x: k[1] > 0 ? k[5] : -k[5], end: (k[1] > 0 ? k[5] : -k[5]) + wide, y: k[1] > 0 ? -k[4] : k[4], tall, s: it.str });
   }
   let lines = [...rowsOf(across), ...rowsOf(down), ...rowsOf(up)]; const own = letterCount(lines);
   // a scan, or a scan with only a fax line of real text on top: read it as a picture, and keep whichever gave more
-  if (own < 12 || own < 300 && (await page.getOperatorList()).fnArray.some((x) => [m.OPS.paintImageXObject, m.OPS.paintInlineImageXObject, m.OPS.paintImageMaskXObject, m.OPS.paintImageXObjectRepeat].includes(x))) {
+  if (own < 12 || own < 300 && (await soon(page.getOperatorList())).fnArray.some((x) => [m.OPS.paintImageXObject, m.OPS.paintInlineImageXObject, m.OPS.paintImageMaskXObject, m.OPS.paintImageXObjectRepeat].includes(x))) {
     const c = await pagePicture(page, 1900);
     try { const seen = (await paperWords(c, c.width, c.height)).map(rowText); if (letterCount(seen) > own * 1.3) return seen; } finally { c.width = c.height = 0; }
   }
   const typed = [];                                      // what was filled in on a form, or written on top of the page
-  for (const a of await page.getAnnotations().catch(() => [])) {
+  for (const a of await soon(page.getAnnotations()).catch(() => [])) {
     if (a.hidden || a.noView) continue; const said = a.subtype === "Widget" ? (a.fieldType === "Btn" ? (a.checkBox || a.radioButton ? (a.fieldValue && a.fieldValue !== "Off" && a.fieldValue === (a.exportValue ?? a.buttonValue) ? "[x]" : "") : "") : [a.fieldValue].flat().filter((x) => typeof x === "string").join(", ")) : a.subtype === "FreeText" ? a.contentsObj?.str || "" : ""; if (!said.trim()) continue;
     const k = v.transform, on = (x, y) => [k[0] * x + k[2] * y + k[4], k[1] * x + k[3] * y + k[5]], [x1, y1] = on(a.rect[0], a.rect[1]), [x2, y2] = on(a.rect[2], a.rect[3]), x = Math.min(x1, x2), y = Math.max(y1, y2), high = Math.abs(y1 - y2), ls = said.split(/\r\n?|\n/), tall = Math.min(12, high / ls.length || 12); ls.forEach((s, i) => typed.push({ x, end: x + s.length * tall * 0.5, y: y - (high - tall * ls.length) / 2 - (ls.length - 1 - i) * tall - tall * 0.22, tall, s }));
   }
@@ -333,7 +371,7 @@ export async function readPaper(f, step) {             // -> the lines of a phot
     const [m, doc, close] = await openPdf(f), out = [];
     try {
       for (let n = 1; n <= doc.numPages && !enough; n++) {
-        step(`Reading page ${n} of ${doc.numPages}`); const page = await doc.getPage(n), lines = await pdfPage(m, page);
+        step(`Reading page ${n} of ${doc.numPages}`); const page = await soon(doc.getPage(n)), lines = await pdfPage(m, page);
         if (n > 1) out.push(""); out.push(...lines); page.cleanup();
       }
     } finally { close(); }
@@ -341,7 +379,7 @@ export async function readPaper(f, step) {             // -> the lines of a phot
   }
   step("Reading the picture");
   const url = URL.createObjectURL(f);
-  try { const im = new Image(); im.src = url; await im.decode().catch(() => { throw new Error("This phone can't open that file. Pictures, PDF, Word and text files work."); }); return (await paperWords(im, im.naturalWidth, im.naturalHeight, step)).map(rowText); }
+  try { const im = await openedPic(url, "This phone can't open that file. Pictures, PDF, Word and text files work."); return (await paperWords(im, im.naturalWidth, im.naturalHeight, step)).map(rowText); }
   finally { URL.revokeObjectURL(url); }
 }
 
@@ -350,15 +388,15 @@ let ear, idle, hush;
 const quiet = () => { clearTimeout(idle); ear?.terminate(); ear = undefined; const f = hush; hush = undefined; f?.(new Error("the speech reader was closed")); };
 async function soundOf(file) {                          // -> the sound of a file, one channel, 16,000 points a second
   if (file.size > 4e8) throw new Error("That file is too big for this phone to pull the sound from. Trim it to the voice message first.");
-  const open = (c, raw) => new Promise((yes, no) => { const p = c.decodeAudioData(raw, yes, no); p?.catch?.(no); }); let b, w;
+  const open = (c, raw) => soon(new Promise((yes, no) => { const p = c.decodeAudioData(raw, yes, no); p?.catch?.(no); })); let b, w;
   try { b = await open(new OfflineAudioContext(1, 1, 16000), await file.arrayBuffer()); }      // opened at the low rate right away: a third of the memory
   catch {
     const c = new (window.AudioContext || window.webkitAudioContext)();
-    try { b = await open(c, await file.arrayBuffer()); } catch (e) { throw noRoom(e) ? e : new Error("There's no sound this phone can open in that file."); } finally { c.close?.(); }
+    try { b = await open(c, await file.arrayBuffer()); } catch (e) { throw noRoom(e) || e?.message === HUNG ? e : new Error("There's no sound this phone can open in that file."); } finally { c.close?.(); }
   }
   if (b.duration > 600) throw new Error("That's over ten minutes. Trim it to the voice message first.");
   if (b.sampleRate === 16000) { w = b.getChannelData(0).slice(); for (let c = 1; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < w.length; i++) w[i] += d[i]; } if (b.numberOfChannels > 1) for (let i = 0; i < w.length; i++) w[i] /= b.numberOfChannels; }
-  else { const o = new OfflineAudioContext(1, Math.max(1, Math.ceil(b.duration * 16000)), 16000), s = o.createBufferSource(); s.buffer = b; s.connect(o.destination); s.start(); w = (await o.startRendering()).getChannelData(0); }
+  else { const o = new OfflineAudioContext(1, Math.max(1, Math.ceil(b.duration * 16000)), 16000), s = o.createBufferSource(); s.buffer = b; s.connect(o.destination); s.start(); w = (await soon(o.startRendering())).getChannelData(0); }
   let top = 0; for (const x of w) top = Math.max(top, Math.abs(x));
   if (top < 0.004) throw new Error("That recording is silent. Screen recordings only keep sound that played out loud, not a call.");
   if (top < 0.5) for (let i = 0; i < w.length; i++) w[i] *= 0.7 / top;
@@ -369,12 +407,11 @@ export async function hear(file, step) {                // step(text, done, all)
   const sound = await soundOf(file); let r;
   clearTimeout(idle); step("Getting the speech reader ready");
   try {
-    for (let go = 1; ; go++) {
+    for (let tight = 0, lost = 0; ;) {
       try { r = await listen(sound.slice(), step); break; }
       catch (e) {
-        if (!noRoom(e)) throw e;
-        quiet(); if (go === 3) throw e;
-        step("Making room for the speech reader"); await letGo(); await rest(go * 1500);
+        quiet(); const room = noRoom(e); if (room ? ++tight === 3 : ++lost === 2 || navigator.onLine === false || !cut(e)) throw told(e);
+        step(room ? "Making room for the speech reader" : "The download was cut off. Once more"); if (room) await letGo(); await rest((tight + lost) * 1500);
       }
     }
   } finally { clearTimeout(idle); idle = setTimeout(quiet, 90000); }      // it takes the most memory of all, so it doesn't stay open for nothing
@@ -383,17 +420,18 @@ export async function hear(file, step) {                // step(text, done, all)
   return parts;
 }
 function listen(sound, step) {
-  const got = {}, me = ear ??= new Worker(new URL("voice/voice.js", document.baseURI), { type: "module" });
+  const got = {}, me = ear ??= new Worker(new URL("voice/voice.js", document.baseURI), { type: "module" }), most = 300000 + sound.length / 4;      // five minutes and four times as long as the recording
   return new Promise((yes, no) => {
-    const end = (f) => (x) => { if (hush === stop_) hush = undefined; f(x); }, stop_ = end(no); hush = stop_;
+    const a = alarm(() => most, () => { stop_(new Error(HUNG)); if (ear === me) quiet(); }), end = (f) => (x) => { a.off(); if (hush === stop_) hush = undefined; f(x); }, stop_ = end(no); hush = stop_;
     me.onerror = (e) => { if (ear === me) { ear = undefined; me.terminate(); } stop_(new Error(e.message ? "The speech reader stopped: " + e.message : "The speech reader could not start.")); };
     me.onmessage = ({ data: d }) => {
+      a.heard();
       if (d.ok) return end(yes)(d.ok);
-      if (d.bad) return stop_(new Error(!noRoom({ message: d.bad }) && navigator.onLine === false ? "You're offline and the speech reader isn't saved yet. Connect once first." : "The speech reader stopped: " + d.bad));
+      if (d.bad) return stop_(new Error("The speech reader stopped: " + d.bad));
       if (d.p.reading) return step("Listening");
       got[d.p.file] = d.p;
-      const a = Object.values(got).reduce((n, x) => n + x.got, 0), z = Object.values(got).reduce((n, x) => n + x.all, 0);
-      step(`Downloading the speech reader, ${Math.round(a / 1e6)} of ${Math.round(z / 1e6)} MB`, a, z);
+      const so = Object.values(got).reduce((n, x) => n + x.got, 0), z = Object.values(got).reduce((n, x) => n + x.all, 0);
+      step(`Downloading the speech reader, ${Math.round(so / 1e6)} of ${Math.round(z / 1e6)} MB`, so, z);
     };
     me.postMessage({ id: 1, sound }, [sound.buffer]);
   });

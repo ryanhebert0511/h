@@ -6,7 +6,7 @@
   --late: light-dark(#a3182d, #ffa3ae); --soon: light-dark(#7a4a00, #f3c67a); --good: light-dark(#17664a, #8fd6b5); --you: light-dark(#3a45ab, #7f8cf0); --them: light-dark(#c93a63, #d9627f); --bubble: light-dark(#e6ece8, #2e4138); --mark: light-dark(#ffe27a, #7a6210); --scale: 1; }
 :root[data-theme="light"] { color-scheme: light; } :root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; font-size: calc(17px * var(--scale)); scroll-padding: 5rem 0 6rem; }
+html { -webkit-text-size-adjust: 100%; font-size: calc(17px * var(--scale)); scroll-padding: 5rem 0 6rem; overflow-anchor: none; }
 body { margin: 0; background: var(--desk); color: var(--ink); font: 400 1rem/1.42 Franklin, "Franklin Gothic Book", "Helvetica Neue", Arial, sans-serif; font-optical-sizing: auto; overflow-wrap: break-word; }
 [hidden] { display: none !important; }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; } ul, ol { padding: 0; list-style: none; }
@@ -17,6 +17,8 @@ a { color: var(--carbon); text-underline-offset: 0.18em; } small, .soft { color:
 .i { width: 1.35em; height: 1.35em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; } .skip { position: absolute; left: -99rem; } .skip:focus { left: 1rem; top: 1rem; z-index: 9; background: var(--sheet); padding: 0.6rem; }
 :focus-visible { outline: 3px solid var(--carbon); outline-offset: 2px; border-radius: 4px; } main:focus { outline: none; }
+
+.slow { visibility: hidden; animation: shown 0s 8s forwards !important; } @keyframes shown { to { visibility: visible; } }      /* in the page before its code is here: seen only when that takes long */
 
 /* ---- the page and its tabs */
 #stage { max-width: 44rem; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 1.1rem) 1rem calc(env(safe-area-inset-bottom) + 6.2rem); }

@@ -8,7 +8,7 @@ const made = (b, type) => new Response(b, { headers: { "content-type": type || "
 async function fetched(f, sum) {                       // -> the file, exactly as it was published, or an error
   for (let go = 1; ; go++) {
     try {
-      const r = await fetch(`${full(f)}?v=@@BUILD@@${go > 1 ? "." + go : ""}`, { cache: "reload" }); if (!r.ok) throw new Error(`${f} answered ${r.status}`);
+      const r = await fetch(`${full(f)}?v=@@BUILD@@${go > 1 ? "." + go : ""}`, { cache: "no-store" }); if (!r.ok) throw new Error(`${f} answered ${r.status}`);
       const b = await r.arrayBuffer(); if (await print(b) !== sum) throw new Error(`${f} arrived changed`);
       return made(b, r.headers.get("content-type"));
     } catch (e) { if (go === 3) throw e; await rest(go * 800); }

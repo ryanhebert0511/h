@@ -1,7 +1,7 @@
 // Bills, letters and other pages: what each one is, what it asks for and by when. And photos of pages made into one searchable PDF.
-import { $, h, icon, low, plural, local, today, dayDiff, dayName, when, toast, hand, sheet, btn, link, field, empty } from "./core.js";
+import { $, h, icon, low, plural, local, today, dayDiff, dayName, when, toast, hand, sheet, btn, link, field, empty, stayOn } from "./core.js";
 import { S, LOOK, fileData, saveMine, changed, saveFiles } from "./state.js";
-import { pageWords, getReady, blobOf } from "./engine.js";
+import { pageWords, getReady, blobOf, openedPic } from "./engine.js";
 import { upright, evened, cutsOf } from "./ruled.js";
 import { top, to, pick, ics, back } from "./views.js";
 import { Pdf, scanPage } from "./pdf.js";
@@ -45,17 +45,17 @@ export function paperFacts(f) {                        // the box on top of one 
 }
 
 // ---------------------------------------------------------------- photos of pages -> one PDF that can be searched
-let shots = [], making = false; const said = h("p", { class: "soft", role: "status", style: "margin-top:0.7rem" });
+let shots = [], making = false, called = ""; const said = h("p", { class: "soft", role: "status", style: "margin-top:0.7rem" });
 export const addShots = (files) => { for (const f of files) shots.push({ f, url: URL.createObjectURL(f) }); };
 export function scanTool() {
-  const grey = h("input", { type: "checkbox", role: "switch", checked: !!LOOK.get().grey, onchange: (e) => LOOK.set({ grey: e.target.checked }) }), name = h("input", { type: "text", value: `Scan ${local().slice(0, 10)}`, autocomplete: "off" }), redraw = () => changed("view");
+  const grey = h("input", { type: "checkbox", role: "switch", checked: !!LOOK.get().grey, onchange: (e) => LOOK.set({ grey: e.target.checked }) }), name = h("input", { type: "text", value: called ||= `Scan ${local().slice(0, 10)}`, autocomplete: "off", oninput: (e) => { called = e.target.value; } }), redraw = () => changed("tool/scan");
   const run = async () => {
-    if (making) return; making = true; redraw(); const pages = shots.slice(), pdf = new Pdf(name.value.trim() || "Scan"); let words = 0, sheets = 0;
+    if (making) return; const sleep = stayOn(); making = true; redraw(); const pages = shots.slice(), pdf = new Pdf(called.trim() || "Scan"); let words = 0, sheets = 0;
     try {
       said.textContent = "Getting the reader ready"; await getReady();
       for (const [i, s] of pages.entries()) {
         said.textContent = `Reading page ${i + 1} of ${pages.length}`;
-        const im = new Image(); im.src = s.url; await im.decode().catch(() => { throw new Error(`${s.f.name || "a picture"} can't be opened on this phone`); });
+        const im = await openedPic(s.url, `${s.f.name || "a picture"} can't be opened on this phone`);
         const cuts = cutsOf(im, im.naturalWidth, im.naturalHeight); for (const [from, tall] of cuts) {      // a long screenshot becomes several pages
         const k = Math.min(1, 2200 / Math.max(im.naturalWidth, tall)), w = Math.max(1, Math.round(im.naturalWidth * k)), H = Math.max(1, Math.round(tall * k)), c0 = document.createElement("canvas"); c0.width = w; c0.height = H; const g = c0.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, H); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, from, im.naturalWidth, tall, 0, 0, w, H); let c; sheets++;
         try {
@@ -64,11 +64,11 @@ export function scanTool() {
           const blob = await blobOf(c, "image/jpeg", grey.checked ? 0.7 : 0.8); scanPage(pdf, new Uint8Array(await blob.arrayBuffer()), c.width, c.height, lines);
         } finally { c0.width = c0.height = 0; if (c) c.width = c.height = 0; } }
       }
-      said.textContent = `${plural(sheets, "page")}, ${plural(words, "word")} you can search.`; await hand((name.value.trim() || "Scan") + ".pdf", "application/pdf", pdf.done());
-    } catch (x) { said.textContent = "Stopped: " + x.message; } finally { making = false; redraw(); }
+      said.textContent = `${plural(sheets, "page")}, ${plural(words, "word")} you can search.`; await hand((called.trim() || "Scan") + ".pdf", "application/pdf", pdf.done());
+    } catch (x) { said.textContent = "Stopped: " + x.message; } finally { making = false; sleep(); redraw(); }
   };
   const move = (i, n) => { const [s] = shots.splice(i, 1); shots.splice(i + n, 0, s); redraw(); };
   return h("div", {}, btn(shots.length ? "Add more photos" : "Choose photos of the pages", () => $("pages").click(), shots.length ? "" : "main big", "pic"),
-    shots.length ? [h("ol", { class: "rows", id: "shots", style: "margin-top:0.9rem" }, shots.map((s, i) => h("li", {}, h("div", { class: "row shot" }, h("img", { src: s.url, alt: `Page ${i + 1}`, loading: "lazy" }), h("div", {}, h("b", {}, `Page ${i + 1}`), h("p", {}, s.f.name || "photo")), h("div", { class: "acts", style: "margin:0" }, i > 0 && h("button", { "aria-label": `Move page ${i + 1} up`, onclick: () => move(i, -1) }, "Up"), i < shots.length - 1 && h("button", { "aria-label": `Move page ${i + 1} down`, onclick: () => move(i, 1) }, "Down"), h("button", { "aria-label": `Take page ${i + 1} out`, onclick: () => { URL.revokeObjectURL(s.url); shots.splice(i, 1); redraw(); } }, "Out")))))), field("Name of the file", name), h("label", { class: "switch", style: "margin-top:0.6rem" }, h("span", {}, "White paper without shadows, a smaller file"), grey), h("div", { class: "acts grow" }, h("button", { type: "button", class: "main big", disabled: making, onclick: run }, icon("doc"), making ? "Making it" : "Make the PDF"), !making && btn("Clear the pages", () => { shots.forEach((s) => URL.revokeObjectURL(s.url)); shots = []; said.textContent = ""; redraw(); })), said] : null,
+    shots.length ? [h("ol", { class: "rows", id: "shots", style: "margin-top:0.9rem" }, shots.map((s, i) => h("li", {}, h("div", { class: "row shot" }, h("img", { src: s.url, alt: `Page ${i + 1}`, loading: "lazy" }), h("div", {}, h("b", {}, `Page ${i + 1}`), h("p", {}, s.f.name || "photo")), h("div", { class: "acts", style: "margin:0" }, i > 0 && h("button", { "aria-label": `Move page ${i + 1} up`, onclick: () => move(i, -1) }, "Up"), i < shots.length - 1 && h("button", { "aria-label": `Move page ${i + 1} down`, onclick: () => move(i, 1) }, "Down"), h("button", { "aria-label": `Take page ${i + 1} out`, onclick: () => { URL.revokeObjectURL(s.url); shots.splice(i, 1); redraw(); } }, "Out")))))), field("Name of the file", name), h("label", { class: "switch", style: "margin-top:0.6rem" }, h("span", {}, "White paper without shadows, a smaller file"), grey), h("div", { class: "acts grow" }, h("button", { type: "button", class: "main big", disabled: making, onclick: run }, icon("doc"), making ? "Making it" : "Make the PDF"), !making && btn("Clear the pages", () => { shots.forEach((s) => URL.revokeObjectURL(s.url)); shots = []; called = said.textContent = ""; redraw(); })), said] : null,
     h("p", { class: "soft", style: "margin-top:0.8rem" }, "Each page is turned upright and straightened. The words go in invisibly behind it, so you can search the file and copy from it wherever it goes."));
 }
