@@ -1,8 +1,8 @@
 // Small tools for words and days: tidy a text, compare two, count days. They need no reader, so they open at once.
-import { h, copy, toast, btn, field, plural, today, dayDiff, dayName, hand, choose } from "./core.js?v=315f9fa0b3dd";
-import { S, fileData } from "./state.js?v=315f9fa0b3dd";
-import { ui, ics } from "./views.js?v=315f9fa0b3dd";
-import { readPaper } from "./engine.js?v=315f9fa0b3dd";
+import { h, copy, toast, btn, field, plural, today, dayDiff, dayName, hand, choose, awake } from "./core.js?v=9e84d16a818a";
+import { S, fileData, changed } from "./state.js?v=9e84d16a818a";
+import { ui, ics } from "./views.js?v=9e84d16a818a";
+import { readPaper } from "./engine.js?v=9e84d16a818a";
 
 // ---------------------------------------------------------------- tidy a text
 export const TIDY = [["join", "Join broken lines"], ["spaces", "Extra spaces out"], ["quotes", "Straight quotes"], ["dashes", "Long dashes out"], ["emoji", "Emoji out"], ["blank", "Empty lines out"], ["twice", "Repeated lines out"]];
@@ -75,7 +75,7 @@ const wordsOf = (t) => (t.match(/[\p{L}\p{N}]+(?:['’.,-][\p{L}\p{N}]+)*/gu) ||
 export function compareTool() {
   const c = ui.cmp ??= { a: "", b: "", loose: true, all: false }, out = h("div", { id: "diff", role: "status" }), papers = S.files.filter((f) => f.kind === "paper" || f.kind === "voice");
   const side = (k, label) => {
-    const t = h("textarea", { rows: 5, placeholder: "Paste it, or pick a file", "aria-label": label, value: c[k], oninput: () => { c[k] = t.value; } }), line = h("p", { class: "soft", role: "status" }), read = async ([x]) => { try { const got = (await readPaper(x, (s) => { line.textContent = s; })).join("\n").trim(); c[k] = t.value = got; line.textContent = got ? `${x.name}: ${plural(wordsOf(got), "word")}` : `No words were found in ${x.name}`; } catch (er) { line.textContent = er.message; } };
+    const t = h("textarea", { rows: 5, placeholder: "Paste it, or pick a file", "aria-label": label, value: c[k], oninput: () => { c[k] = t.value; } }), line = h("p", { class: "soft", role: "status" }), read = async ([x]) => { try { const got = (await awake(() => readPaper(x, (s) => { line.textContent = s; }))).join("\n").trim(); c[k] = t.value = got; line.textContent = got ? `${x.name}: ${plural(wordsOf(got), "word")}` : `No words were found in ${x.name}`; if (!t.isConnected) changed("tool/compare"); } catch (er) { line.textContent = er.message; } };
     const from = papers.length ? h("select", { "aria-label": `${label}, from what's kept here`, onchange: async (e) => { const r = S.files.find((x) => x.id === e.target.value); if (!r) return; const d = await fileData(r).catch(() => null); c[k] = t.value = d ? (d.lines || d.parts.map((p) => p.text)).join("\n") : ""; line.textContent = r.name; } }, h("option", { value: "" }, "From what's kept here"), papers.map((r) => h("option", { value: r.id }, r.name))) : null;
     return h("div", { class: "box" }, h("h2", {}, label), t, h("div", { class: "acts grow" }, btn("Pick a file", () => choose("application/pdf,.pdf,.docx,.txt,.md,image/*", read), "", "doc"), from), line);
   };

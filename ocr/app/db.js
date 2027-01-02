@@ -17,7 +17,11 @@ async function run(mode, f) {
     let why;
     try {
       const b = await connect();
-      return await new Promise((yes, no) => { const t = b.transaction("kv", mode), r = f(t.objectStore("kv"), (e) => { why = e; t.abort(); }); t.oncomplete = () => yes(r?.result); t.onerror = t.onabort = () => no(why || t.error || new Error("the browser did not save it")); });
+      return await new Promise((yes, no) => {
+        const t = b.transaction("kv", mode), r = f(t.objectStore("kv"), (e) => { why = e; t.abort(); }); let s = 0;
+        const late = mode === "readonly" ? setInterval(() => { if (!document.hidden && ++s > 15) end(no, named("Slow", "the phone's storage did not answer")); }, 1000) : 0, end = (g, x) => { clearInterval(late); g(x); };      // a question that is never answered is asked again, on a new line
+        t.oncomplete = () => end(yes, r?.result); t.onerror = t.onabort = () => end(no, why || t.error || new Error("the browser did not save it"));
+      });
     } catch (e) { if (["Moved", "Stale"].includes(e.name) || full(e) || go === 3) throw e; drop(); await rest(go * 250); }
   }
 }

@@ -1,11 +1,11 @@
 // The front page: what this is, a small working demonstration, things to try at once, and a way to every screen.
-import { $, h, icon, btn, link, plural, copy, toast, today, size } from "./core.js?v=315f9fa0b3dd";
-import { S } from "./state.js?v=315f9fa0b3dd";
-import { top, to, go, pick, ui } from "./views.js?v=315f9fa0b3dd";
-import { GUIDE, GROUPS } from "./guide.js?v=315f9fa0b3dd";
-import { home, phone, setup, start as install } from "./setup.js?v=315f9fa0b3dd";
-import { counted, offDay, nextWorkday, letters } from "./words.js?v=315f9fa0b3dd";
-import { startDemo } from "./more.js?v=315f9fa0b3dd";
+import { $, h, icon, btn, link, plural, copy, toast, today, size, codes } from "./core.js?v=9e84d16a818a";
+import { S } from "./state.js?v=9e84d16a818a";
+import { top, to, go, pick, ui } from "./views.js?v=9e84d16a818a";
+import { GUIDE, GROUPS } from "./guide.js?v=9e84d16a818a";
+import { home, phone, setup, start as install } from "./setup.js?v=9e84d16a818a";
+import { counted, offDay, nextWorkday, letters } from "./words.js?v=9e84d16a818a";
+import { startDemo } from "./more.js?v=9e84d16a818a";
 
 // ---------------------------------------------------------------- a chat is read, and a slip comes out of it
 function scene() {
@@ -24,7 +24,7 @@ function tryNow() {
   }
   function code() {
     const t = h("input", { type: "text", value: "https://ryanhebert0511.github.io/h/ocr/", "aria-label": "What the code should say", autocomplete: "off", autocapitalize: "none", spellcheck: "false", oninput: () => { clearTimeout(t.w); t.w = setTimeout(draw, 200); } }), c = h("canvas", { class: "tryqr", role: "img", "aria-label": "The QR code" });
-    const draw = async () => { try { const { draw: make } = await import("./qr.js?v=315f9fa0b3dd"), m = make(t.value || " "), s = Math.max(2, Math.floor(400 / (m.length + 8))), W = (m.length + 8) * s; c.width = c.height = W; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, W); g.fillStyle = "#18203a"; m.forEach((r, y) => r.forEach((on, x) => { if (on) g.fillRect((x + 4) * s, (y + 4) * s, s, s); })); } catch { toast("That's too long for one code"); } }; draw();
+    const draw = async () => { try { const { draw: make } = await codes(), m = make(t.value || " "), s = Math.max(2, Math.floor(400 / (m.length + 8))), W = (m.length + 8) * s; c.width = c.height = W; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, W); g.fillStyle = "#18203a"; m.forEach((r, y) => r.forEach((on, x) => { if (on) g.fillRect((x + 4) * s, (y + 4) * s, s, s); })); } catch (e) { toast(e.signal ? e.message : "That's too long for one code"); } }; draw();
     return [t, c, h("p", {}, link("Wi-Fi codes, contact codes, and what a code really says", to("tool", "qr"), ""))];
   }
   function count() {

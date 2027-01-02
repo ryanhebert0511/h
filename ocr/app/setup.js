@@ -1,10 +1,10 @@
 // Puts everything on the phone: the three tools in a-Shell, the icon, and the readers for use with no signal. One tap starts it; the page does the rest by itself.
-import { $, h, icon, toast, sheet, btn, link, copy, size, local, when, plural, stayOn } from "./core.js?v=315f9fa0b3dd";
-import * as db from "./db.js?v=315f9fa0b3dd";
-import { S, changed } from "./state.js?v=315f9fa0b3dd";
-import { getReady, python, wordsIn } from "./engine.js?v=315f9fa0b3dd";
-import { sha256 } from "./sha.js?v=315f9fa0b3dd";
-import { top } from "./views.js?v=315f9fa0b3dd";
+import { $, h, icon, toast, sheet, btn, link, copy, size, local, when, plural, stayOn } from "./core.js?v=9e84d16a818a";
+import * as db from "./db.js?v=9e84d16a818a";
+import { S, changed } from "./state.js?v=9e84d16a818a";
+import { ask, getReady, wordsIn } from "./engine.js?v=9e84d16a818a";
+import { sha256 } from "./sha.js?v=9e84d16a818a";
+import { top } from "./views.js?v=9e84d16a818a";
 
 const page = () => new URL("./", document.baseURI).href, rest = (ms) => new Promise((k) => setTimeout(k, ms));
 const LIVE = "https://ryanhebert0511.github.io/h/ocr/", from = () => /^https:\/\/[^/]+\.github\.io\//.test(page()) ? page() : LIVE;
@@ -20,7 +20,7 @@ const note = (v) => { try { localStorage.setItem(KEY, JSON.stringify({ ...setup(
 
 // ---------------------------------------------------------------- the readers: every big file, checked against its fingerprint
 const P = { on: false, got: 0, all: 0, why: "", stop: null };
-const list = async () => (await fetch("parts.json?v=315f9fa0b3dd")).json();
+const list = async () => (await fetch("parts.json?v=9e84d16a818a")).json();
 const can = (...b) => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, ...b])); } catch { return false; } };
 const CORE = () => can(15, 1, 13, 0, 65, 1, 253, 15, 65, 2, 253, 15, 253, 128, 2, 11) ? "core-relaxedsimd-lstm" : can(10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11) ? "core-simd-lstm" : "core-lstm";      // the one of its three forms this phone will ask for
 const shown = () => new Promise((yes) => { if (!document.hidden) return yes(); const f = () => { if (!document.hidden) { document.removeEventListener("visibilitychange", f); yes(); } }; document.addEventListener("visibilitychange", f); });
@@ -33,7 +33,7 @@ async function parts(signal) {
     if (!had || await sha256(await had.blob()) !== sum) for (let go = 1; ; go++) {
       await shown(); while (S.busy) await rest(500);      // it waits while the page is out of sight, and while something is being read
       try {
-        const r = await fetch(`${f}?part=${sum.slice(0, 12)}${go > 1 ? "." + go : ""}`, { signal, cache: go > 1 ? "reload" : "default" }); if (!r.ok) throw new Error(`the site answered ${r.status}`);
+        const r = await fetch(`${f}?part=${sum.slice(0, 12)}${go > 1 ? "." + go : ""}`, { signal, cache: "no-store" }); if (!r.ok) throw new Error(`the site answered ${r.status}`);
         const bits = [], read = r.body?.getReader(); if (read) for (let x; !(x = await read.read()).done;) { bits.push(x.value); P.got += x.value.length; tell(); } else bits.push(await r.arrayBuffer());
         const b = new Blob(bits, { type: r.headers.get("content-type") || "application/octet-stream" }); if (await sha256(b) !== sum) throw new Error("a part arrived broken");
         await c.put(key, new Response(b, { headers: { "content-type": b.type, "content-length": String(b.size) } })); break;
@@ -44,7 +44,7 @@ async function parts(signal) {
   return [want.length, lib];
 }
 export async function readsLetters() {                 // the quickest honest test: a line drawn here, read by the reader
-  await getReady(); S.ready ||= await python("ready"); const c = document.createElement("canvas"); c.width = 620; c.height = 120; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 620, 120); g.fillStyle = "#111"; g.font = "44px Arial, sans-serif"; g.fillText("Dinner Friday at seven", 24, 76);
+  S.ready ||= await ask("ready"); await getReady(); const c = document.createElement("canvas"); c.width = 620; c.height = 120; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 620, 120); g.fillStyle = "#111"; g.font = "44px Arial, sans-serif"; g.fillText("Dinner Friday at seven", 24, 76);
   const w = (await wordsIn(c, 620, 120, "6")).flat().map((x) => x.text).join(" "); c.width = 0; if (!/dinner friday at seven/i.test(w)) throw new Error("it read: " + (w || "nothing")); return w;
 }
 let running;

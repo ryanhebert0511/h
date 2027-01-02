@@ -1,5 +1,5 @@
 // Small charts drawn as SVG: two people as two colours, one colour for plain amounts, and a table behind every one.
-import { h } from "./core.js?v=315f9fa0b3dd";
+import { h } from "./core.js?v=9e84d16a818a";
 const NS = "http://www.w3.org/2000/svg", svg = (t, a = {}, ...k) => { const n = document.createElementNS(NS, t); for (const [x, v] of Object.entries(a)) n.setAttribute(x, v); n.append(...k); return n; };
 const nice = (m) => { if (m <= 4) return Math.max(1, m); const p = 10 ** Math.floor(Math.log10(m)); return [1, 2, 4, 5, 10].map((x) => x * p).find((x) => x >= m); };
 const COLOR = ["var(--you)", "var(--them)"], num = (n) => n.toLocaleString("en-US");

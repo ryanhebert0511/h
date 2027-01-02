@@ -1,6 +1,6 @@
 {
-"build": "315f9fa0b3dd",
-"version": "4.2.0",
+"build": "9e84d16a818a",
+"version": "4.2.1",
 "lib": "8eefac759bc2",
 "parts": {
 "lib/eng.traineddata.gz": [

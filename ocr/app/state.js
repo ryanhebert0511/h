@@ -1,13 +1,13 @@
 // Everything the page knows: the files it kept, what they add up to, and what you changed by hand.
-import * as db from "./db.js?v=315f9fa0b3dd";
-import { python, getReady, readVideo, readPicture, isVideo, isChatFile, isPaper, isSound, hear, readPaper, stopped, freshStart, stop, turn, letGo, noRoom, broken } from "./engine.js?v=315f9fa0b3dd";
-import { local, low, today, dayDiff, plural, toast, dated, stayOn } from "./core.js?v=315f9fa0b3dd";
-import { facts } from "./papers.js?v=315f9fa0b3dd";
-import { sha256 } from "./sha.js?v=315f9fa0b3dd";
+import * as db from "./db.js?v=9e84d16a818a";
+import { python, getReady, readVideo, readPicture, isVideo, isChatFile, isPaper, isSound, hear, readPaper, stopped, freshStart, stop, turn, letGo, noRoom, broken, openedPic } from "./engine.js?v=9e84d16a818a";
+import { local, low, today, dayDiff, plural, toast, dated, stayOn } from "./core.js?v=9e84d16a818a";
+import { facts } from "./papers.js?v=9e84d16a818a";
+import { sha256 } from "./sha.js?v=9e84d16a818a";
 
 const J = JSON.stringify;
 export const S = { files: [], last: null, mine: null, demo: false, busy: false, adding: false, problems: [], ready: "", lib: {}, era: 0, later: [], cut: 0, shut: "" };      // lib: a new object each time the whole library is another one
-const fresh = () => ({ meta: {}, done: {}, fixes: [], aliases: {}, carried: [], plans: [], events: [], prefs: {}, known: null, news: {} });
+const fresh = () => ({ meta: {}, done: {}, fixes: [], aliases: {}, carried: [], plans: [], events: [], prefs: {}, known: null, news: {}, drafts: {} });      // drafts: timeline notes you started and didn't save yet
 S.mine = fresh();
 const flat = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 const tidy = (m) => { const f = fresh(), o = { ...f, ...(flat(m) ? m : {}) }; for (const k in f) if (f[k] !== null && (!o[k] || typeof o[k] !== "object" || Array.isArray(o[k]) !== Array.isArray(f[k]))) o[k] = f[k]; return o; };
@@ -49,6 +49,8 @@ async function write(make, gone = []) {
 const save = async (make, gone) => { if (aside) return true; try { return await write(make, gone); } catch (e) { toast(db.full(e) ? "This phone is out of room, so that wasn't kept" : "That wasn't kept: " + e.message); return false; } };
 const MINE = { mine: () => J(own().mine) }, FILES = { files: () => strip(own().files) }, WRONG = { problems: () => J(own().problems) };
 export const saveMine = () => save(MINE);
+let jotting = 0;                                        // what you are typing is kept as you go: an iPhone may close the page at any moment
+export const jotted = () => { if (jotting) { clearTimeout(jotting); jotting = 0; saveMine(); } }, jot = () => { clearTimeout(jotting); jotting = setTimeout(jotted, 300); };
 export const saveFiles = () => save(FILES);
 let catching;
 export function catchUp() {                             // takes in what another tab, or the same page opened twice, wrote
@@ -105,18 +107,17 @@ let has = new Set(), hasTurn = -1, giving;              // the files Python hold
 const fileText = async (f) => f.text ?? loose.get(f.id) ?? await db.text("file:" + f.id);
 export const fileData = async (f) => { const t = await fileText(f); return t ? JSON.parse(t) : null; };
 function handOver() {                                   // makes Python hold exactly the files of the list, once, however many ask for it
-  return giving ??= (async () => {
-    try {
-      for (;;) {
-        await getReady(); S.ready ||= await python("ready");
-        if (hasTurn !== turn) { const t = turn; await python("clear"); if (t === turn) { hasTurn = t; has = new Set(); } continue; }
-        const want = S.files.filter(counts), ids = new Set(want.map((f) => f.id)), out = [...has].find((x) => !ids.has(x)), add = want.find((f) => !has.has(f.id));
-        if (out) { await python("drop", [out]); has.delete(out); }
-        else if (add) { const t = turn, text = await fileText(add).catch(() => null); if (text) await python("keep", [add.id, text]); if (t === turn && hasTurn === t) has.add(add.id); }
-        else return;
-      }
-    } finally { giving = undefined; }
-  })();
+  const give = async () => {
+    for (;;) {
+      await getReady(); S.ready ||= await python("ready");
+      if (hasTurn !== turn) { const t = turn; await python("clear"); if (t === turn) { hasTurn = t; has = new Set(); } continue; }
+      const want = S.files.filter(counts), ids = new Set(want.map((f) => f.id)), out = [...has].find((x) => !ids.has(x)), add = want.find((f) => !has.has(f.id));
+      if (out) { await python("drop", [out]); has.delete(out); }
+      else if (add) { const t = turn, text = await fileText(add).catch(() => null); if (text) await python("keep", [add.id, text]); if (t === turn && hasTurn === t) has.add(add.id); }
+      else return;
+    }
+  };
+  return giving ??= (async () => { try { await give().catch((e) => { if (!broken(e)) throw e; return give(); }); } finally { giving = undefined; } })();      // the reader was closed or got stuck meanwhile: once more
 }
 const list = (t) => String(t || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
 export const waitKey = (i) => `${i.pk}|${i.last}`;
@@ -149,13 +150,13 @@ export function redo(say = "") {                       // after a change by hand
 
 // ---------------------------------------------------------------- reading files
 async function small(f) {                              // a light copy of a screenshot, only when the setting asks for it
-  try { const im = new Image(), url = URL.createObjectURL(f); im.src = url; await im.decode(); const k = Math.min(1, 720 / im.naturalWidth), c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); const d = c.toDataURL("image/jpeg", 0.68); c.width = c.height = 0; return d.length > 200 ? d : ""; } catch { return ""; }
+  try { const url = URL.createObjectURL(f), im = await openedPic(url), k = Math.min(1, 720 / im.naturalWidth), c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); const d = c.toDataURL("image/jpeg", 0.68); c.width = c.height = 0; return d.length > 200 ? d : ""; } catch { return ""; }
 }
 export const isPic = (f) => !!f && (f.type?.startsWith("image/") || /\.(png|jpe?g|heic|webp)$/i.test(f.name || ""));
 export async function pictureOf(rec) { const f = held.get(rec.id); if (f instanceof Blob && isPic(f)) return URL.createObjectURL(f); return S.demo ? "" : await db.get("pic:" + rec.id, "").catch(() => ""); }
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const held = new Map();                         // the files themselves, only until the page is closed
-const group = (kind) => kind === "video" ? "chat" : kind, reason = (e) => noRoom(e) ? "the phone ran out of memory for it. Close other tabs, reload this page and add it again. Everything you have is kept" : db.full(e) ? "there is no room left on this phone to keep it. Free some space, then add it again" : String(e?.message || e || "could not be opened");
+const group = (kind) => kind === "video" ? "chat" : kind, reason = (e) => broken(e) ? "the reader stopped twice while it read this one. Reload this page and add it again. Everything you have is kept" : noRoom(e) ? "the phone ran out of memory for it. Close other tabs, reload this page and add it again. Everything you have is kept" : db.full(e) ? "there is no room left on this phone to keep it. Free some space, then add it again" : String(e?.message || e || "could not be opened");
 export async function read(files, words = "", show = {}) {
   if (S.busy || !(files.length || words)) return null;
   if (S.demo) leaveDemo();
@@ -208,7 +209,7 @@ export async function read(files, words = "", show = {}) {
       line(`Reading ${i + 1} of ${files.length}`); await mark();
       for (let go = 1; ; go++) {
         try { await file(f, names[i]); break; }
-        catch (e) { if (gone()) break; if (noRoom(e) || broken(e)) { await letGo(true); if (go === 1) { line("Making room, then once more"); continue; } } S.problems.push({ file: names[i], why: reason(e) }); break; }      // the other readers are closed and this file gets one more try by itself
+        catch (e) { if (gone()) break; if (noRoom(e) || broken(e)) { await letGo(true); if (go === 1) { line(noRoom(e) ? "Making room, then once more" : "The reader got stuck. Once more"); continue; } } S.problems.push({ file: names[i], why: reason(e) }); break; }      // the other readers are closed and this file gets one more try by itself
       }
       at = i + 1; bar(i + 1, files.length);
     }
@@ -233,7 +234,9 @@ export const keysOf = (p) => p ? p.keys : [];
 export const personId = (p) => p.keys[0];
 export const personBy = (k) => S.last?.people.find((p) => p.keys.includes(k)) || null;
 export const metaOf = (p) => { for (const k of keysOf(p)) if (S.mine.meta[k]) return S.mine.meta[k]; return {}; };
-export function setMeta(p, v) { if (!p) return; const k = keysOf(p).find((x) => S.mine.meta[x]) || p.keys[0]; S.mine.meta[k] = { ...S.mine.meta[k], ...v }; saveMine(); changed("meta"); }
+const putMeta = (p, v) => { const k = keysOf(p).find((x) => S.mine.meta[x]) || p.keys[0]; S.mine.meta[k] = { ...S.mine.meta[k], ...v }; };
+export function setMeta(p, v) { if (!p) return; putMeta(p, v); saveMine(); changed("meta"); }
+export function jotMeta(p, v) { if (!p) return; putMeta(p, v); jot(); }      // the same without drawing the screen anew
 export const daysOf = (i) => i.since ? Math.max(0, dayDiff(today(), i.since)) : i.days;
 export function waiting() {
   const m = S.mine, now = local(), out = { list: [], later: [], done: [] };
@@ -316,9 +319,9 @@ export async function restore(b) {
     const to = label(f.name, [...S.files, ...came]); if (to !== f.name) { retold(d, f.name, to); f.name = to; }
     came.push(f); ids.add(f.id); if (print) prints.add(print); const t = J(d), p = b.pics?.[f.id]; add["file:" + f.id] = () => t; if (typeof p === "string" && p.startsWith("data:image/")) add["pic:" + f.id] = () => J(p); else delete f.pic;
   }
-  const m = tidy(b.mine), o = S.mine, key = (x) => J({ ...x, id: 0 });
+  const m = tidy(b.mine), o = S.mine, key = (x) => J({ ...x, id: 0 }), both = (x = {}, y = {}) => ({ ...x, ...Object.fromEntries(Object.entries(y).map(([k, v]) => [k, flat(v) && flat(x[k]) ? { ...x[k], ...v } : v])) });      // what you know about a person from both, and what is here wins
   S.files = order([...S.files, ...came]);
-  S.mine = { ...m, ...o, meta: { ...m.meta, ...o.meta }, done: { ...m.done, ...o.done }, aliases: { ...m.aliases, ...o.aliases }, papers: { ...m.papers, ...o.papers }, lines: [...new Set([...(m.lines || []), ...(o.lines || [])])], hidden: [...new Set([...(m.hidden || []), ...(o.hidden || [])])], prefs: { ...m.prefs, ...Object.fromEntries(Object.entries(o.prefs).filter(([, v]) => v)) },
+  S.mine = { ...m, ...o, meta: both(m.meta, o.meta), done: { ...m.done, ...o.done }, aliases: { ...m.aliases, ...o.aliases }, papers: both(m.papers, o.papers), drafts: { ...m.drafts, ...o.drafts }, lines: [...new Set([...(m.lines || []), ...(o.lines || [])])], hidden: [...new Set([...(m.hidden || []), ...(o.hidden || [])])], prefs: { ...m.prefs, ...Object.fromEntries(Object.entries(o.prefs).filter(([, v]) => v)) },
     fixes: [...m.fixes, ...o.fixes.filter((x) => !m.fixes.some((y) => key(x) === key(y)))], plans: [...m.plans, ...o.plans.filter((x) => !m.plans.some((y) => y.id === x.id))], events: [...m.events.filter((x) => !o.events.some((y) => y.id === x.id)), ...o.events], carried: [...o.carried, ...m.carried.filter((x) => !o.carried.some((y) => y.name === x.name && y.app === x.app))], known: o.known || m.known, news: o.news };
   try { await write({ ...add, ...FILES, ...MINE }); } catch (e) { const no = new Set(came.map((f) => f.id)); S.files = S.files.filter((f) => !no.has(f.id)); S.mine = o; changed("files"); throw new Error(db.full(e) ? "There is no room left on this phone for that backup. Nothing was changed." : "Nothing was restored: " + e.message); }
   S.adding = true; changed("busy");
@@ -326,7 +329,7 @@ export async function restore(b) {
   return came.length;
 }
 export async function forgetAll() {                   // throws when the phone would not let go of it
-  S.era++; tour++; clearTimeout(due); stop(); aside = null; held.clear(); loose.clear(); was = { files: "[]", mine: J(fresh()) };
+  S.era++; tour++; clearTimeout(due); clearTimeout(jotting); jotting = 0; stop(); aside = null; held.clear(); loose.clear(); was = { files: "[]", mine: J(fresh()) };
   Object.assign(S, { files: [], last: null, mine: fresh(), problems: [], demo: false, busy: false, adding: false, lib: {}, later: [], cut: 0, stale: false }); asked.splice(0).forEach((f) => f()); letGo(true).catch(() => {});
   try { Object.keys(localStorage).filter((k) => k.startsWith("ocrplus.")).forEach((k) => localStorage.removeItem(k)); } catch { /* nothing kept */ }
   changed("busy"); changed("last"); await db.wipe();

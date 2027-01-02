@@ -2,13 +2,16 @@
 import { loadPyodide } from "./lib/pyodide.mjs";
 
 let py, web;
+// When a part of it can't be fetched, or its engine finds no room in memory, Pyodide only writes a note to the console and then never answers. Here that becomes an answer.
+let lost; const failed = new Promise((_, no) => { lost = no; }); failed.catch(() => {});
+const heed = (o, f) => { const was = o[f]; if (was) o[f] = function (...a) { return was.apply(this, a).catch((e) => { lost(e); throw e; }); }; }, get = self.fetch;
+self.fetch = async (...a) => { const r = await get(...a); if (!r.ok) throw new Error(`a part of the reader did not load (${r.status})`); return r; };
+heed(self, "fetch"); heed(Response.prototype, "arrayBuffer"); heed(WebAssembly, "instantiate"); heed(WebAssembly, "instantiateStreaming");
 const ready = (async () => {
   const [p, ...files] = await Promise.all([
-    loadPyodide({ indexURL: new URL("./lib/", self.location.href).href }),
+    Promise.race([loadPyodide({ indexURL: new URL("./lib/", self.location.href).href }), failed]),
     ...["ocr_plus.py", "web.py"].map(async (f) => {
-      const r = await fetch(f + "?v=315f9fa0b3dd");
-      if (!r.ok) throw new Error(f + " did not load");
-      return r.text();
+      return (await fetch(f + "?v=9e84d16a818a")).text();
     }),
   ]);
   py = p;
@@ -16,6 +19,9 @@ const ready = (async () => {
   py.FS.writeFile("/home/pyodide/web.py", files[1]);
   web = py.pyimport("web");
   web.begin();
+  // while it works through something big, Python says now and then that it is still there: each time it tidies its memory, at most once a second
+  let last = 0; self.sign = () => { const t = Date.now(); if (t - last > 1000) { last = t; self.postMessage({}); } };
+  py.runPython("import gc, js\ngc.callbacks.append(lambda phase, info: js.sign() if phase == 'start' else None)");
   return py.runPython("import ocr_plus; ocr_plus.VERSION");
 })();
 

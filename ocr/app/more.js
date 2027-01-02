@@ -1,15 +1,15 @@
 // Welcome, Add, Connect, Files, Settings, Backup, Guide and the check.
-import { $, h, icon, low, plural, local, copy, hand, toast, sheet, sure, btn, link, field, empty, marked, when, dayName, size, shutAll } from "./core.js?v=315f9fa0b3dd";
-import * as db from "./db.js?v=315f9fa0b3dd";
-import { S, LOOK, saveMine, changed, redo, remove, everything, restore, forgetAll, summary, demo, waiting, catchUp } from "./state.js?v=315f9fa0b3dd";
-import { getReady, python, readPaper, openVideoWords } from "./engine.js?v=315f9fa0b3dd";
-import { Sheet } from "./pdf.js?v=315f9fa0b3dd";
-import { top, back, pick, to, go, shortApp, ui } from "./views.js?v=315f9fa0b3dd";
-import { GUIDE } from "./guide.js?v=315f9fa0b3dd";
-import { demoLog, demoMore } from "./demo.js?v=315f9fa0b3dd";
-import { home, readsLetters } from "./setup.js?v=315f9fa0b3dd";
-import { startView, places } from "./start.js?v=315f9fa0b3dd";
-import { noteSheet } from "./timeline.js?v=315f9fa0b3dd";
+import { $, h, icon, low, plural, local, copy, hand, toast, sheet, sure, btn, link, field, empty, marked, when, dayName, size, shutAll, codes, stayOn } from "./core.js?v=9e84d16a818a";
+import * as db from "./db.js?v=9e84d16a818a";
+import { S, LOOK, saveMine, changed, redo, remove, everything, restore, forgetAll, summary, demo, waiting, catchUp } from "./state.js?v=9e84d16a818a";
+import { ask, readPaper, openVideoWords } from "./engine.js?v=9e84d16a818a";
+import { Sheet } from "./pdf.js?v=9e84d16a818a";
+import { top, back, pick, to, go, shortApp, ui } from "./views.js?v=9e84d16a818a";
+import { GUIDE } from "./guide.js?v=9e84d16a818a";
+import { demoLog, demoMore } from "./demo.js?v=9e84d16a818a";
+import { home, readsLetters } from "./setup.js?v=9e84d16a818a";
+import { startView, places } from "./start.js?v=9e84d16a818a";
+import { noteSheet } from "./timeline.js?v=9e84d16a818a";
 
 let starting = false;
 export const startDemo = async () => {
@@ -104,7 +104,7 @@ export function backupView() {
     acts.append(once("Set it up", () => db.faceOn(a.value)));
     return [h("p", {}, "Your iPhone makes a passkey for this page and may ask for your face twice. The passcode keeps working, and you need it if the passkey is ever deleted."), field("Your passcode", a), acts];
   });
-  return h("div", {}, top("Backup and passcode"), h("div", { class: "box" }, h("h2", {}, "Backup"), h("p", {}, S.demo ? "These people are made up, so there is nothing to save. Clear them to save your own." : ["Take everything to another phone, or from Safari to the Home Screen app. ", backupAge()]), h("div", { class: "acts grow" }, S.demo ? null : btn("Save a backup", save, "main", "share"), btn("Restore one", () => $("backup").click(), "", "down"))), h("div", { class: "box" }, h("h2", {}, "Passcode"), db.hasLock() ? [h("p", { class: "ok" }, "On. What this page keeps is scrambled."), h("div", { class: "acts" }, btn("Lock now", () => location.reload(), "", "lock"), h("span", { id: "faceslot" }), btn("Turn it off", () => sure("Turn the passcode off?", "Anyone who opens this page on your phone can read what it keeps.", "Turn it off", async () => { try { await db.unlockForGood(); toast("Passcode off"); } catch (x) { toast("Couldn't turn it off: " + x.message); } changed("view"); })))] : [h("p", {}, "Off. Anyone who opens this page on your unlocked phone sees it."), h("div", { class: "acts" }, btn("Set a passcode", lock, "", "lock"))]), h("div", { class: "box" }, h("h2", {}, "Storage"), room, h("div", { class: "acts" }, navigator.storage?.persist && btn("Ask the browser to keep it", async () => toast(await navigator.storage.persist() ? "It will be kept" : "The browser said no. The Home Screen version is the safe one.")), link("Files", to("files")))), h("div", { class: "box" }, h("h2", {}, "Start over"), h("p", {}, "Takes every message, note and setting off this phone. Files in Photos and Files stay."), h("div", { class: "acts" }, btn("Erase everything", () => sure("Erase everything?", "This can't be undone. Save a backup first if you might want it.", "Erase it all", async () => { if (!await erased()) return; applyLook(); toast("Erased"); go("today"); }), "danger", "bin"))));
+  return h("div", {}, top("Backup and passcode"), h("div", { class: "box" }, h("h2", {}, "Backup"), h("p", {}, S.demo ? "These people are made up, so there is nothing to save. Clear them to save your own." : ["Take everything to another phone, or from Safari to the Home Screen app. ", backupAge()]), h("div", { class: "acts grow" }, S.demo ? null : btn("Save a backup", save, "main", "share"), btn("Restore one", () => $("backup").click(), "", "down"))), h("div", { class: "box" }, h("h2", {}, "Passcode"), db.hasLock() ? [h("p", { class: "ok" }, "On. What this page keeps is scrambled."), h("div", { class: "acts" }, btn("Lock now", () => location.reload(), "", "lock"), h("span", { id: "faceslot" }), btn("Turn it off", () => sure("Turn the passcode off?", "Anyone who opens this page on your phone can read what it keeps.", "Turn it off", async () => { try { await db.unlockForGood(); toast("Passcode off"); } catch (x) { toast("Couldn't turn it off: " + x.message); } changed("view"); })))] : [h("p", {}, "Off. Anyone who opens this page on your unlocked phone sees it."), h("div", { class: "acts" }, btn("Set a passcode", lock, "", "lock"))]), h("div", { class: "box" }, h("h2", {}, "Storage"), room, h("div", { class: "acts" }, navigator.storage?.persist && btn("Ask the browser to keep it", async () => toast(await navigator.storage.persist() ? "It will be kept" : "The browser said no. The Home Screen version is the safe one.")), link("Files", to("files")))), h("div", { class: "box" }, h("h2", {}, "Start over"), h("p", {}, "Takes every message, note and setting off this phone. Files in Photos and Files stay."), h("div", { class: "acts" }, btn("Erase everything", () => sure("Erase everything?", "This can't be undone. Save a backup first if you might want it.", "Erase it all", async () => { if (!await erased()) return; applyLook(); toast("Erased"); go("today"); if (navigator.onLine || navigator.serviceWorker?.controller) { try { sessionStorage.setItem("ocrplus.erased", "1"); } catch { /* it goes without saying */ } location.reload(); } }), "danger", "bin"))));
 }
 // says so honestly when the phone won't let go of it
 async function erased() {
@@ -140,23 +140,25 @@ export function guideView() {
 }
 
 // ---------------------------------------------------------------- does it work here?
-export function checkView() {
+let tested;
+export const checkView = () => tested ??= checkScreen();      // the same screen each time: a test that runs goes on while you look elsewhere, and its result is still there
+function checkScreen() {
   const list = h("ul", { class: "rows", id: "checks" }), said = h("div"), done = [];
   const add = (name, ok, note = "") => { done.push(`${ok ? "OK" : "PROBLEM"}  ${name}${note ? ": " + note : ""}`); list.append(h("li", {}, h("div", { class: "row" }, h("span", { class: ok ? "ok" : "bad", style: "width:1.3rem" }, icon(ok ? "check" : "ask")), h("div", {}, h("b", {}, name), note && h("p", {}, note)), ""))); };
   const run = async (e) => {
-    const b = e.currentTarget; b.disabled = true; list.replaceChildren(); done.length = 0; said.replaceChildren(h("p", { class: "soft", style: "margin-top:0.8rem", role: "status" }, "Testing. The last part takes a minute or two."));
+    const b = e.currentTarget, sleep = stayOn(); b.disabled = true; list.replaceChildren(); done.length = 0; said.replaceChildren(h("p", { class: "soft", style: "margin-top:0.8rem", role: "status" }, "Testing. The last part takes a minute or two."));
     const t = async (name, f) => { try { add(name, true, await f() || ""); } catch (x) { add(name, false, x.message || String(x)); } };
     await t("Keeps things between visits", async () => { if (!db.kept()) throw new Error("this is a private window, so nothing stays"); await catchUp(); await db.set("test", [1, "é"]); if ((await db.get("test"))[1] !== "é") throw new Error("what came back was different"); await db.del("test"); return size((await db.space()).used) + " used"; });
     await t("Scrambles with a passcode", async () => { if (await db.unpack(JSON.parse(await db.pack("héllo", "1234")), "1234") !== "héllo") throw new Error("it came back different"); });
     await t("Works with no signal", async () => { const r = await navigator.serviceWorker?.getRegistration(); if (!r?.active) throw new Error("not set up yet: reload the page once"); const n = (await caches.keys()).filter((k) => k.startsWith("ocrplus-")).length; return `${plural(n, "part")} saved`; });
     await t("Reads letters", readsLetters);
-    await t("Finds a plan and a number", async () => { const r = JSON.parse(await python("check_line", ["Dinner Friday at 7? My cell is 225-555-0142", "", local()])); if (!r.plans.length || !r.phones.length || !r.questions.length) throw new Error("something was missed"); return `${r.phones[0].pretty}, ${r.phones[0].area}`; });
+    await t("Finds a plan and a number", async () => { const r = JSON.parse(await ask("check_line", ["Dinner Friday at 7? My cell is 225-555-0142", "", local()])); if (!r.plans.length || !r.phones.length || !r.questions.length) throw new Error("something was missed"); return `${r.phones[0].pretty}, ${r.phones[0].area}`; });
     await t("Reads a video", async () => { const r = await fetch("check.mp4"); if (!r.ok) throw new Error("the test clip isn't here"); const w = await openVideoWords(new File([await r.arrayBuffer()], "check.mp4", { type: "video/mp4" })); if (!/bring the blue folder/i.test(w)) throw new Error("it read: " + (w || "nothing")); return w; });
     await t("Makes a PDF and reads it back", async () => { const p = new Sheet("Test").say("Amount due $184.20 by January 9").done(), w = (await readPaper(new File([p], "test.pdf", { type: "application/pdf" }), () => {})).join(" "); if (!w.includes("Amount due $184.20 by January 9")) throw new Error("it read: " + w); return "one page"; });
-    await t("Makes and finds a QR code", async () => { const { draw, find } = await import("./qr.js?v=315f9fa0b3dd"), m = draw("https://example.com/a"), s = 6, n = (m.length + 8) * s, d = new Uint8ClampedArray(n * n * 4).fill(255); m.forEach((r, y) => r.forEach((on, x) => { if (on) for (let a = 0; a < s; a++) for (let b = 0; b < s; b++) { const i = (((y + 4) * s + a) * n + (x + 4) * s + b) * 4; d[i] = d[i + 1] = d[i + 2] = 0; } })); if (find(d, n, n)?.text !== "https://example.com/a") throw new Error("it was not found"); return ""; });
-    await t("The program's own test", async () => { const r = JSON.parse(await python("self_check")), last = r.said.trim().split("\n").filter(Boolean); if (r.code) throw new Error(last.filter((x) => /FAIL|MISS|Error/i.test(x)).slice(0, 4).join("; ") || last.at(-1)); return last.at(-1); });
+    await t("Makes and finds a QR code", async () => { const { draw, find } = await codes(), m = draw("https://example.com/a"), s = 6, n = (m.length + 8) * s, d = new Uint8ClampedArray(n * n * 4).fill(255); m.forEach((r, y) => r.forEach((on, x) => { if (on) for (let a = 0; a < s; a++) for (let b = 0; b < s; b++) { const i = (((y + 4) * s + a) * n + (x + 4) * s + b) * 4; d[i] = d[i + 1] = d[i + 2] = 0; } })); if (find(d, n, n)?.text !== "https://example.com/a") throw new Error("it was not found"); return ""; });
+    await t("The program's own test", async () => { const r = JSON.parse(await ask("self_check")), last = r.said.trim().split("\n").filter(Boolean); if (r.code) throw new Error(last.filter((x) => /FAIL|MISS|Error/i.test(x)).slice(0, 4).join("; ") || last.at(-1)); return last.at(-1); });
     const bad = done.filter((x) => x.startsWith("PROBLEM")).length; done.unshift(`OCR Plus ${window.ocr.version}, ${local()}, ${navigator.userAgent}${home() ? ", from the Home Screen" : ""}`); if (window.ocr.errors.length) done.push("Noted since the page opened:", ...window.ocr.errors);
-    said.replaceChildren(h("p", { class: bad ? "bad" : "ok", style: "margin-top:0.8rem", id: "verdict" }, bad ? `${plural(bad, "problem")}. Copy the result and paste it into your Claude chat.` : "Everything works on this phone."), h("div", { class: "acts" }, btn("Copy the result", () => copy(done.join("\n")), "", "copy"))); b.disabled = false;
+    said.replaceChildren(h("p", { class: bad ? "bad" : "ok", style: "margin-top:0.8rem", id: "verdict" }, bad ? `${plural(bad, "problem")}. Copy the result and paste it into your Claude chat.` : "Everything works on this phone."), h("div", { class: "acts" }, btn("Copy the result", () => copy(done.join("\n")), "", "copy"))); b.disabled = false; sleep();
   };
   return h("div", {}, top("Check that it works", "Tests this phone's browser, then runs the program's own test of every feature right here."), btn("Start the check", run, "main big", "check"), said, h("div", { style: "margin-top:0.8rem" }, list));
 }

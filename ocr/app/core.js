@@ -49,11 +49,22 @@ export const when = (iso) => !iso ? "" : iso.length > 10 ? `${dayName(iso)}, ${c
 export const face = (t) => String(t || "").replaceAll("[emoji]", "(emoji)");
 export const size = (n) => n > 1e6 ? (n / 1e6).toFixed(n > 1e8 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
 
+// A weak signal cuts downloads off. What arrived is kept, so the rest is asked for once more by itself; after that it is said in plain words.
+export const cut = (e) => /failed to fetch|load failed|network|not found locally|did not load|could not start|import(ing|scripts)|fake worker|connection .*(lost|closed|reset)/i.test(e?.message || String(e));
+export const told = (e) => e?.signal || !cut(e) ? e : Object.assign(new Error(navigator.onLine === false ? "You're offline, and this part isn't saved on the phone yet. Connect once, then it works without a signal." : "The signal dropped while the reader was being downloaded. What arrived is kept. Try again where the signal is better."), { signal: true });
+export const nap = (ms) => new Promise((k) => setTimeout(k, ms));
+let missed = 0;                                         // a browser may remember a failed try for good, so the next one goes to an address it doesn't know yet
+export async function part(f) {                         // a piece of the page that is fetched when it is first needed
+  for (let go = 1; ; go++) try { return await import(new URL(f + (missed ? (f.includes("?") ? "&" : "?") + "try=" + missed : ""), document.baseURI).href); } catch (e) { missed++; if (go === 2 || navigator.onLine === false) throw told(e); await nap(1500); }
+}
+export const codes = () => part("app/qr.js?v=9e84d16a818a");      // makes and finds QR codes
+
 // Keeps the screen on while something long runs, also after you looked at another app for a moment -> what to call when it is done
 export function stayOn() {
   let lock, over = false; const ask = async () => { if (over || document.hidden) return; try { const l = await navigator.wakeLock?.request("screen"); if (over) l?.release(); else lock = l; } catch { /* the phone may dim: what runs goes on when it is opened again */ } };
   ask(); document.addEventListener("visibilitychange", ask); return () => { over = true; document.removeEventListener("visibilitychange", ask); lock?.release?.().catch(() => {}); };
 }
+export const awake = async (f) => { const sleep = stayOn(); try { return await f(); } finally { sleep(); } };      // the same around one piece of work
 let bye;
 export function toast(text, action, act) {
   const box = $("toast"); clearTimeout(bye);
