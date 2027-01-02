@@ -1,0 +1,451 @@
+PHONE iPhone 18 Pro iOS 27.3 E3DD4D05-D373-4049-BBE8-9AA0F4170035
+
+Monitoring boot status for iPhone 18 Pro (E3DD4D05-D373-4049-BBE8-9AA0F4170035).
+Device already booted, nothing to do.
+the phone was left alone for 605s, load now { 283.56 319.19 219.51 } on 3 cores
+trust ok
+open ok
+hello {'me': 'g2zdvwtaex', 'at': 'https://localhost:8443/h/ocr/'}
+version 4.2.1
+CAN {"ua":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1","secure":true,"folder":true,"share":true,"badge":false,"clip":true,"wake":true,"mic":true,"rec":[true,true],"key":true,"speak":true,"size":[402,714,3],"cores":4}
+ok   the page is a secure one 
+xcodegen 🍺  /opt/homebrew/Cellar/xcodegen/2.49.1: 38 files, 10MB
+⚙️  Writing project...
+Created project at /Users/runner/work/h/h/taps/Taps.xcodeproj
+ok   the tapping test is built 
+stand-in taps/dd/Build/Products/Debug-iphonesimulator/StandIn.app test.ocrplus.ashell: 32158
+2
+  > #go without a tap: asks to open a-Shell
+  > the question:
+Attributes: Application, pid: 4100, label: ' '
+→Application, pid: 4100, label: ' '
+Window (Main), {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'SBSwitcherWindow:Main'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'AppSwitcherContentView'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'card:com.apple.mobilesafari:sceneID:com.apple.mobilesafari-942F0EB2-5768-4F83-9677-F57F356A582A', label: 'Safari'
+StaticText, {{58.0, 14.0}, {47.3, 21.7}}, label: '12:55 PM'
+Other, {{277.0, 25.0}, {20.7, 13.7}}, label: 'Cellular', value: No signal
+Button, {{12.0, 33.0}, {57.0, 13.3}}, identifier: 'breadcrumb', label: 'Return to Settings'
+Other, {{306.7, 26.0}, {17.3, 12.7}}, identifier: '3 of 3 Wi-Fi bars', value: SSID, 3 of 3 Wi-Fi...
+Image, {{304.0, 23.7}, {23.0, 17.3}}, identifier: 'wifi', label: 'Wi-Fi'
+Other, {{333.0, 25.3}, {29.3, 13.7}}, label: '100% battery power', value: Not charging
+→Application, pid: 4100, label: ' '
+Application, pid: 4100, label: ' '
+--
+Attributes: Application, pid: 26689, label: 'Safari'
+→Application, pid: 26689, label: 'Safari'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'SafariWindow?View=Narrow&BarsKeptMinimized=false&UUID=063CA979-9793-48DB-A571-809D4FF4250F&UsingLoweredBar=true&IsSecure=true&IsTabBarAvailable=false'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'TabDocument?IsLoadedUsingDesktopUserAgent=false&InReaderMode=false&UUID=40020F92-8247-4E4F-ADAB-205E8B6488A0&IsPrivate=false&IsPageLoaded=true&WebViewProcessID=26697'
+WebView, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'WebView'
+Other, {{20.0, 370.7}, {362.0, 97.0}}, identifier: 'SFDialogView'
+StaticText, {{20.0, 370.7}, {362.0, 54.0}}, identifier: 'SFDialogViewMessageText'
+TextView, {{40.0, 386.7}, {139.4, 22.0}}, label: 'Open in “a-Shell”?'
+Other, {{349.0, 370.7}, {30.0, 54.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+Other, {{20.0, 394.7}, {362.0, 27.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+Button, {{246.0, 424.7}, {53.0, 33.0}}, label: 'Cancel'
+StaticText, {{246.0, 430.7}, {53.0, 21.0}}, label: 'Cancel'
+Button, {{319.0, 424.7}, {43.0, 33.0}}, label: 'Open'
+StaticText, {{319.0, 430.7}, {43.0, 21.0}}, label: 'Open'
+Other, {{0.0, 62.0}, {402.0, 2157.0}}, label: 'Install, OCR Plus'
+Link, {{0.0, 63.0}, {128.0, 22.0}}, label: 'Skip to the page'
+StaticText, {{0.0, 63.0}, {128.0, 22.0}}, label: 'Skip to the page', value: Skip to the page
+Other, {{0.0, 703.0}, {402.0, 73.0}}, label: 'Sections, navigation'
+Link, {{28.0, 746.0}, {36.0, 16.0}}, label: 'Today'
+StaticText, {{28.0, 746.0}, {36.0, 16.0}}, label: 'Today', value: Today
+Link, {{106.0, 746.0}, {35.0, 16.0}}, label: 'Chats'
+StaticText, {{106.0, 746.0}, {35.0, 16.0}}, label: 'Chats', value: Chats
+Button, {{162.0, 709.0}, {78.0, 63.0}}, label: 'Add'
+Link, {{258.0, 746.0}, {41.0, 16.0}}, label: 'People'
+StaticText, {{258.0, 746.0}, {41.0, 16.0}}, label: 'People', value: People
+Link, {{340.0, 746.0}, {32.0, 16.0}}, label: 'More'
+StaticText, {{340.0, 746.0}, {32.0, 16.0}}, label: 'More', value: More
+Other, {{17.0, 81.0}, {368.0, 2032.0}}, label: 'main', Focused
+Other, {{17.0, 81.0}, {368.0, 43.0}}, label: 'Install', value: 1, Focused
+StaticText, {{17.0, 81.0}, {98.0, 43.0}}, label: 'Install', value: Install, Focused
+StaticText, {{17.0, 128.0}, {346.0, 45.0}}, label: 'One tap for the tools, then the icon. The rest happens by itself.', value: One tap for the to..., Focused
+Link, {{124.0, 226.0}, {154.0, 23.0}}, label: 'Install everything', Focused
+Stati
+ok   the button is there 
+  > Install page
+  > tapped it
+ok   iPhone asks to open a-Shell 
+ok   a-Shell gets the line 
+  > in a-Shell
+ok   Safari opens again by itself with the picture guide 
+  > back in Safari
+  > Safari's controls:
+Attributes: Application, pid: 26689, label: 'Safari'
+→Application, pid: 26689, label: 'Safari'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'SafariWindow?View=Narrow&BarsKeptMinimized=false&UUID=063CA979-9793-48DB-A571-809D4FF4250F&UsingLoweredBar=true&IsSecure=true&IsTabBarAvailable=false'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'TabDocument?IsLoadedUsingDesktopUserAgent=false&InReaderMode=false&UUID=E25605BC-0828-4B80-9AF6-F99AFB2DB8C7&IsPrivate=false&IsPageLoaded=true&WebViewProcessID=26729'
+WebView, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'WebView'
+Other, {{0.0, 62.0}, {402.0, 1954.0}}, label: 'Install, OCR Plus'
+Link, {{0.0, 63.0}, {128.0, 22.0}}, label: 'Skip to the page'
+StaticText, {{0.0, 63.0}, {128.0, 22.0}}, label: 'Skip to the page', value: Skip to the page
+Other, {{0.0, 703.0}, {402.0, 73.0}}, label: 'Sections, navigation'
+Link, {{28.0, 746.0}, {36.0, 16.0}}, label: 'Today'
+StaticText, {{28.0, 746.0}, {36.0, 16.0}}, label: 'Today', value: Today
+Link, {{106.0, 746.0}, {35.0, 16.0}}, label: 'Chats'
+StaticText, {{106.0, 746.0}, {35.0, 16.0}}, label: 'Chats', value: Chats
+Button, {{162.0, 709.0}, {78.0, 63.0}}, label: 'Add'
+Link, {{258.0, 746.0}, {41.0, 16.0}}, label: 'People'
+StaticText, {{258.0, 746.0}, {41.0, 16.0}}, label: 'People', value: People
+Link, {{340.0, 746.0}, {32.0, 16.0}}, label: 'More'
+StaticText, {{340.0, 746.0}, {32.0, 16.0}}, label: 'More', value: More
+Other, {{17.0, 81.0}, {368.0, 1829.0}}, label: 'main'
+Other, {{17.0, 81.0}, {368.0, 43.0}}, label: 'Install', value: 1
+StaticText, {{17.0, 81.0}, {98.0, 43.0}}, label: 'Install', value: Install
+StaticText, {{17.0, 128.0}, {346.0, 45.0}}, label: 'One tap for the tools, then the icon. The rest happens by itself.', value: One tap for the to...
+Link, {{119.0, 226.0}, {164.0, 23.0}}, label: 'Update everything'
+StaticText, {{119.0, 226.0}, {164.0, 23.0}}, label: 'Update everything', value: Update everything
+StaticText, {{34.0, 280.0}, {327.0, 62.0}}, label: 'iPhone asks if a-Shell may open. Tap Open. It installs and tests all three, then opens this page again with the result.', value: iPhone asks if a-S...
+Other, {{81.0, 375.0}, {287.0, 23.0}}, label: 'Three tools in a-Shell', value: 2
+StaticText, {{81.0, 375.0}, {172.0, 22.0}}, label: 'Three tools in a-Shell', value: Three tools in a-S...
+StaticText, {{81.0, 401.0}, {247.0, 43.0}}, label: '3 of 3 installed and tested, Today, 12:56 PM. OCR Plus 4.2.0.', value: 3 of 3 installed a...
+Other, {{81.0, 475.0}, {287.0, 24.0}}, label: 'The icon on your Home Screen', value: 2
+StaticText, {{81.0, 476.0}, {248.0, 22.0}}, label: 'The icon on your Home Screen', value: The icon on your H...
+StaticText, {{81.0, 502.0}, {286.0, 43.0}}, label: 'Apple wants these taps from your own finger. A note shows where.', value: Apple wants these ...
+Button, {{81.0, 555.0}, {153.0, 47.0}}, label: 'Show me where'
+Other, {{81.0, 631.0}, {287.0, 24.0}}, label: 'The readers, for use with no signal', value: 2
+StaticText, {{81.0, 632.0}, {278.0, 22.0}}, label: 'The readers, for use with no signal', value: The readers, for u...
+StaticText, {{81.0, 658.0}, {287.0, 66.0}}, label: 'The app of the icon gets these by itself the first time you open it, about 90 MB.', value: The app of the ico...
+Button, {{81.0, 734.0}, {246.0, 47.0}}, label: 'Get them in this browser too'
+Button, {{34.0, 808.0}, {334.0, 54.0}}, label: 'Only a part of it, or by hand, Only a part of it, or by hand'
+Button, {{51.0, 825.0}, {217.0, 21.0}}, label: 'Only a part of it, or by hand', value: ▶ Only a part of i...
+Other, {{17.0, 896.0}, {368.0, 26.0}}, label: 'Commands you can tap', value: 2
+StaticText, {{17.0, 895.0}, {227.0, 27.0}}, label: 'Commands you can tap', value: Commands you can tap
+StaticText, {{17.0, 932.0}, {269.0, 19.0}}, label: 'Each one opens a-Shell and runs there.', value: Each one opens a-S...
+Link, {{17.0, 962.0}, {368.0, 94.0}}, label: 'ocrplus Reads the screenshots in a-Shell, ocrplus, shots'
+Link, {{38.0, 978.0}, {66.0, 19.0}}, label: 'ocrplus'
+StaticText, {{38.0, 978.0}, {66.0, 19.0}}, label: 'ocrplus', value: ocrplus
+StaticText, {{32.0, 1002.0}, {294.0, 41.0}}, label: 'Reads the screenshots in a-Shell, ocrplus, shots', value: Reads the screensh...
+Link, {{17.0, 1056.0}, {368.0, 93.0}}, label: 'ocrplus --photos Reads the screenshots in Photos. When the iPhone asks, tap Select Photos (Limit Access on iOS 26) and pick them'
+Link, {{38.0, 1071.0}, {149.0, 19.0}}, label: 'ocrplus --photos'
+StaticText, {{38.0, 1071.0}, {149.0, 19.0}}, label: 'ocrplus --photos', value: ocrplus --photos
+StaticText, {{32.0, 1096.0}, {321.0, 61.0}}, label: 'Reads the screenshots in Photos. When the iPhone asks, tap Select Photos (Limit Access on iOS 26) and pick them', value: Reads the screensh...
+Link, {{17.0, 1149.0}, {368.0, 73.0}}, label: 'ocrplus --waiting Only who is waiting on you'
+Link, {{38.0, 1165.0}, {158.0, 19.0}}, label: 'ocrplus --waiting'
+StaticText, {{38.0, 1165.0}, {158.0, 19.0}}, label: 'ocrplus --waiting', value: ocrplus --waiting
+StaticText, {{32.0, 1190.0}, {187.0, 19.0}}, label: 'Only who is waiting on you', value: Only who is waitin...
+Link, {{17.0, 1222.0}, {368.0, 94.0}}, label: 'ocrplus connect What Messages, Messenger and Dating have handed over'
+Link, {{38.0, 1238.0}, {140.0, 19.0}}, label: 'ocrplus connect'
+StaticText, {{38.0, 1238.0}, {140.0, 19.0}}, label: 'ocrplus connect', value: ocrplus connect
+StaticText, {{32.0, 1263.0}, {319.0, 40.0}}, label: 'What Messages, Messenger and Dating have handed over', value: What Messages, Mes...
+Link, {{17.0, 1316.0}, {368.0, 93.0}}, label: 'ocrplus --remind 3 Who has waited 3 days or more, with a calendar reminder'
+Link, {{38.0, 1332.0}, {167.0, 18.0}}, label: 'ocrplus --remind 3'
+StaticText, {{38.0, 1332.0}, {167.0, 18.0}}, label: 'ocrplus --remind 3', value: ocrplus --remind 3
+StaticText, {{32.0, 1356.0}, {272.0, 40.0}}, label: 'Who has waited 3 days or more, with a calendar reminder', value: Who has waited 3 d...
+Link, {{17.0, 1409.0}, {368.0, 73.0}}, label: 'ocrplus --timeline One timeline a person across every app'
+Link, {{38.0, 1425.0}, {167.0, 19.0}}, label: 'ocrplus --timeline'
+StaticText, {{38.0, 1425.0}, {167.0, 19.0}}, label: 'ocrplus --timeline', value: ocrplus --timeline
+StaticText, {{32.0, 1450.0}, {279.0, 19.0}}, label: 'One timeline a person across every app', value: One timeline a per...
+Link, {{17.0, 1482.0}, {368.0, 73.0}}, label: 'ocrplus --doctor What this phone can do'
+Link, {{38.0, 1498.0}, {149.0, 19.0}}, label: 'ocrplus --doctor'
+StaticText, {{38.0, 1498.0}, {149.0, 19.0}}, label: 'ocrplus --doctor', value: ocrplus --doctor
+StaticText, {{32.0, 1523.0}, {168.0, 19.0}}, label: 'What this phone can do', value: What this phone ca...
+Link, {{17.0, 1555.0}, {368.0, 73.0}}, label: 'ocrplus --selftest Runs its own test'
+Link, {{38.0, 1571.0}, {167.0, 19.0}}, label: 'ocrplus --selftest'
+StaticText, {{38.0, 1571.0}, {167.0, 19.0}}, label: 'ocrplus --selftest', value: ocrplus --selftest
+StaticText, {{32.0, 1596.0}, {122.0,
+  > menu button: Page Menu / MoreMenuButton at (90.0, 792.0, 48.0, 48.0)
+  > menu open:
+Attributes: Application, pid: 26689, label: 'Safari'
+→Application, pid: 26689, label: 'Safari'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'SafariWindow?View=Narrow&BarsKeptMinimized=false&UUID=063CA979-9793-48DB-A571-809D4FF4250F&UsingLoweredBar=true&IsSecure=true&IsTabBarAvailable=false'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'TabDocument?IsLoadedUsingDesktopUserAgent=false&InReaderMode=false&UUID=E25605BC-0828-4B80-9AF6-F99AFB2DB8C7&IsPrivate=false&IsPageLoaded=true&WebViewProcessID=26729'
+WebView, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'WebView'
+Other, {{0.0, 62.0}, {402.0, 1954.0}}, label: 'Install, OCR Plus'
+Link, {{0.0, 63.0}, {128.0, 22.0}}, label: 'Skip to the page'
+StaticText, {{0.0, 63.0}, {128.0, 22.0}}, label: 'Skip to the page', value: Skip to the page
+Other, {{0.0, 703.0}, {402.0, 73.0}}, label: 'Sections, navigation'
+Link, {{28.0, 746.0}, {36.0, 16.0}}, label: 'Today'
+StaticText, {{28.0, 746.0}, {36.0, 16.0}}, label: 'Today', value: Today
+Link, {{106.0, 746.0}, {35.0, 16.0}}, label: 'Chats'
+StaticText, {{106.0, 746.0}, {35.0, 16.0}}, label: 'Chats', value: Chats
+Button, {{162.0, 709.0}, {78.0, 63.0}}, label: 'Add'
+Link, {{258.0, 746.0}, {41.0, 16.0}}, label: 'People'
+StaticText, {{258.0, 746.0}, {41.0, 16.0}}, label: 'People', value: People
+Link, {{340.0, 746.0}, {32.0, 16.0}}, label: 'More'
+StaticText, {{340.0, 746.0}, {32.0, 16.0}}, label: 'More', value: More
+Other, {{17.0, 81.0}, {368.0, 1829.0}}, label: 'main'
+Other, {{17.0, 81.0}, {368.0, 43.0}}, label: 'Install', value: 1
+StaticText, {{17.0, 81.0}, {98.0, 43.0}}, label: 'Install', value: Install
+StaticText, {{17.0, 128.0}, {346.0, 45.0}}, label: 'One tap for the tools, then the icon. The rest happens by itself.', value: One tap for the to...
+Link, {{119.0, 226.0}, {164.0, 23.0}}, label: 'Update everything'
+StaticText, {{119.0, 226.0}, {164.0, 23.0}}, label: 'Update everything', value: Update everything
+StaticText, {{34.0, 280.0}, {327.0, 62.0}}, label: 'iPhone asks if a-Shell may open. Tap Open. It installs and tests all three, then opens this page again with the result.', value: iPhone asks if a-S...
+Other, {{81.0, 375.0}, {287.0, 23.0}}, label: 'Three tools in a-Shell', value: 2
+StaticText, {{81.0, 375.0}, {172.0, 22.0}}, label: 'Three tools in a-Shell', value: Three tools in a-S...
+StaticText, {{81.0, 401.0}, {247.0, 43.0}}, label: '3 of 3 installed and tested, Today, 12:56 PM. OCR Plus 4.2.0.', value: 3 of 3 installed a...
+Other, {{81.0, 475.0}, {287.0, 24.0}}, label: 'The icon on your Home Screen', value: 2
+StaticText, {{81.0, 476.0}, {248.0, 22.0}}, label: 'The icon on your Home Screen', value: The icon on your H...
+StaticText, {{81.0, 502.0}, {286.0, 43.0}}, label: 'Apple wants these taps from your own finger. A note shows where.', value: Apple wants these ...
+Button, {{81.0, 555.0}, {153.0, 47.0}}, label: 'Show me where'
+Other, {{81.0, 631.0}, {287.0, 24.0}}, label: 'The readers, for use with no signal', value: 2
+StaticText, {{81.0, 632.0}, {278.0, 22.0}}, label: 'The readers, for use with no signal', value: The readers, for u...
+StaticText, {{81.0, 658.0}, {287.0, 66.0}}, label: 'The app of the icon gets these by itself the first time you open it, about 90 MB.', value: The app of the ico...
+Button, {{81.0, 734.0}, {246.0, 47.0}}, label: 'Get them in this browser too'
+Button, {{34.0, 808.0}, {334.0, 54.0}}, label: 'Only a part of it, or by hand, Only a part of it, or by hand'
+Button, {{51.0, 825.0}, {217.0, 21.0}}, label: 'Only a part of it, or by hand', value: ▶ Only a part of i...
+Other, {{17.0, 896.0}, {368.0, 26.0}}, label: 'Commands you can tap', value: 2
+StaticText, {{17.0, 895.0}, {227.0, 27.0}}, label: 'Commands you can tap', value: Commands you can tap
+StaticText, {{17.0, 932.0}, {269.0, 19.0}}, label: 'Each one opens a-Shell and runs there.', value: Each one opens a-S...
+Link, {{17.0, 962.0}, {368.0, 94.0}}, label: 'ocrplus Reads the screenshots in a-Shell, ocrplus, shots'
+Link, {{38.0, 978.0}, {66.0, 19.0}}, label: 'ocrplus'
+StaticText, {{38.0, 978.0}, {66.0, 19.0}}, label: 'ocrplus', value: ocrplus
+StaticText, {{32.0, 1002.0}, {294.0, 41.0}}, label: 'Reads the screenshots in a-Shell, ocrplus, shots', value: Reads the screensh...
+Link, {{17.0, 1056.0}, {368.0, 93.0}}, label: 'ocrplus --photos Reads the screenshots in Photos. When the iPhone asks, tap Select Photos (Limit Access on iOS 26) and pick them'
+Link, {{38.0, 1071.0}, {149.0, 19.0}}, label: 'ocrplus --photos'
+StaticText, {{38.0, 1071.0}, {149.0, 19.0}}, label: 'ocrplus --photos', value: ocrplus --photos
+StaticText, {{32.0, 1096.0}, {321.0, 61.0}}, label: 'Reads the screenshots in Photos. When the iPhone asks, tap Select Photos (Limit Access on iOS 26) and pick them', value: Reads the screensh...
+Link, {{17.0, 1149.0}, {368.0, 73.0}}, label: 'ocrplus --waiting Only who is waiting on you'
+Link, {{38.0, 1165.0}, {158.0, 19.0}}, label: 'ocrplus --waiting'
+StaticText, {{38.0, 1165.0}, {158.0, 19.0}}, label: 'ocrplus --waiting', value: ocrplus --waiting
+StaticText, {{32.0, 1190.0}, {187.0, 19.0}}, label: 'Only who is waiting on you', value: Only who is waitin...
+Link, {{17.0, 1222.0}, {368.0, 94.0}}, label: 'ocrplus connect What Messages, Messenger and Dating have handed over'
+Link, {{38.0, 1238.0}, {140.0, 19.0}}, label: 'ocrplus connect'
+StaticText, {{38.0, 1238.0}, {140.0, 19.0}}, label: 'ocrplus connect', value: ocrplus connect
+StaticText, {{32.0, 1263.0}, {319.0, 40.0}}, label: 'What Messages, Messenger and Dating have handed over', value: What Messages, Mes...
+Link, {{17.0, 1316.0}, {368.0, 93.0}}, label: 'ocrplus --remind 3 Who has waited 3 days or more, with a calendar reminder'
+Link, {{38.0, 1332.0}, {167.0, 18.0}}, label: 'ocrplus --remind 3'
+StaticText, {{38.0, 1332.0}, {167.0, 18.0}}, label: 'ocrplus --remind 3', value: ocrplus --remind 3
+StaticText, {{32.0, 1356.0}, {272.0, 40.0}}, label: 'Who has waited 3 days or more, with a calendar reminder', value: Who has waited 3 d...
+Link, {{17.0, 1409.0}, {368.0, 73.0}}, label: 'ocrplus --timeline One timeline a person across every app'
+Link, {{38.0, 1425.0}, {167.0, 19.0}}, label: 'ocrplus --timeline'
+StaticText, {{38.0, 1425.0}, {167.0, 19.0}}, label: 'ocrplus --timeline', value: ocrplus --timeline
+StaticText, {{32.0, 1450.0}, {279.0, 19.0}}, label: 'One timeline a person across every app', value: One timeline a per...
+Link, {{17.0, 1482.0}, {368.0, 73.0}}, label: 'ocrplus --doctor What this phone can do'
+Link, {{38.0, 1498.0}, {149.0, 19.0}}, label: 'ocrplus --doctor'
+StaticText, {{38.0, 1498.0}, {149.0, 19.0}}, label: 'ocrplus --doctor', value: ocrplus --doctor
+StaticText, {{32.0, 1523.0}, {168.0, 19.0}}, label: 'What this phone can do', value: What this phone ca...
+Link, {{17.0, 1555.0}, {368.0, 73.0}}, label: 'ocrplus --selftest Runs its own test'
+Link, {{38.0, 1571.0}, {167.0, 19.0}}, label: 'ocrplus --selftest'
+StaticText, {{38.0, 1571.0}, {167.0, 19.0}}, label: 'ocrplus --selftest', value: ocrplus --selftest
+StaticText, {{32.0, 1596.0}, {122.0,
+  > share: Share / ShareButton at (82.3333333333333, 331.6666666666667, 250.0, 42.0)
+  > share sheet:
+Attributes: Application, pid: 26689, label: 'Safari'
+→Application, pid: 26689, label: 'Safari'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'SafariWindow?View=Narrow&BarsKeptMinimized=false&UUID=063CA979-9793-48DB-A571-809D4FF4250F&UsingLoweredBar=true&IsSecure=true&IsTabBarAvailable=false'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'TabDocument?IsLoadedUsingDesktopUserAgent=false&InReaderMode=false&UUID=E25605BC-0828-4B80-9AF6-F99AFB2DB8C7&IsPrivate=false&IsPageLoaded=true&WebViewProcessID=26729'
+WebView, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'WebView'
+Other, {{0.0, 62.0}, {402.0, 1954.0}}, label: 'Install, OCR Plus'
+Link, {{0.0, 63.0}, {128.0, 22.0}}, label: 'Skip to the page'
+StaticText, {{0.0, 63.0}, {128.0, 22.0}}, label: 'Skip to the page', value: Skip to the page
+Other, {{0.0, 703.0}, {402.0, 73.0}}, label: 'Sections, navigation'
+Link, {{28.0, 746.0}, {36.0, 16.0}}, label: 'Today'
+StaticText, {{28.0, 746.0}, {36.0, 16.0}}, label: 'Today', value: Today
+Link, {{106.0, 746.0}, {35.0, 16.0}}, label: 'Chats'
+StaticText, {{106.0, 746.0}, {35.0, 16.0}}, label: 'Chats', value: Chats
+Button, {{162.0, 709.0}, {78.0, 63.0}}, label: 'Add'
+Link, {{258.0, 746.0}, {41.0, 16.0}}, label: 'People'
+StaticText, {{258.0, 746.0}, {41.0, 16.0}}, label: 'People', value: People
+Link, {{340.0, 746.0}, {32.0, 16.0}}, label: 'More'
+StaticText, {{340.0, 746.0}, {32.0, 16.0}}, label: 'More', value: More
+Other, {{17.0, 81.0}, {368.0, 1829.0}}, label: 'main'
+Other, {{17.0, 81.0}, {368.0, 43.0}}, label: 'Install', value: 1
+StaticText, {{17.0, 81.0}, {98.0, 43.0}}, label: 'Install', value: Install
+StaticText, {{17.0, 128.0}, {346.0, 45.0}}, label: 'One tap for the tools, then the icon. The rest happens by itself.', value: One tap for the to...
+Link, {{119.0, 226.0}, {164.0, 23.0}}, label: 'Update everything'
+StaticText, {{119.0, 226.0}, {164.0, 23.0}}, label: 'Update everything', value: Update everything
+StaticText, {{34.0, 280.0}, {327.0, 62.0}}, label: 'iPhone asks if a-Shell may open. Tap Open. It installs and tests all three, then opens this page again with the result.', value: iPhone asks if a-S...
+Other, {{81.0, 375.0}, {287.0, 23.0}}, label: 'Three tools in a-Shell', value: 2
+StaticText, {{81.0, 375.0}, {172.0, 22.0}}, label: 'Three tools in a-Shell', value: Three tools in a-S...
+StaticText, {{81.0, 401.0}, {247.0, 43.0}}, label: '3 of 3 installed and tested, Today, 12:56 PM. OCR Plus 4.2.0.', value: 3 of 3 installed a...
+Other, {{81.0, 475.0}, {287.0, 24.0}}, label: 'The icon on your Home Screen', value: 2
+StaticText, {{81.0, 476.0}, {248.0, 22.0}}, label: 'The icon on your Home Screen', value: The icon on your H...
+StaticText, {{81.0, 502.0}, {286.0, 43.0}}, label: 'Apple wants these taps from your own finger. A note shows where.', value: Apple wants these ...
+Button, {{81.0, 555.0}, {153.0, 47.0}}, label: 'Show me where'
+Other, {{81.0, 631.0}, {287.0, 24.0}}, label: 'The readers, for use with no signal', value: 2
+StaticText, {{81.0, 632.0}, {278.0, 22.0}}, label: 'The readers, for use with no signal', value: The readers, for u...
+StaticText, {{81.0, 658.0}, {287.0, 66.0}}, label: 'The app of the icon gets these by itself the first time you open it, about 90 MB.', value: The app of the ico...
+Button, {{81.0, 734.0}, {246.0, 47.0}}, label: 'Get them in this browser too'
+Button, {{34.0, 808.0}, {334.0, 54.0}}, label: 'Only a part of it, or by hand, Only a part of it, or by hand'
+Button, {{51.0, 825.0}, {217.0, 21.0}}, label: 'Only a part of it, or by hand', value: ▶ Only a part of i...
+Other, {{17.0, 896.0}, {368.0, 26.0}}, label: 'Commands you can tap', value: 2
+StaticText, {{17.0, 895.0}, {227.0, 27.0}}, label: 'Commands you can tap', value: Commands you can tap
+StaticText, {{17.0, 932.0}, {269.0, 19.0}}, label: 'Each one opens a-Shell and runs there.', value: Each one opens a-S...
+Link, {{17.0, 962.0}, {368.0, 94.0}}, label: 'ocrplus Reads the screenshots in a-Shell, ocrplus, shots'
+Link, {{38.0, 978.0}, {66.0, 19.0}}, label: 'ocrplus'
+StaticText, {{38.0, 978.0}, {66.0, 19.0}}, label: 'ocrplus', value: ocrplus
+StaticText, {{32.0, 1002.0}, {294.0, 41.0}}, label: 'Reads the screenshots in a-Shell, ocrplus, shots', value: Reads the screensh...
+Link, {{17.0, 1056.0}, {368.0, 93.0}}, label: 'ocrplus --photos Reads the screenshots in Photos. When the iPhone asks, tap Select Photos (Limit Access on iOS 26) and pick them'
+Link, {{38.0, 1071.0}, {149.0, 19.0}}, label: 'ocrplus --photos'
+StaticText, {{38.0, 1071.0}, {149.0, 19.0}}, label: 'ocrplus --photos', value: ocrplus --photos
+StaticText, {{32.0, 1096.0}, {321.0, 61.0}}, label: 'Reads the screenshots in Photos. When the iPhone asks, tap Select Photos (Limit Access on iOS 26) and pick them', value: Reads the screensh...
+Link, {{17.0, 1149.0}, {368.0, 73.0}}, label: 'ocrplus --waiting Only who is waiting on you'
+Link, {{38.0, 1165.0}, {158.0, 19.0}}, label: 'ocrplus --waiting'
+StaticText, {{38.0, 1165.0}, {158.0, 19.0}}, label: 'ocrplus --waiting', value: ocrplus --waiting
+StaticText, {{32.0, 1190.0}, {187.0, 19.0}}, label: 'Only who is waiting on you', value: Only who is waitin...
+Link, {{17.0, 1222.0}, {368.0, 94.0}}, label: 'ocrplus connect What Messages, Messenger and Dating have handed over'
+Link, {{38.0, 1238.0}, {140.0, 19.0}}, label: 'ocrplus connect'
+StaticText, {{38.0, 1238.0}, {140.0, 19.0}}, label: 'ocrplus connect', value: ocrplus connect
+StaticText, {{32.0, 1263.0}, {319.0, 40.0}}, label: 'What Messages, Messenger and Dating have handed over', value: What Messages, Mes...
+Link, {{17.0, 1316.0}, {368.0, 93.0}}, label: 'ocrplus --remind 3 Who has waited 3 days or more, with a calendar reminder'
+Link, {{38.0, 1332.0}, {167.0, 18.0}}, label: 'ocrplus --remind 3'
+StaticText, {{38.0, 1332.0}, {167.0, 18.0}}, label: 'ocrplus --remind 3', value: ocrplus --remind 3
+StaticText, {{32.0, 1356.0}, {272.0, 40.0}}, label: 'Who has waited 3 days or more, with a calendar reminder', value: Who has waited 3 d...
+Link, {{17.0, 1409.0}, {368.0, 73.0}}, label: 'ocrplus --timeline One timeline a person across every app'
+Link, {{38.0, 1425.0}, {167.0, 19.0}}, label: 'ocrplus --timeline'
+StaticText, {{38.0, 1425.0}, {167.0, 19.0}}, label: 'ocrplus --timeline', value: ocrplus --timeline
+StaticText, {{32.0, 1450.0}, {279.0, 19.0}}, label: 'One timeline a person across every app', value: One timeline a per...
+Link, {{17.0, 1482.0}, {368.0, 73.0}}, label: 'ocrplus --doctor What this phone can do'
+Link, {{38.0, 1498.0}, {149.0, 19.0}}, label: 'ocrplus --doctor'
+StaticText, {{38.0, 1498.0}, {149.0, 19.0}}, label: 'ocrplus --doctor', value: ocrplus --doctor
+StaticText, {{32.0, 1523.0}, {168.0, 19.0}}, label: 'What this phone can do', value: What this phone ca...
+Link, {{17.0, 1555.0}, {368.0, 73.0}}, label: 'ocrplus --selftest Runs its own test'
+Link, {{38.0, 1571.0}, {167.0, 19.0}}, label: 'ocrplus --selftest'
+StaticText, {{38.0, 1571.0}, {167.0, 19.0}}, label: 'ocrplus --selftest', value: ocrplus --selftest
+StaticText, {{32.0, 1596.0}, {122.0,
+ok   Add to Home Screen is in the list 
+  > list
+  > name and Add:
+Attributes: Application, pid: 26689, label: 'Safari'
+→Application, pid: 26689, label: 'Safari'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'SafariWindow?View=Narrow&BarsKeptMinimized=false&UUID=063CA979-9793-48DB-A571-809D4FF4250F&UsingLoweredBar=true&IsSecure=true&IsTabBarAvailable=false'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'TabDocument?IsLoadedUsingDesktopUserAgent=false&InReaderMode=false&UUID=E25605BC-0828-4B80-9AF6-F99AFB2DB8C7&IsPrivate=false&IsPageLoaded=true&WebViewProcessID=26729'
+WebView, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'WebView'
+Other, {{0.0, 62.0}, {402.0, 1954.0}}, label: 'Install, OCR Plus'
+Link, {{0.0, 63.0}, {128.0, 22.0}}, label: 'Skip to the page'
+StaticText, {{0.0, 63.0}, {128.0, 22.0}}, label: 'Skip to the page', value: Skip to the page
+Other, {{0.0, 703.0}, {402.0, 73.0}}, label: 'Sections, navigation'
+Link, {{28.0, 746.0}, {36.0, 16.0}}, label: 'Today'
+StaticText, {{28.0, 746.0}, {36.0, 16.0}}, label: 'Today', value: Today
+Link, {{106.0, 746.0}, {35.0, 16.0}}, label: 'Chats'
+StaticText, {{106.0, 746.0}, {35.0, 16.0}}, label: 'Chats', value: Chats
+Button, {{162.0, 709.0}, {78.0, 63.0}}, label: 'Add'
+Link, {{258.0, 746.0}, {41.0, 16.0}}, label: 'People'
+StaticText, {{258.0, 746.0}, {41.0, 16.0}}, label: 'People', value: People
+Link, {{340.0, 746.0}, {32.0, 16.0}}, label: 'More'
+StaticText, {{340.0, 746.0}, {32.0, 16.0}}, label: 'More', value: More
+Other, {{17.0, 81.0}, {368.0, 1829.0}}, label: 'main'
+Other, {{17.0, 81.0}, {368.0, 43.0}}, label: 'Install', value: 1
+StaticText, {{17.0, 81.0}, {98.0, 43.0}}, label: 'Install', value: Install
+StaticText, {{17.0, 128.0}, {346.0, 45.0}}, label: 'One tap for the tools, then the icon. The rest happens by itself.', value: One tap for the to...
+Link, {{119.0, 226.0}, {164.0, 23.0}}, label: 'Update everything'
+StaticText, {{119.0, 226.0}, {164.0, 23.0}}, label: 'Update everything', value: Update everything
+StaticText, {{34.0, 280.0}, {327.0, 62.0}}, label: 'iPhone asks if a-Shell may open. Tap Open. It installs and tests all three, then opens this page again with the result.', value: iPhone asks if a-S...
+Other, {{81.0, 375.0}, {287.0, 23.0}}, label: 'Three tools in a-Shell', value: 2
+StaticText, {{81.0, 375.0}, {172.0, 22.0}}, label: 'Three tools in a-Shell', value: Three tools in a-S...
+StaticText, {{81.0, 401.0}, {247.0, 43.0}}, label: '3 of 3 installed and tested, Today, 12:56 PM. OCR Plus 4.2.0.', value: 3 of 3 installed a...
+Other, {{81.0, 475.0}, {287.0, 24.0}}, label: 'The icon on your Home Screen', value: 2
+StaticText, {{81.0, 476.0}, {248.0, 22.0}}, label: 'The icon on your Home Screen', value: The icon on your H...
+StaticText, {{81.0, 502.0}, {286.0, 43.0}}, label: 'Apple wants these taps from your own finger. A note shows where.', value: Apple wants these ...
+Button, {{81.0, 555.0}, {153.0, 47.0}}, label: 'Show me where'
+Other, {{81.0, 631.0}, {287.0, 24.0}}, label: 'The readers, for use with no signal', value: 2
+StaticText, {{81.0, 632.0}, {278.0, 22.0}}, label: 'The readers, for use with no signal', value: The readers, for u...
+StaticText, {{81.0, 658.0}, {287.0, 66.0}}, label: 'The app of the icon gets these by itself the first time you open it, about 90 MB.', value: The app of the ico...
+Button, {{81.0, 734.0}, {246.0, 47.0}}, label: 'Get them in this browser too'
+Button, {{34.0, 808.0}, {334.0, 54.0}}, label: 'Only a part of it, or by hand, Only a part of it, or by hand'
+Button, {{51.0, 825.0}, {217.0, 21.0}}, label: 'Only a part of it, or by hand', value: ▶ Only a part of i...
+Other, {{17.0, 896.0}, {368.0, 26.0}}, label: 'Commands you can tap', value: 2
+StaticText, {{17.0, 895.0}, {227.0, 27.0}}, label: 'Commands you can tap', value: Commands you can tap
+StaticText, {{17.0, 932.0}, {269.0, 19.0}}, label: 'Each one opens a-Shell and runs there.', value: Each one opens a-S...
+Link, {{17.0, 962.0}, {368.0, 94.0}}, label: 'ocrplus Reads the screenshots in a-Shell, ocrplus, shots'
+Link, {{38.0, 978.0}, {66.0, 19.0}}, label: 'oc
+  > Add: 9 at (326.0, 82.0, 56.0, 36.0)
+  > added
+ok   the icon is on the Home Screen 
+  > Home Screen
+  > opened from the icon
+ok   the icon opens it as an app of its own 
+ok   the rest of the install starts there without a tap 
+      {'home': True, 'at': 'https://localhost:8443/h/ocr/#today', 'setup': '{"parts":"8eefac759bc2","n":27,"tested":"2027-01-02T13:04:08","safe":true,"later":""}', 'on': False, 'line': 'Later', 'version': '4.2.1'}
+ok   every part arrived, was checked, and the reader read a line, 0s 
+      {'parts': '8eefac759bc2', 'n': 27, 'tested': '2027-01-02T13:04:08', 'safe': True, 'later': ''}
+      Install everything
+
+iPhone asks if a-Shell may open. Tap Open. When it says 3 of 3 installed and tested, come back here.
+
+The icon on your Home Screen
+
+You opened it from there. What it keeps is safe from Safari's weekly cleaning.
+
+The readers, for use with no signal
+
+27 parts checked and tested, Today, 1:04 PM.
+
+Check them again
+Three tools in a-Shell
+
+OCR Plus as a typed command, the picture reader ictrl-ocr and the key keeper claudekey.
+ok   with no signal the app reads a screenshot, 6s 
+ok   and a voice message, 9s 
+ok   and a PDF, 6s 
+  > after the finish
+  > tapped inside the app
+ok   inside the app the line stays in a-Shell 
+  > after it
+  > the sheet a page can open:
+Attributes: Application, pid: 26689, label: 'Safari'
+→Application, pid: 26689, label: 'Safari'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'SafariWindow?View=Narrow&BarsKeptMinimized=false&UUID=063CA979-9793-48DB-A571-809D4FF4250F&UsingLoweredBar=true&IsSecure=true&IsTabBarAvailable=false'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'TabDocument?IsLoadedUsingDesktopUserAgent=false&InReaderMode=false&UUID=6FF525B9-C6E0-4F8E-8E02-21500426DADA&IsPrivate=false&IsPageLoaded=true&WebViewProcessID=36034'
+WebView, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'WebView'
+Other, {{0.0, 62.0}, {402.0, 714.0}}, label: 'Share test', Focused
+Button, {{68.0, 130.0}, {262.0, 55.0}}, label: 'Share this page', Focused
+Other, {{369.0, 62.0}, {30.0, 750.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+Other, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+Other, {{369.0, 62.0}, {30.0, 750.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+Other, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+Other, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+Other, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'CapsuleViewController'
+Button, {{34.0, 792.0}, {48.0, 48.0}}, identifier: 'BackButton', label: 'Back', Disabled
+Other, {{90.0, 792.0}, {222.0, 48.0}}, identifier: 'CapsuleNavigationBar?isSelected=true&isDistractionControlOverlayUp=false', Selected
+Button, {{90.0, 792.0}, {48.0, 48.0}}, identifier: 'MoreMenuButton', label: 'Page Menu'
+TextField, {{165.7, 806.0}, {71.0, 20.3}}, identifier: 'TabBarItemTitle', label: 'Address', value: ‎localhost
+Button, {{281.3, 805.3}, {17.7, 21.7}}, identifier: 'ReloadButton', label: 'refresh'
+Button, {{320.0, 792.0}, {48.0, 48.0}}, identifier: 'TabOverviewButton', label: 'Tabs'
+Other, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'PopoverDismissRegion', label: 'dismiss popup'
+Other, {{9.0, 501.0}, {384.0, 364.0}}, identifier: 'ActivityListView'
+Other, {{9.0, 501.0}, {384.0, 364.0}}, identifier: 'ShareSheet.RemoteContainerView'
+NavigationBar, {{9.0, 501.0}, {384.0, 107.7}}, identifier: 'OCR Plus'
+Image, {{36.7, 528.7}, {64.0, 64.0}}, identifier: 'safari', label: 'safari'
+Other, {{115.7, 541.7}, {249.7, 18.0}}, identifier: 'LP.CaptionBar.TopCaption', label: 'OCR Plus'
+Other, {{115.7, 559.7}, {249.7, 20.0}}, identifier: 'LP.CaptionBar.BottomCaption', label: 'localhost'
+Other, {{9.0, 501.0}, {384.0, 364.0}}, identifier: 'shareSheet.activity.contentView'
+CollectionView, {{9.0, 501.0}, {384.0, 364.0}}, identifier: 'activityCollectionView'
+Cell, {{28.7, 608.7}, {82.0, 120.3}}, identifier: 'shareCell', label: 'Reminders'
+StaticText, {{28.7, 698.7}, {82.0, 14.3}}, identifier: 'cellTitleLabel', label: 'Reminders'
+StaticText, {{28.7, 698.7}, {32.7, 30.3}}, identifier: 'cellTitleLabel', label: 'Apple Inc'
+Image, {{36.7, 624.7}, {66.0, 66.0}}, identifier: 'activityImageView'
+Cell, {{116.3, 608.7}, {82.0, 120.3}}, identifier: 'shareCell', label: 'Safari'
+StaticText, {{116.3, 698.7}, {82.0, 14.3}}, identifier: 'cellTitleLabel', label: 'Safari'
+StaticText, {{116.3, 698.7}, {32.7, 30.3}}, identifier: 'cellTitleLabel', label: 'Apple Inc'
+Image, {{124.3, 624.7}, {66.0, 66.0}}, identifier: 'activityImageView'
+Cell, {{204.0, 608.7}, {82.0, 120.3}}, identifier: 'shareCell', label: 'More'
+StaticText, {{204.0, 698.7}, {82.0, 14.3}}, identifier: 'cellTitleLabel', label: 'More'
+StaticText, {{204.0, 698.7}, {32.7, 30.3}}, identifier: 'cellTitleLabel', label: 'Apple Inc'
+Image, {{212.0, 624.7}, {66.0, 66.0}}, identifier: 'activityImageView'
+Cell, {{28.7, 730.7}, {82.0, 134.3}}, identifier: 'actionGroupCell', label: 'Copy'
+Image, {{53.7, 760.7}, {32.0, 38.0}}, identifier: 'activityImageView', label: 'copy'
+StaticText, {{28.7, 818.7}, {82.0, 14.3}}, identifier: 'cellTitleLabel', label: 'Copy'
+StaticText, {{28.7, 818.7}, {32.7, 30.3}}, identifier: 'cellTitleLabel', label: 'Apple Inc'
+Other, {{36.7, 729.7}, {328.7, 1.0}}, identifier: 'collectionView.footerView'
+Cell, {{116.3, 730.7}, {82.0, 134.3}}, identifier: 'actionGroupCell', label: 'Add to Reading List'
+Image, {{141.3, 768.3}, {32.0, 22.3}}, identifier: 'activityImageView', label: 'reading list'
+StaticText, {{116.3, 818.7}, {82.0, 30.3}}, identifier: 'cellTitleLabel', label: 'Add to Reading List'
+StaticText, {{116.3, 818.7}, {32.7, 30.3}}, identifier: 'cellTitleLabel', label: 'Apple Inc'
+Cell, {{204.0, 730.7}, {82.0, 134.3}}, identifier: 'actionGroupCell', label: 'Open in Safari'
+Image, {{223.3, 758.0}, {43.3, 43.3}}, identifier: 'activityImageView'
+StaticText, {{204.0, 818.7}, {82.0, 14.3}}, identifier: 'cellTitleLabel', label: 'Open in Safari'
+StaticText, {{204.0, 818.7}, {32.7, 30.3}}, identifier: 'cellTitleLabel', label: 'Apple Inc'
+Toolbar, {{9.0, 501.0}, {384.0, 364.0}}, identifier: 'Toolbar', label: 'Toolbar'
+→Application, pid: 26689, label: 'Safari'
+Application, pid: 26689, label: 'Safari'
+ok   the walk ran to its end 
+Test Case '-[Taps.Power testTap]' passed (5.389 seconds).
+Test Suite 'Power' passed at 2027-01-02 12:55:23.122.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 38.291 (38.300) seconds
+2027-01-02 12:55:30.469883+0000 Taps-Runner[33222:93488] [connection] nw_endpoint_flow_failed_with_error [C1.1.1.1 ::1.8443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2027-01-02 12:55:30.470516+0000 Taps-Runner[33222:93488] [connection] nw_endpoint_flow_failed_with_error [C1.1.1.1 ::1.8443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+Test Case '-[Taps.Taps testInstall]' passed (631.186 seconds).
+Test Suite 'Taps' passed at 2027-01-02 13:05:54.316.
+	 Executed 1 test, with 0 failures (0 unexpected) in 631.186 (631.188) seconds
+Test Suite 'Taps.xctest' passed at 2027-01-02 13:05:54.321.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 669.477 (669.499) seconds
+Test Suite 'All tests' passed at 2027-01-02 13:05:54.321.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 669.477 (669.501) seconds
+crash reports: []
+ok   the page's process never crashed 
+ALL OK (17)

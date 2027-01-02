@@ -1,0 +1,776 @@
+13:26:09 SafariWidgetExtension#5197 208 MB
+13:26:25 the Mac: { 464.19 227.09 103.74 } 62.1% 110MB iOS | 41.1% 68MB iOS | 27.0% 81MB iOS | 25.1% 48MB iOS | 14.5% 6MB diagnosticd | System-wide memory free percentage: 59%
+13:26:33 SafariWidgetExtension#5197 198 MB
+13:26:33 the Mac: { 473.70 232.99 106.55 } 32.5% 549MB iOS | 25.9% 73MB iOS | 15.4% 145MB iOS | 14.5% 175MB iOS | 14.1% 279MB iOS | System-wide memory free percentage: 58%
+13:26:37 SafariWidgetExtension#5197 198 MB
+13:26:37 the Mac: { 483.82 239.09 109.44 } 42.2% 282MB iOS | 34.1% 377MB iOS | 22.7% 75MB iOS | 21.7% 12MB iOS | 20.9% 13MB iOS | System-wide memory free percentage: 58%
+13:26:42 SafariWidgetExtension#5197 241 MB
+13:26:42 the Mac: { 491.36 244.71 112.19 } 35.2% 211MB iOS | 31.5% 388MB iOS | 31.2% 241MB iOS | 31.1% 72MB iOS | 17.2% 19MB iOS | System-wide memory free percentage: 58%
+13:26:46 SafariWidgetExtension#5197 241 MB
+13:26:46 the Mac: { 500.78 250.76 115.10 } 39.0% 354MB iOS | 35.7% 288MB iOS | 35.3% 270MB iOS | 18.6% 23MB iOS | 17.7% 23MB iOS | System-wide memory free percentage: 58%
+13:26:50 SafariWidgetExtension#5197 241 MB
+13:26:51 the Mac: { 510.65 256.96 118.08 } 35.9% 310MB iOS | 35.9% 386MB iOS | 34.6% 152MB iOS | 24.3% 309MB iOS | 20.0% 72MB iOS | System-wide memory free percentage: 58%
+13:26:55 SafariWidgetExtension#5197 241 MB
+13:26:55 the Mac: { 520.84 263.28 121.13 } 42.3% 131MB iOS | 24.5% 297MB iOS | 24.4% 153MB iOS | 23.4% 203MB iOS | 17.5% 326MB iOS | System-wide memory free percentage: 58%
+13:26:59 SafariWidgetExtension#5197 241 MB
+13:26:59 the Mac: { 529.26 269.30 124.08 } 56.0% 355MB iOS | 47.8% 205MB iOS | 41.2% 388MB iOS | 22.9% 69MB iOS | 15.0% 547MB iOS | System-wide memory free percentage: 58%
+13:27:03 SafariWidgetExtension#5197 241 MB
+13:27:04 the Mac: { 529.26 269.30 124.08 } 25.8% 31MB iOS | 17.2% 30MB provjobd4223654505 | 14.2% 6MB diagnosticd | 13.7% 75MB iOS | 6.3% 25MB ValidUpdater | System-wide memory free percentage: 58%
+13:27:08 SafariWidgetExtension#5197 236 MB
+13:27:08 the Mac: { 519.63 271.62 125.75 } 16.9% 30MB provjobd4223654505 | 13.0% 28MB iOS | 7.6% 12MB (diskutil) | 7.0% 75MB iOS | 7.0% 6MB diagnosticd | System-wide memory free percentage: 57%
+13:27:12 SafariWidgetExtension#5197 236 MB
+13:27:12 the Mac: { 513.98 274.57 127.65 } 20.2% 28MB iOS | 13.7% 13MB (diskutil) | 11.3% 75MB iOS | 10.1% 6MB diagnosticd | 9.0% 46MB spindump | System-wide memory free percentage: 57%
+13:27:17 SafariWidgetExtension#5197 236 MB
+13:27:17 the Mac: { 500.77 275.80 128.94 } 18.8% 29MB iOS | 12.9% 25MB ValidUpdater | 10.0% 6MB diagnosticd | 9.5% 75MB iOS | 7.5% 9MB diskarbitrationd | System-wide memory free percentage: 57%
+13:27:21 SafariWidgetExtension#5197 235 MB
+13:27:22 the Mac: { 476.92 274.59 129.38 } 32.3% 28MB iOS | 30.4% 84MB triald | 17.7% 6MB diagnosticd | 14.4% 29MB ValidUpdater | 10.5% 266MB iOS | System-wide memory free percentage: 57%
+13:27:27 SafariWidgetExtension#5197 235 MB
+13:27:27 the Mac: { 465.80 275.65 130.60 } 55.6% 32MB iconservicesagent | 22.4% 29MB iOS | 13.1% 6MB diagnosticd | 10.0% 74MB iOS | 5.5% 26MB Finder | System-wide memory free percentage: 56%
+13:27:32 SafariWidgetExtension#5197 234 MB
+13:27:32 the Mac: { 440.67 273.59 130.72 } 26.4% 27MB iOS | 16.5% 6MB diagnosticd | 11.8% 70MB mds_stores | 11.4% 14MB mdworker_shared | 10.5% 73MB iOS | System-wide memory free percentage: 56%
+13:27:36 SafariWidgetExtension#5197 234 MB
+13:27:36 the Mac: { 418.43 271.76 130.91 } 80.1% 140MB iOS | 16.1% 30MB mdworker_shared | 11.7% 28MB iOS | 9.8% 31MB mdworker_shared | 8.6% 20MB mdworker_shared | System-wide memory free percentage: 55%
+13:27:40 SafariWidgetExtension#5197 234 MB
+13:27:40 the Mac: { 406.15 271.65 131.70 } 26.1% 45MB spindump | 25.0% 31MB mdworker_shared | 19.7% 29MB provjobd4223654505 | 15.8% 28MB iOS | 11.6% 33MB mdworker_shared | System-wide memory free percentage: 55%
+13:27:44 SafariWidgetExtension#5197 234 MB
+13:27:45 the Mac: { 389.96 270.52 132.12 } 20.1% 89MB mds_stores | 20.1% 46MB spindump | 14.9% 20MB mdworker_shared | 14.9% 27MB iOS | 12.8% 20MB mdworker_shared | System-wide memory free percentage: 55%
+13:27:49 SafariWidgetExtension#5197 230 MB
+13:27:49 the Mac: { 389.96 270.52 132.12 } 36.0% 27MB iOS | 28.1% 174MB iOS | 25.2% 22MB mobileassetd | 19.2% 6MB diagnosticd | 12.6% 23MB ValidUpdater | System-wide memory free percentage: 54%
+13:27:53 SafariWidgetExtension#5197 230 MB
+13:27:53 the Mac: { 376.03 269.62 132.61 } 84.7% 18MB iOS | 23.5% 23MB mobileassetd | 18.9% 14MB dbtelemetryd | 16.7% 29MB provjobd4223654505 | 10.4% 27MB iOS | System-wide memory free percentage: 54%
+13:27:57 SafariWidgetExtension#5197 230 MB
+13:27:59 the Mac: { 367.27 271.19 134.77 } 19.8% 388MB iOS | 16.9% 27MB iOS | 10.9% 73MB iOS | 10.6% 6MB diagnosticd | 8.4% 26MB mdworker_shared | System-wide memory free percentage: 54%
+13:28:04 SafariWidgetExtension#5197 227 MB
+13:28:04 the Mac: { 367.27 271.19 134.77 } 69.0% 24MB CacheDeleteExtension | 38.1% 25MB mobileassetd | 22.1% 26MB iOS | 11.8% 6MB diagnosticd | 6.8% 72MB iOS | System-wide memory free percentage: 53%
+13:28:08 SafariWidgetExtension#5197 227 MB
+13:28:09 the Mac: { 351.56 269.53 134.98 } 64.5% 77MB iOS | 48.2% 124MB iOS | 27.4% 39MB iOS | 11.9% 488MB iOS | 11.7% 6MB diagnosticd | System-wide memory free percentage: 53%
+13:28:15 
+13:28:15 the Mac: { 358.64 273.78 138.06 } 35.2% 68MB iOS | 29.6% 38MB iOS | 17.6% 6MB diagnosticd | 13.5% 112MB iOS | 12.6% 67MB iOS | System-wide memory free percentage: 53%
+13:28:19 
+13:28:19 the Mac: { 358.03 275.06 139.31 } 52.8% 39MB mobileassetd | 16.5% 29MB iOS | 13.3% 196MB iOS | 11.9% 24MB provjobd4223654505 | 9.7% 7MB diagnosticd | System-wide memory free percentage: 53%
+13:28:25 
+13:28:38 the Mac: { 363.32 280.21 143.52 } 72.9% 191MB iOS | 24.6% 156MB iOS | 13.5% 25MB iOS | 10.2% 6MB diagnosticd | 8.5% 11MB diskutil | System-wide memory free percentage: 51%
+13:28:42 
+13:28:59 the Mac: { 389.57 291.19 150.61 } 80.5% 277MB iOS | 61.4% 78MB iOS | 36.2% 44MB iOS | 24.3% 6MB diagnosticd | 8.6% 61MB iOS | System-wide memory free percentage: 19%
+13:29:14 
+13:29:17 the Mac: { 428.44 306.48 159.36 } 25.6% 301MB iOS | 22.7% 20MB iOS | 18.4% 6MB diagnosticd | 7.4% 12MB iOS | 7.3% 288MB iOS | System-wide memory free percentage: 20%
+13:29:25 
+13:29:25 the Mac: { 444.74 314.04 163.76 } 39.8% 303MB iOS | 14.4% 20MB provjobd4223654505 | 12.9% 19MB iOS | 9.8% 49MB iOS | 8.6% 6MB diagnosticd | System-wide memory free percentage: 49%
+13:29:30 
+13:29:30 the Mac: { 456.05 318.56 166.24 } 20.4% 19MB iOS | 13.3% 6MB diagnosticd | 10.2% 350MB iOS | 8.8% 49MB iOS | 8.4% 101MB iOS | System-wide memory free percentage: 49%
+13:29:34 
+13:29:37 the Mac: { 462.45 322.17 168.40 } 93.3% 394MB iOS | 34.9% 94MB iOS | 24.3% 20MB iOS | 24.1% 22MB iOS | 13.5% 6MB diagnosticd | System-wide memory free percentage: 50%
+13:29:42 
+13:29:43 the Mac: { 472.26 326.53 170.85 } 46.8% 300MB iOS | 39.3% 21MB iOS | 25.3% 106MB iOS | 24.6% 6MB diagnosticd | 17.6% 76MB iOS | System-wide memory free percentage: 50%
+13:29:47 
+13:29:51 the Mac: { 479.50 332.83 174.90 } 85.3% 123MB iOS | 31.1% 17MB iOS | 22.5% 22MB iOS | 20.0% 169MB iOS | 19.9% 110MB iOS | System-wide memory free percentage: 51%
+13:29:56 
+13:29:56 the Mac: { 485.78 336.57 177.14 } 36.7% 22MB iOS | 31.3% 187MB iOS | 24.1% 18MB iOS | 22.3% 17MB iOS | 22.2% 16MB iOS | System-wide memory free percentage: 51%
+13:30:01 
+13:30:01 the Mac: { 490.93 340.11 179.33 } 32.2% 191MB iOS | 29.2% 8MB mlhostd | 22.6% 138MB iOS | 19.5% 22MB iOS | 15.6% 246MB iOS | System-wide memory free percentage: 51%
+13:30:05 
+13:30:05 the Mac: { 491.65 342.77 181.20 } 54.2% 200MB iOS | 43.1% 22MB iOS | 23.9% 6MB diagnosticd | 12.5% 51MB iOS | 9.1% 28MB mds | System-wide memory free percentage: 51%
+13:30:09 
+13:30:09 the Mac: { 481.35 343.10 182.27 } 75.3% 202MB iOS | 29.7% 22MB iOS | 18.6% 23MB provjobd4223654505 | 16.3% 6MB diagnosticd | 8.2% 36MB ValidUpdater | System-wide memory free percentage: 52%
+13:30:14 
+13:30:15 the Mac: { 477.72 344.64 183.76 } 66.4% 232MB iOS | 41.6% 24MB iOS | 35.0% 218MB iOS | 28.8% 7MB diagnosticd | 21.9% 216MB iOS | System-wide memory free percentage: 50%
+13:30:19 
+13:30:20 the Mac: { 470.45 345.35 184.95 } 43.9% 64MB iOS | 36.6% 220MB iOS | 34.0% 24MB iOS | 23.2% 7MB diagnosticd | 11.3% 13MB (diskutil) | System-wide memory free percentage: 52%
+13:30:24 
+13:30:24 the Mac: { 470.45 345.35 184.95 } 47.9% 24MB iOS | 44.5% 87MB iOS | 39.1% 221MB iOS | 23.5% 7MB diagnosticd | 10.0% 12MB (diskutil) | System-wide memory free percentage: 52%
+13:30:28 
+13:30:28 the Mac: { 464.73 346.24 186.20 } 84.4% 229MB iOS | 22.1% 24MB iOS | 15.7% 29MB provjobd4223654505 | 12.9% 7MB diagnosticd | 10.6% 16MB spindump | System-wide memory free percentage: 52%
+13:30:33 
+13:30:33 the Mac: { 461.71 347.58 187.61 } 18.4% 30MB provjobd4223654505 | 15.1% 24MB iOS | 10.1% 230MB iOS | 9.4% 50MB iOS | 9.1% 7MB diagnosticd | System-wide memory free percentage: 52%
+13:30:37 
+13:30:37 the Mac: { 458.21 348.75 188.96 } 104.2% 231MB iOS | 28.7% 24MB iOS | 15.4% 7MB diagnosticd | 13.3% 53MB ValidUpdater | 8.2% 51MB iOS | System-wide memory free percentage: 52%
+13:30:41 
+13:30:43 the Mac: { 451.15 349.10 190.02 } 50.5% 24MB iOS | 33.4% 23MB iconservicesagent | 27.2% 7MB diagnosticd | 26.7% 242MB iOS | 25.6% 25MB SiriSuggestionsLightHousePlugin | System-wide memory free percentage: 51%
+13:30:47 
+13:31:06 the Mac: { 371.06 338.42 190.77 } 23.5% 24MB iOS | 22.2% 20MB ValidUpdater | 13.8% 7MB diagnosticd | 10.2% 51MB iOS | 8.0% 30MB provjobd4223654505 | System-wide memory free percentage: 51%
+13:31:10 
+13:31:10 the Mac: { 361.85 337.05 191.15 } 31.2% 91MB iOS | 19.6% 20MB launchd_sim | 16.6% 21MB iOS | 9.8% 30MB provjobd4223654505 | 9.7% 131MB mds_stores | System-wide memory free percentage: 51%
+13:31:14 
+13:31:15 the Mac: { 357.14 336.48 191.81 } 68.4% 15MB iOS | 25.0% 111MB iOS | 21.6% 22MB iOS | 20.3% 238MB iOS | 12.2% 7MB diagnosticd | System-wide memory free percentage: 51%
+13:31:19 
+13:31:19 the Mac: { 357.14 336.48 191.81 } 37.8% 23MB iOS | 26.2% 51MB iOS | 24.5% 239MB iOS | 23.5% 7MB diagnosticd | 6.7% 169MB mds_stores | System-wide memory free percentage: 51%
+13:31:24 
+13:31:24 the Mac: { 352.88 335.94 192.47 } 59.9% 23MB iOS | 32.5% 50MB iOS | 31.8% 7MB diagnosticd | 10.8% 30MB provjobd4223654505 | 5.6% 55MB iOS | System-wide memory free percentage: 51%
+13:31:28 
+13:31:29 the Mac: { 349.37 335.49 193.15 } 57.1% 23MB iOS | 32.4% 51MB iOS | 31.6% 7MB diagnosticd | 10.3% 30MB provjobd4223654505 | 4.9% 54MB iOS | System-wide memory free percentage: 51%
+13:31:33 
+13:31:33 the Mac: { 347.18 335.27 193.90 } 37.3% 24MB iconservicesagent | 33.9% 22MB secinitd | 18.3% 23MB iOS | 10.6% 7MB diagnosticd | 10.5% 52MB iOS | System-wide memory free percentage: 51%
+13:31:37 
+13:31:37 the Mac: { 345.96 335.21 194.71 } 55.9% 22MB iOS | 33.9% 53MB iOS | 29.8% 7MB diagnosticd | 4.8% 54MB iOS | 4.4% 26MB usernoted | System-wide memory free percentage: 51%
+13:31:42 
+13:31:42 the Mac: { 344.04 335.00 195.46 } 59.7% 22MB iOS | 35.4% 53MB iOS | 34.1% 7MB diagnosticd | 6.7% 19MB launchd | 5.6% 15MB mdworker_shared | System-wide memory free percentage: 51%
+13:31:46 
+13:31:46 the Mac: { 340.27 334.36 196.05 } 49.7% 20MB iOS | 32.7% 54MB iOS | 31.0% 6MB diagnosticd | 14.0% 29MB provjobd4223654505 | 6.5% 37MB ValidUpdater | System-wide memory free percentage: 51%
+13:31:50 
+13:31:50 the Mac: { 338.89 334.18 196.80 } 37.1% 20MB iOS | 23.5% 6MB diagnosticd | 23.3% 55MB iOS | 13.4% 29MB provjobd4223654505 | 9.4% 32MB mdworker_shared | System-wide memory free percentage: 51%
+13:31:55 
+13:31:55 the Mac: { 334.42 333.33 197.30 } 28.6% 30MB iconservicesagent | 25.9% 21MB secinitd | 25.3% 21MB iOS | 21.1% 35MB ValidUpdater | 15.0% 7MB diagnosticd | System-wide memory free percentage: 51%
+13:31:59 
+13:32:00 the Mac: { 334.42 333.33 197.30 } 18.8% 31MB mdworker_shared | 17.4% 31MB mdworker_shared | 15.5% 25MB mdworker_shared | 13.7% 16MB iOS | 12.3% 25MB ControlCenter | System-wide memory free percentage: 50%
+13:32:04 
+13:32:04 the Mac: { 328.94 332.21 197.70 } 22.1% 29MB mdworker_shared | 16.2% 27MB mdworker_shared | 15.6% 27MB mdworker_shared | 14.1% 128MB mds_stores | 13.8% 23MB ValidUpdater | System-wide memory free percentage: 51%
+13:32:08 
+13:32:08 the Mac: { 325.42 331.42 198.22 } 24.2% 120MB mds_stores | 18.8% 30MB provjobd4223654505 | 16.0% 16MB iOS | 9.9% 6MB diagnosticd | 9.8% 42MB mds | System-wide memory free percentage: 51%
+13:32:12 
+13:32:13 the Mac: { 321.86 330.59 198.70 } 23.7% 33MB duetexpertd | 17.0% 31MB mdworker_shared | 16.6% 29MB BackgroundShortcutRunner | 15.0% 12MB ValidUpdater | 13.8% 46MB mds | System-wide memory free percentage: 51%
+13:32:17 
+13:32:17 the Mac: { 310.34 328.05 198.58 } 35.5% 19MB iOS | 22.5% 142MB mds_stores | 21.1% 55MB iOS | 20.9% 7MB diagnosticd | 11.4% 31MB duetexpertd | System-wide memory free percentage: 52%
+13:32:21 
+13:32:21 the Mac: { 299.50 325.51 198.44 } 46.6% 45MB iconservicesagent | 21.1% 170MB mds_stores | 18.1% 24MB secinitd | 17.4% 18MB iOS | 17.1% 29MB provjobd4223654505 | System-wide memory free percentage: 51%
+13:32:25 
+13:32:26 the Mac: { 290.17 323.15 198.35 } 56.0% 36MB ShortcutsViewService | 44.9% 46MB iconservicesagent | 9.2% 24MB secinitd | 8.6% 29MB provjobd4223654505 | 8.1% 16MB iOS | System-wide memory free percentage: 51%
+13:32:30 
+13:32:30 the Mac: { 280.15 320.52 198.15 } 44.7% 18MB iOS | 23.6% 7MB diagnosticd | 19.2% 174MB iOS | 13.8% 50MB iconservicesagent | 13.0% 232MB iOS | System-wide memory free percentage: 51%
+13:32:35 
+13:32:35 the Mac: { 272.45 318.25 198.07 } 70.3% 14MB iOS | 36.4% 52MB iconservicesagent | 18.3% 20MB iOS | 11.2% 10MB MessagesBlastDoorService | 9.4% 7MB diagnosticd | System-wide memory free percentage: 51%
+13:32:39 
+13:32:39 the Mac: { 272.45 318.25 198.07 } 46.2% 26MB secinitd | 40.9% 48MB iconservicesagent | 16.9% 29MB provjobd4223654505 | 10.7% 30MB BackgroundShortcutRunner | 9.6% 19MB iOS | System-wide memory free percentage: 51%
+13:32:43 
+13:32:44 the Mac: { 266.41 316.24 198.06 } 18.6% 20MB iOS | 16.3% 28MB provjobd4223654505 | 14.8% 13MB (diskutil) | 9.1% 7MB diagnosticd | 7.0% 51MB iOS | System-wide memory free percentage: 51%
+13:32:48 
+13:32:48 the Mac: { 263.49 314.81 198.25 } 22.5% 31MB ODDFeatureDigestsExtension | 14.6% 51MB iOS | 14.2% 21MB iOS | 10.4% 20MB BitacoraWorker | 9.8% 16MB storagekitd | System-wide memory free percentage: 51%
+13:32:52 
+13:32:52 the Mac: { 262.09 313.67 198.53 } 81.3% 175MB mds_stores | 16.1% 42MB mds | 15.3% 18MB iOS | 13.2% 32MB siriactionsd | 12.9% 6MB diagnosticd | System-wide memory free percentage: 51%
+13:32:57 
+13:32:57 the Mac: { 259.36 312.24 198.70 } 14.2% 28MB provjobd4223654505 | 12.8% 18MB iOS | 11.5% 20MB mdworker_shared | 10.8% 20MB mdworker_shared | 9.7% 6MB diagnosticd | System-wide memory free percentage: 51%
+13:33:01 SafariLinkExtension#20648 17 MB
+13:33:02 the Mac: { 260.77 311.66 199.16 } 93.3% 24MB iOS | 43.4% 182MB iOS | 36.9% 288MB iOS | 24.7% 19MB iOS | 16.3% 6MB diagnosticd | System-wide memory free percentage: 50%
+13:33:07 SafariLinkExtension#20648 194 MB
+13:33:07 the Mac: { 258.71 310.38 199.37 } 43.6% 19MB iOS | 23.3% 6MB diagnosticd | 22.0% 16MB fairplayd | 17.5% 50MB iOS | 8.2% 217MB mds_stores | System-wide memory free percentage: 51%
+13:33:11 SafariLinkExtension#20648 193 MB
+13:33:11 the Mac: { 242.88 306.24 198.56 } 40.9% 27MB AuthenticationServicesAgent | 26.3% 195MB mds_stores | 16.5% 19MB iOS | 11.9% 6MB diagnosticd | 8.5% 50MB iOS | System-wide memory free percentage: 51%
+13:33:15 SafariLinkExtension#20648 193 MB
+13:33:15 the Mac: { 234.48 303.45 198.21 } 50.9% 19MB iOS | 30.9% 50MB iOS | 28.5% 7MB diagnosticd | 14.9% 220MB mds_stores | 12.9% 31MB mdworker_shared | System-wide memory free percentage: 51%
+13:33:20 SafariLinkExtension#20648 193 MB
+13:33:20 the Mac: { 231.24 301.63 198.18 } 16.9% 199MB mds_stores | 13.8% 17MB mdworker_shared | 13.7% 19MB iOS | 13.3% 15MB mdworker_shared | 12.9% 20MB mdworker_shared | System-wide memory free percentage: 51%
+13:33:24 SafariLinkExtension#20648 193 MB
+13:33:24 the Mac: { 231.24 301.63 198.18 } 49.4% 19MB iOS | 32.5% 50MB iOS | 28.5% 7MB diagnosticd | 15.0% 20MB mdworker_shared | 12.6% 20MB mdworker_shared | System-wide memory free percentage: 51%
+13:33:28 SafariLinkExtension#20648 193 MB
+13:33:29 the Mac: { 229.54 300.11 198.25 } 53.9% 19MB iOS | 35.2% 50MB iOS | 29.1% 7MB diagnosticd | 13.5% 34MB mdworker_shared | 12.2% 33MB mdworker_shared | System-wide memory free percentage: 51%
+13:33:33 SafariLinkExtension#20648 193 MB
+13:33:33 the Mac: { 227.01 298.42 198.25 } 53.8% 20MB iOS | 37.0% 7MB diagnosticd | 28.9% 228MB iOS | 23.2% 51MB iOS | 17.9% 213MB iOS | System-wide memory free percentage: 50%
+13:33:38 SafariLinkExtension#20648 193 MB
+13:33:38 the Mac: { 228.13 297.46 198.50 } 38.9% 20MB iOS | 30.6% 51MB iOS | 29.6% 7MB diagnosticd | 16.0% 30MB provjobd4223654505 | 10.4% 47MB iconservicesagent | System-wide memory free percentage: 50%
+13:33:42 SafariLinkExtension#20648 193 MB
+13:33:42 the Mac: { 228.52 296.39 198.70 } 36.9% 189MB mds_stores | 26.2% 36MB mds | 23.2% 33MB mdworker_shared | 19.2% 33MB mdworker_shared | 17.4% 20MB iOS | System-wide memory free percentage: 50%
+13:33:46 SafariLinkExtension#20648 193 MB
+13:33:46 the Mac: { 225.75 294.69 198.67 } 54.4% 18MB iOS | 34.3% 51MB iOS | 32.6% 6MB diagnosticd | 14.2% 33MB mdworker_shared | 13.8% 33MB mdworker_shared | System-wide memory free percentage: 50%
+13:33:51 SafariLinkExtension#20648 193 MB
+13:33:51 the Mac: { 225.29 293.45 198.80 } 44.4% 18MB iOS | 31.6% 51MB iOS | 28.7% 6MB diagnosticd | 22.9% 187MB mds_stores | 13.3% 34MB mdworker_shared | System-wide memory free percentage: 50%
+13:33:55 SafariLinkExtension#20648 193 MB
+13:33:55 the Mac: { 226.63 292.60 199.05 } 48.2% 19MB iOS | 32.5% 52MB iOS | 30.1% 6MB diagnosticd | 13.2% 30MB provjobd4223654505 | 5.6% 20MB launchd | System-wide memory free percentage: 50%
+13:34:00 SafariLinkExtension#20648 193 MB
+13:34:00 the Mac: { 226.58 291.49 199.21 } 50.7% 19MB iOS | 33.4% 53MB iOS | 30.1% 6MB diagnosticd | 13.2% 13MB (diskutil) | 11.0% 30MB provjobd4223654505 | System-wide memory free percentage: 50%
+13:34:04 SafariLinkExtension#20648 193 MB
+13:34:05 the Mac: { 226.58 291.49 199.21 } 47.1% 19MB iOS | 29.1% 55MB iOS | 27.0% 6MB diagnosticd | 16.1% 30MB mdworker_shared | 14.3% 20MB mdworker_shared | System-wide memory free percentage: 51%
+13:34:09 SafariLinkExtension#20648 189 MB
+13:34:11 the Mac: { 232.93 290.68 200.00 } 76.4% 255MB iOS | 67.7% 278MB iOS | 38.9% 250MB (WidgetFaceExtens) | 37.1% 29MB iOS | 24.1% 6MB diagnosticd | System-wide memory free percentage: 49%
+13:34:20 SafariLinkExtension#20648 188 MB
+13:34:26 the Mac: { 258.18 293.40 202.55 } 66.1% 274MB (WidgetFaceExtens) | 52.2% 22MB iOS | 34.7% 6MB diagnosticd | 30.3% 226MB iOS | 21.5% 55MB iOS | System-wide memory free percentage: 28%
+13:34:36 SafariLinkExtension#20648 184 MB
+13:34:36 the Mac: { 270.23 294.84 204.12 } 51.5% 20MB iOS | 36.2% 53MB iOS | 31.7% 4MB diagnosticd | 31.3% 183MB iOS | 24.6% 205MB iOS | System-wide memory free percentage: 30%
+13:34:41 SafariLinkExtension#20648 184 MB
+13:34:41 the Mac: { 270.29 294.44 204.52 } 55.6% 19MB iOS | 48.6% 206MB iOS | 32.8% 54MB iOS | 30.8% 4MB diagnosticd | 13.7% 27MB provjobd4223654505 | System-wide memory free percentage: 43%
+13:34:45 SafariLinkExtension#20648 184 MB
+13:34:46 the Mac: { 270.91 294.17 204.95 } 69.9% 212MB iOS | 55.5% 19MB iOS | 29.9% 55MB iOS | 28.8% 4MB diagnosticd | 4.8% 31MB mdworker_shared | System-wide memory free percentage: 47%
+13:34:50 SafariLinkExtension#20648 185 MB
+13:34:50 the Mac: { 271.39 293.89 205.37 } 48.5% 19MB iOS | 30.7% 56MB iOS | 27.7% 4MB diagnosticd | 20.5% 71MB mds_stores | 11.8% 28MB mds | System-wide memory free percentage: 47%
+13:34:54 SafariLinkExtension#20648 185 MB
+13:34:55 the Mac: { 271.39 293.89 205.37 } 22.8% 27MB provjobd4223654505 | 18.3% 23MB mobileassetd | 14.4% 31MB mds | 14.3% 31MB mdworker_shared | 13.0% 31MB mdworker_shared | System-wide memory free percentage: 48%
+13:34:59 SafariLinkExtension#20648 185 MB
+13:34:59 the Mac: { 271.28 293.49 205.75 } 21.8% 27MB provjobd4223654505 | 19.3% 34MB mdworker_shared | 15.5% 108MB mds_stores | 15.5% 19MB iOS | 14.9% 19MB dasd | System-wide memory free percentage: 48%
+13:35:03 SafariLinkExtension#20648 185 MB
+13:35:03 the Mac: { 269.90 292.83 206.03 } 47.9% 33MB mdworker_shared | 30.7% 34MB mdworker_shared | 25.0% 38MB mds | 20.2% 31MB mdworker_shared | 17.1% 19MB iOS | System-wide memory free percentage: 48%
+13:35:07 SafariLinkExtension#20648 185 MB
+13:35:07 the Mac: { 265.34 291.51 206.07 } 128.5% 211MB mds_stores | 20.2% 20MB iOS | 14.1% 59MB iOS | 12.1% 4MB diagnosticd | 8.5% 28MB iconservicesagent | System-wide memory free percentage: 49%
+13:35:12 SafariLinkExtension#20648 185 MB
+13:35:12 the Mac: { 257.87 289.52 205.87 } 19.1% 27MB provjobd4223654505 | 14.7% 20MB iOS | 11.6% 240MB mds_stores | 9.6% 34MB iconservicesagent | 8.1% 4MB diagnosticd | System-wide memory free percentage: 49%
+13:35:16 SafariLinkExtension#20648 185 MB
+13:35:16 the Mac: { 254.83 288.37 205.95 } 108.0% 261MB mds_stores | 10.4% 20MB iOS | 7.9% 7MB diskarbitrationd | 7.5% 16MB launchd | 7.0% 59MB iOS | System-wide memory free percentage: 49%
+13:35:20 SafariLinkExtension#20648 185 MB
+13:35:20 the Mac: { 247.00 286.19 205.66 } 131.5% 355MB mds_stores | 19.1% 45MB iconservicesagent | 16.3% 20MB iOS | 11.2% 59MB iOS | 10.1% 20MB MTLCompilerService | System-wide memory free percentage: 49%
+13:35:25 SafariLinkExtension#20648 185 MB
+13:35:25 the Mac: { 247.00 286.19 205.66 } 35.9% 22MB iOS | 32.7% 212MB mds_stores | 27.2% 59MB iOS | 18.3% 5MB diagnosticd | 12.9% 47MB iconservicesagent | System-wide memory free percentage: 50%
+13:35:29 SafariLinkExtension#20648 185 MB
+13:35:29 the Mac: { 237.63 283.59 205.22 } 31.8% 284MB mds_stores | 27.0% 28MB provjobd4223654505 | 23.4% 23MB iOS | 21.1% 19MB MTLCompilerService | 15.8% 59MB iOS | System-wide memory free percentage: 50%
+13:35:34 SafariLinkExtension#20648 183 MB
+13:35:35 the Mac: { 228.85 281.01 204.77 } 62.0% 38MB iOS | 38.1% 5MB diagnosticd | 27.0% 60MB iOS | 11.2% 7MB iOS | 9.9% 305MB iOS | System-wide memory free percentage: 50%
+13:35:39 SafariLinkExtension#20648 184 MB
+13:35:39 the Mac: { 222.70 278.87 204.46 } 71.9% 38MB iOS | 40.4% 60MB iOS | 38.5% 5MB diagnosticd | 28.0% 370MB mds_stores | 4.9% 51MB iOS | System-wide memory free percentage: 50%
+13:35:43 SafariLinkExtension#20648 183 MB
+13:35:44 the Mac: { 213.91 276.12 203.92 } 56.3% 38MB iOS | 37.5% 60MB iOS | 33.1% 5MB diagnosticd | 13.2% 28MB provjobd4223654505 | 11.5% 393MB mds_stores | System-wide memory free percentage: 50%
+13:35:48 SafariLinkExtension#20648 183 MB
+13:35:48 the Mac: { 206.39 273.52 203.43 } 63.5% 38MB iOS | 35.4% 60MB iOS | 34.6% 5MB diagnosticd | 15.3% 422MB mds_stores | 15.0% 28MB provjobd4223654505 | System-wide memory free percentage: 50%
+13:35:52 SafariLinkExtension#20648 183 MB
+13:35:52 the Mac: { 198.19 270.71 202.85 } 33.6% 38MB iOS | 25.3% 470MB mds_stores | 18.0% 5MB diagnosticd | 9.1% 59MB iOS | 5.1% 111MB iOS | System-wide memory free percentage: 50%
+13:35:57 SafariLinkExtension#20648 183 MB
+13:35:57 the Mac: { 189.69 267.74 202.20 } 51.6% 36MB iOS | 26.1% 5MB diagnosticd | 11.0% 74MB iOS | 7.9% 140MB iOS | 7.4% 13MB iOS | System-wide memory free percentage: 50%
+13:36:01 SafariLinkExtension#20648 181 MB
+13:36:01 the Mac: { 175.54 263.51 201.09 } 25.4% 457MB mds_stores | 23.4% 34MB iOS | 21.2% 28MB provjobd4223654505 | 13.5% 4MB diagnosticd | 7.0% 52MB iOS | System-wide memory free percentage: 50%
+13:36:05 SafariLinkExtension#20648 181 MB
+13:36:05 the Mac: { 164.28 259.72 200.12 } 28.6% 523MB mds_stores | 25.0% 34MB iOS | 22.9% 28MB provjobd4223654505 | 13.2% 4MB diagnosticd | 9.3% 52MB iOS | System-wide memory free percentage: 50%
+13:36:10 SafariLinkExtension#20648 177 MB
+13:36:10 the Mac: { 164.28 259.72 200.12 } 49.4% 19MB iOS | 25.5% 4MB diagnosticd | 17.0% 571MB mds_stores | 16.5% 52MB iOS | 13.1% 67MB triald | System-wide memory free percentage: 49%
+13:36:14 SafariLinkExtension#20648 173 MB
+13:36:14 the Mac: { 156.49 256.52 199.33 } 21.2% 14MB iOS | 14.1% 13MB simdiskimaged | 13.9% 51MB iOS | 13.8% 4MB diagnosticd | 13.3% 21MB diskimagesiod | System-wide memory free percentage: 49%
+13:36:18 SafariLinkExtension#20648 167 MB  MobileSafari#29681 26 MB
+13:36:22 the Mac: { 152.16 252.24 198.48 } 45.3% 16MB iOS | 40.1% 60MB iOS | 27.4% 4MB diagnosticd | 26.7% 293MB iOS | 24.8% 47MB iOS | System-wide memory free percentage: 49%
+13:36:28 SafariLinkExtension#20648 160 MB  MobileSafari#29681 450 MB  com.apple.WebKit.WebContent#29775 180 MB  com.apple.WebKit.Networking#29776 123 MB  com.apple.WebKit.GPU#29777 110 MB
+13:36:36 the Mac: { 178.61 253.08 199.71 } 45.6% 22MB iOS | 43.2% 53MB iOS | 29.8% 47MB iOS | 27.6% 4MB diagnosticd | 20.8% 470MB iOS | System-wide memory free percentage: 47%
+13:36:44 == page: 13:36:44.676 7c6706ne05o pageshow visible false
+13:36:46 == page: 13:36:45.589 7c6706ne05o focus visible 
+13:36:43 SafariLinkExtension#20648 159 MB  MobileSafari#29681 459 MB  com.apple.WebKit.WebContent#29775 236 MB  com.apple.WebKit.Networking#29776 143 MB  com.apple.WebKit.GPU#29777 143 MB  com.apple.WebKit.WebContent#29890 117 MB
+13:36:54 the Mac: { 207.04 255.71 201.58 } 89.5% 28MB iOS | 34.4% 20MB iOS | 25.2% 4MB diagnosticd | 20.5% 49MB iOS | 8.2% 118MB iOS | System-wide memory free percentage: 46%
+13:37:02 SafariLinkExtension#20648 156 MB  MobileSafari#29681 463 MB  com.apple.WebKit.WebContent#29775 240 MB  com.apple.WebKit.Networking#29776 141 MB  com.apple.WebKit.GPU#29777 137 MB  com.apple.WebKit.WebContent#29890 115 MB
+13:37:06 the Mac: { 234.07 259.31 203.81 } 56.4% 18MB iOS | 33.3% 5MB diagnosticd | 30.6% 50MB iOS | 9.4% 19MB iOS | 8.5% 12MB (diskutil) | System-wide memory free percentage: 46%
+13:37:11 == the page is a secure one
+13:37:12 == adding new_374111324_captions.mp4 new_785775541_slides.mp4 new_694016385_slides_hevc.mov
+13:37:11 SafariLinkExtension#20648 156 MB  MobileSafari#29681 462 MB  com.apple.WebKit.WebContent#29775 239 MB  com.apple.WebKit.Networking#29776 141 MB  com.apple.WebKit.GPU#29777 137 MB  com.apple.WebKit.WebContent#29890 115 MB
+13:37:14 the Mac: { 236.95 259.49 204.20 } 148.9% 476MB iOS | 34.0% 17MB iOS | 21.3% 4MB diagnosticd | 18.8% 50MB iOS | 10.3% 80MB iOS | System-wide memory free percentage: 45%
+13:37:19 SafariLinkExtension#20648 156 MB  MobileSafari#29681 456 MB  com.apple.WebKit.WebContent#29775 526 MB  com.apple.WebKit.Networking#29776 160 MB  com.apple.WebKit.GPU#29777 194 MB  com.apple.WebKit.WebContent#29890 115 MB
+13:37:19 the Mac: { 242.32 260.23 204.79 } 105.1% 522MB iOS | 16.6% 22MB iOS | 15.1% 20MB provjobd4223654505 | 10.2% 4MB diagnosticd | 8.4% 50MB iOS | System-wide memory free percentage: 46%
+13:37:23 SafariLinkExtension#20648 156 MB  MobileSafari#29681 457 MB  com.apple.WebKit.WebContent#29775 529 MB  com.apple.WebKit.Networking#29776 159 MB  com.apple.WebKit.GPU#29777 198 MB  com.apple.WebKit.WebContent#29890 115 MB
+13:37:26 the Mac: { 246.96 260.62 205.57 } 104.5% 532MB iOS | 42.3% 198MB iOS | 35.0% 28MB iOS | 21.7% 16MB log | 17.5% 4MB diagnosticd | System-wide memory free percentage: 46%
+13:37:32 SafariLinkExtension#20648 156 MB  MobileSafari#29681 455 MB  com.apple.WebKit.WebContent#29775 547 MB  com.apple.WebKit.Networking#29776 151 MB  com.apple.WebKit.GPU#29777 197 MB  com.apple.WebKit.WebContent#29890 115 MB
+13:37:32 the Mac: { 247.28 260.46 205.84 } 106.4% 544MB iOS | 55.2% 117MB iOS | 16.1% 29MB iOS | 12.1% 4MB diagnosticd | 6.2% 16MB log | System-wide memory free percentage: 46%
+13:37:36 SafariLinkExtension#20648 156 MB  MobileSafari#29681 454 MB  com.apple.WebKit.WebContent#29775 561 MB  com.apple.WebKit.Networking#29776 151 MB  com.apple.WebKit.GPU#29777 196 MB  com.apple.WebKit.WebContent#29890 115 MB
+13:37:37 the Mac: { 243.73 259.50 205.82 } 106.3% 562MB iOS | 33.7% 30MB iOS | 24.0% 4MB diagnosticd | 21.6% 50MB iOS | 20.0% 117MB iOS | System-wide memory free percentage: 46%
+13:37:41 SafariLinkExtension#20648 156 MB  MobileSafari#29681 449 MB  com.apple.WebKit.WebContent#29775 585 MB  com.apple.WebKit.Networking#29776 150 MB  com.apple.WebKit.GPU#29777 197 MB  com.apple.WebKit.WebContent#29890 115 MB
+13:37:42 the Mac: { 240.47 258.57 205.80 } 109.2% 584MB iOS | 39.4% 29MB iOS | 24.1% 4MB diagnosticd | 21.5% 51MB iOS | 11.4% 16MB log | System-wide memory free percentage: 46%
+13:37:46 SafariLinkExtension#20648 156 MB  MobileSafari#29681 449 MB  com.apple.WebKit.WebContent#29775 580 MB  com.apple.WebKit.Networking#29776 149 MB  com.apple.WebKit.GPU#29777 196 MB  com.apple.WebKit.WebContent#29890 115 MB
+13:37:46 the Mac: { 235.07 257.14 205.61 } 108.6% 580MB iOS | 43.2% 28MB iOS | 26.7% 4MB diagnosticd | 25.1% 51MB iOS | 6.8% 16MB log | System-wide memory free percentage: 46%
+13:37:51 SafariLinkExtension#20648 156 MB  MobileSafari#29681 444 MB  com.apple.WebKit.WebContent#29775 584 MB  com.apple.WebKit.Networking#29776 155 MB  com.apple.WebKit.GPU#29777 206 MB  com.apple.WebKit.WebContent#29890 115 MB
+13:37:55 the Mac: { 228.41 254.98 205.45 } 118.0% 587MB iOS | 43.9% 16MB log | 38.4% 45MB iOS | 37.0% 4MB diagnosticd | 27.2% 200MB iOS | System-wide memory free percentage: 46%
+13:38:01 SafariLinkExtension#20648 156 MB  MobileSafari#29681 440 MB  com.apple.WebKit.WebContent#29775 587 MB  com.apple.WebKit.Networking#29776 154 MB  com.apple.WebKit.GPU#29777 199 MB  com.apple.WebKit.WebContent#29890 115 MB
+13:38:01 the Mac: { 227.01 254.25 205.48 } 127.5% 588MB iOS | 37.9% 41MB iOS | 27.6% 16MB log | 26.7% 4MB diagnosticd | 6.0% 154MB iOS | System-wide memory free percentage: 46%
+13:38:06 SafariLinkExtension#20648 155 MB  MobileSafari#29681 438 MB  com.apple.WebKit.WebContent#29775 589 MB  com.apple.WebKit.Networking#29776 153 MB  com.apple.WebKit.GPU#29777 214 MB  com.apple.WebKit.WebContent#29890 114 MB
+13:38:07 the Mac: { 219.08 252.16 205.02 } 111.3% 592MB iOS | 36.4% 41MB iOS | 21.0% 5MB diagnosticd | 17.3% 208MB iOS | 15.8% 16MB log | System-wide memory free percentage: 46%
+13:38:08 == three videos read while somebody else kept asking for words, 57s
+13:38:08 == all 591 questions in between were answered
+13:38:09 == page: 13:38:08.953 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/9.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:11 SafariLinkExtension#20648 155 MB  MobileSafari#29681 448 MB  com.apple.WebKit.WebContent#29775 780 MB  com.apple.WebKit.Networking#29776 146 MB  com.apple.WebKit.GPU#29777 222 MB  com.apple.WebKit.WebContent#29890 111 MB
+13:38:12 the Mac: { 209.79 249.68 204.43 } 126.9% 800MB iOS | 14.8% 15MB iOS | 13.6% 221MB iOS | 7.6% 4MB diagnosticd | 6.7% 444MB iOS | System-wide memory free percentage: 46%
+13:38:16 SafariLinkExtension#20648 154 MB  MobileSafari#29681 443 MB  com.apple.WebKit.WebContent#29775 865 MB  com.apple.WebKit.Networking#29776 147 MB  com.apple.WebKit.GPU#29777 212 MB  com.apple.WebKit.WebContent#29890 111 MB
+13:38:16 the Mac: { 204.92 248.01 204.10 } 51.1% 27MB iOS | 45.4% 211MB iOS | 45.1% 16MB log | 27.2% 6MB diagnosticd | 13.4% 865MB iOS | System-wide memory free percentage: 46%
+13:38:21 SafariLinkExtension#20648 154 MB  MobileSafari#29681 443 MB  com.apple.WebKit.WebContent#29775 877 MB  com.apple.WebKit.Networking#29776 147 MB  com.apple.WebKit.GPU#29777 208 MB  com.apple.WebKit.WebContent#29890 111 MB
+13:38:21 the Mac: { 201.24 246.53 203.84 } 93.0% 877MB iOS | 17.2% 28MB iOS | 13.1% 209MB iOS | 12.1% 16MB log | 10.0% 6MB diagnosticd | System-wide memory free percentage: 45%
+13:38:21 == a video done behind the cover-up tool leaves the tool and its marks alone
+13:38:24 == adding demo_now.txt
+13:38:24 == page: 13:38:24.380 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/14.js:1:302
+13:38:25 == page: 13:38:25.622 7c6706ne05o blur visible 
+13:38:25 == page: 13:38:25.622 7c6706ne05o focus visible 
+13:38:25 SafariLinkExtension#20648 153 MB  MobileSafari#29681 441 MB  com.apple.WebKit.WebContent#29775 861 MB  com.apple.WebKit.Networking#29776 147 MB  com.apple.WebKit.GPU#29777 200 MB  com.apple.WebKit.WebContent#29890 111 MB
+13:38:25 the Mac: { 192.33 243.93 203.17 } 34.0% 28MB iOS | 19.2% 6MB diagnosticd | 14.7% 55MB iOS | 14.0% 441MB iOS | 10.7% 29MB provjobd4223654505 | System-wide memory free percentage: 45%
+13:38:26 == starters come with the reply box
+13:38:26 == page: 13:38:26.953 7c6706ne05o blur visible 
+13:38:26 == page: 13:38:26.953 7c6706ne05o focus visible 
+13:38:27 == a starter lands in the box
+13:38:27 == page: 13:38:27.273 7c6706ne05o blur visible 
+13:38:27 == page: 13:38:27.274 7c6706ne05o focus visible 
+13:38:28 == page: 13:38:28.028 7c6706ne05o blur visible 
+13:38:28 == page: 13:38:28.029 7c6706ne05o focus visible 
+13:38:28 == someone who gave a number gets no draft first
+13:38:28 == page: 13:38:28.846 7c6706ne05o blur visible 
+13:38:28 == page: 13:38:28.846 7c6706ne05o focus visible 
+13:38:30 SafariLinkExtension#20648 153 MB  MobileSafari#29681 466 MB  com.apple.WebKit.WebContent#29775 781 MB  com.apple.WebKit.Networking#29776 145 MB  com.apple.WebKit.GPU#29777 201 MB  com.apple.WebKit.WebContent#29890 110 MB
+13:38:30 the Mac: { 192.33 243.93 203.17 } 62.5% 469MB iOS | 26.8% 33MB iOS | 15.5% 6MB diagnosticd | 6.7% 175MB iOS | 6.7% 73MB iOS | System-wide memory free percentage: 45%
+13:38:31 == picking counts
+13:38:32 == adding bill2.pdf notice.pdf
+13:38:33 == page: 13:38:33.489 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/32.js:1:302
+13:38:33 == page: 13:38:33.495 7c6706ne05o blur visible 
+13:38:33 == page: 13:38:33.496 7c6706ne05o focus visible 
+13:38:33 == page: 13:38:33.502 7c6706ne05o blur visible 
+13:38:33 == page: 13:38:33.503 7c6706ne05o focus visible 
+13:38:34 SafariLinkExtension#20648 152 MB  MobileSafari#29681 450 MB  com.apple.WebKit.WebContent#29775 779 MB  com.apple.WebKit.Networking#29776 140 MB  com.apple.WebKit.GPU#29777 191 MB  com.apple.WebKit.WebContent#29890 80 MB
+13:38:34 the Mac: { 181.02 240.73 202.28 } 21.1% 24MB iOS | 12.6% 4MB diagnosticd | 9.6% 17MB launchd_sim | 6.3% 60MB triald | 5.4% 46MB iOS | System-wide memory free percentage: 45%
+13:38:35 == two papers with their dates and total
+13:38:36 == the dates come out as a calendar file
+13:38:37 == the papers come out as a spreadsheet
+13:38:37 == page: 13:38:37.093 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/41.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:38 == page: 13:38:38.219 7c6706ne05o blur visible 
+13:38:38 == page: 13:38:38.219 7c6706ne05o focus visible 
+13:38:39 SafariLinkExtension#20648 151 MB  MobileSafari#29681 442 MB  com.apple.WebKit.WebContent#29775 731 MB  com.apple.WebKit.Networking#29776 139 MB  com.apple.WebKit.GPU#29777 190 MB  com.apple.WebKit.WebContent#29890 114 MB
+13:38:39 the Mac: { 171.08 237.68 201.43 } 28.5% 24MB iOS | 18.2% 28MB provjobd4223654505 | 17.8% 4MB diagnosticd | 11.5% 23MB iOS | 11.1% 90MB iOS | System-wide memory free percentage: 44%
+13:38:39 == page: 13:38:39.407 7c6706ne05o blur visible 
+13:38:39 == page: 13:38:39.408 7c6706ne05o focus visible 
+13:38:39 == a dated record of a chat, as a PDF
+13:38:39 == page: 13:38:39.544 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/45.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:40 == page: 13:38:40.597 7c6706ne05o blur visible 
+13:38:40 == page: 13:38:40.598 7c6706ne05o focus visible 
+13:38:41 == page: 13:38:41.749 7c6706ne05o blur visible 
+13:38:41 == page: 13:38:41.750 7c6706ne05o focus visible 
+13:38:41 == the day sheet, as a PDF
+13:38:42 == page: 13:38:41.927 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/49.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:43 SafariLinkExtension#20648 151 MB  MobileSafari#29681 423 MB  com.apple.WebKit.WebContent#29775 679 MB  com.apple.WebKit.Networking#29776 138 MB  com.apple.WebKit.GPU#29777 187 MB  com.apple.WebKit.WebContent#29890 120 MB
+13:38:43 the Mac: { 164.67 235.24 200.78 } 24.0% 20MB iOS | 14.6% 4MB diagnosticd | 11.7% 19MB iOS | 9.1% 46MB iOS | 5.0% 80MB triald | System-wide memory free percentage: 44%
+13:38:44 == two photographed pages are listed
+13:38:47 SafariLinkExtension#20648 150 MB  MobileSafari#29681 407 MB  com.apple.WebKit.WebContent#29775 752 MB  com.apple.WebKit.Networking#29776 135 MB  com.apple.WebKit.GPU#29777 238 MB  com.apple.WebKit.WebContent#29890 150 MB
+13:38:48 the Mac: { 152.77 231.60 199.70 } 90.8% 752MB iOS | 24.5% 14MB iOS | 16.1% 4MB diagnosticd | 12.8% 238MB iOS | 10.3% 94MB iOS | System-wide memory free percentage: 45%
+13:38:48 == they come out as one PDF, 3s
+13:38:48 == page: 13:38:48.312 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/55.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:48 == page: 13:38:48.837 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/56.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:50 == qr_short.png is read
+13:38:50 == page: 13:38:50.167 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/59.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:50 == page: 13:38:50.802 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/60.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:52 == qr_wifi.png is read
+13:38:52 SafariLinkExtension#20648 150 MB  MobileSafari#29681 407 MB  com.apple.WebKit.WebContent#29775 723 MB  com.apple.WebKit.Networking#29776 135 MB  com.apple.WebKit.GPU#29777 199 MB  com.apple.WebKit.WebContent#29890 146 MB
+13:38:52 the Mac: { 140.77 227.81 198.54 } 31.7% 16MB iOS | 21.3% 14MB simctl | 18.2% 4MB diagnosticd | 14.1% 723MB iOS | 10.6% 267MB iOS | System-wide memory free percentage: 44%
+13:38:53 == a code is drawn
+13:38:53 == page: 13:38:53.551 7c6706ne05o focus visible 
+13:38:53 == page: 13:38:53.550 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/67.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:53 == page: 13:38:53.554 7c6706ne05o blur visible 
+13:38:53 == page: 13:38:53.551 7c6706ne05o blur visible 
+13:38:53 == page: 13:38:53.555 7c6706ne05o focus visible 
+13:38:54 == papers fits the screen
+13:38:54 == page: 13:38:54.721 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/69.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:55 == tool/scan fits the screen
+13:38:55 == page: 13:38:55.815 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/71.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:56 SafariLinkExtension#20648 149 MB  MobileSafari#29681 407 MB  com.apple.WebKit.WebContent#29775 725 MB  com.apple.WebKit.Networking#29776 135 MB  com.apple.WebKit.GPU#29777 207 MB  com.apple.WebKit.WebContent#29890 146 MB
+13:38:56 the Mac: { 133.02 224.76 197.64 } 35.3% 19MB iOS | 19.9% 4MB diagnosticd | 19.8% 27MB provjobd4223654505 | 9.5% 46MB iOS | 8.8% 80MB triald | System-wide memory free percentage: 44%
+13:38:56 == tool/qr fits the screen
+13:38:56 == page: 13:38:56.886 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/73.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:57 == tool/voice fits the screen
+13:38:58 == page: 13:38:57.953 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/75.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:38:58 == insights fits the screen
+13:38:59 == page: 13:38:58.991 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/77.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:39:00 == settings fits the screen
+13:39:00 == page: 13:39:00.092 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/79.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:39:00 SafariLinkExtension#20648 149 MB  MobileSafari#29681 407 MB  com.apple.WebKit.WebContent#29775 730 MB  com.apple.WebKit.Networking#29776 135 MB  com.apple.WebKit.GPU#29777 208 MB  com.apple.WebKit.WebContent#29890 146 MB
+13:39:00 the Mac: { 122.53 221.06 196.49 } 23.5% 19MB iOS | 17.0% 195MB iOS | 13.5% 4MB diagnosticd | 8.8% 167MB iOS | 7.5% 20MB iOS | System-wide memory free percentage: 44%
+13:39:03 == page: 13:39:03.006 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/82.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:39:04 == adding chat.png
+13:39:04 SafariLinkExtension#20648 149 MB  MobileSafari#29681 403 MB  com.apple.WebKit.WebContent#29775 684 MB  com.apple.WebKit.Networking#29776 135 MB  com.apple.WebKit.GPU#29777 204 MB  com.apple.WebKit.WebContent#29890 131 MB
+13:39:05 the Mac: { 122.53 221.06 196.49 } 78.0% 684MB iOS | 18.6% 20MB iOS | 12.0% 4MB diagnosticd | 8.2% 184MB iOS | 7.8% 22MB iOS | System-wide memory free percentage: 44%
+13:39:05 == page: 13:39:05.609 7c6706ne05o navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/85.js:1:302
+13:39:07 == page: 13:39:07.578 7c6706ne05o navigate replace, by the person: false, only the #: false, @https://localhost:8443/h/ocr/__agent.js:5:197 < replaceState@[native code] < @https://localhost:8443/h/ocr/__cmd/87.js:1:98
+13:39:07 == page: 13:39:07.579 7c6706ne05o navigate reload, by the person: false, only the #: false, @https://localhost:8443/h/ocr/__agent.js:5:197
+13:39:07 == page: 13:39:07.734 7c6706ne05o visibilitychange hidden 
+13:39:07 == page: 13:39:07.731 7c6706ne05o pagehide visible false
+13:39:08 == page: 13:39:08.277 arwpixtaxuc focus visible 
+13:39:08 == page: 13:39:08.210 arwpixtaxuc pageshow visible false
+13:39:08 == page: 13:39:08.583 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/91.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:39:09 SafariLinkExtension#20648 149 MB  MobileSafari#29681 411 MB  com.apple.WebKit.WebContent#29775 657 MB  com.apple.WebKit.Networking#29776 137 MB  com.apple.WebKit.GPU#29777 190 MB  com.apple.WebKit.WebContent#29890 132 MB
+13:39:09 the Mac: { 117.44 218.37 195.68 } 41.6% 23MB iOS | 22.6% 4MB diagnosticd | 19.4% 27MB provjobd4223654505 | 7.4% 46MB iOS | 6.0% 197MB iOS | System-wide memory free percentage: 44%
+13:39:10 == the kept screenshot is there after a reload
+13:39:10 == adding p05.jpg
+13:39:13 SafariLinkExtension#20648 149 MB  MobileSafari#29681 411 MB  com.apple.WebKit.WebContent#29775 723 MB  com.apple.WebKit.Networking#29776 146 MB  com.apple.WebKit.GPU#29777 203 MB  com.apple.WebKit.WebContent#29890 132 MB
+13:39:13 the Mac: { 108.44 214.82 194.57 } 115.8% 847MB iOS | 16.8% 18MB iOS | 12.0% 4MB diagnosticd | 10.0% 239MB iOS | 7.9% 87MB iOS | System-wide memory free percentage: 44%
+13:39:16 == page: 13:39:16.129 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/95.js:1:302
+13:39:17 == a photo of a page, p05.jpg: 127 of 127 words, 5s
+13:39:18 == with its total and who sent it
+13:39:18 == adding side90.jpg
+13:39:18 SafariLinkExtension#20648 149 MB  MobileSafari#29681 412 MB  com.apple.WebKit.WebContent#29775 879 MB  com.apple.WebKit.Networking#29776 147 MB  com.apple.WebKit.GPU#29777 189 MB  com.apple.WebKit.WebContent#29890 132 MB
+13:39:18 the Mac: { 100.24 211.36 193.46 } 29.7% 19MB iOS | 24.6% 4MB diagnosticd | 24.1% 16MB log | 22.6% 903MB iOS | 13.9% 148MB iOS | System-wide memory free percentage: 44%
+13:39:22 SafariLinkExtension#20648 149 MB  MobileSafari#29681 409 MB  com.apple.WebKit.WebContent#29775 913 MB  com.apple.WebKit.Networking#29776 147 MB  com.apple.WebKit.GPU#29777 238 MB  com.apple.WebKit.WebContent#29890 132 MB
+13:39:22 the Mac: { 93.09 208.03 192.39 } 91.6% 913MB iOS | 32.8% 297MB iOS | 28.7% 18MB iOS | 18.6% 4MB diagnosticd | 17.2% 149MB iOS | System-wide memory free percentage: 45%
+13:39:27 == page: 13:39:26.843 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/102.js
+13:39:27 SafariLinkExtension#20648 149 MB  MobileSafari#29681 410 MB  com.apple.WebKit.WebContent#29775 872 MB  com.apple.WebKit.Networking#29776 148 MB  com.apple.WebKit.GPU#29777 187 MB  com.apple.WebKit.WebContent#29890 132 MB
+13:39:27 the Mac: { 91.40 205.77 191.69 } 106.6% 206MB iOS | 23.2% 19MB iOS | 17.5% 872MB iOS | 14.5% 4MB diagnosticd | 6.9% 410MB iOS | System-wide memory free percentage: 44%
+13:39:28 == a photo of a page, side90.jpg: 113 of 114 words, 9s
+13:39:28 == adding receipt.jpg
+13:39:29 == page: 13:39:29.224 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/106.js:1:302
+13:39:30 == a photo of a page, receipt.jpg: 34 of 34 words, 1s
+13:39:30 == page: 13:39:30.613 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/109.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:39:31 SafariLinkExtension#20648 149 MB  MobileSafari#29681 410 MB  com.apple.WebKit.WebContent#29775 871 MB  com.apple.WebKit.Networking#29776 148 MB  com.apple.WebKit.GPU#29777 176 MB  com.apple.WebKit.WebContent#29890 132 MB
+13:39:32 the Mac: { 93.13 204.23 191.23 } 105.5% 873MB iOS | 15.3% 19MB iOS | 9.8% 4MB diagnosticd | 7.3% 45MB iOS | 6.7% 24MB provjobd4223654505 | System-wide memory free percentage: 44%
+13:39:34 == picture to text, a dark chat: 42 of 42 words, 3s
+13:39:36 == page: 13:39:36.641 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/112.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:39:36 SafariLinkExtension#20648 149 MB  MobileSafari#29681 408 MB  com.apple.WebKit.WebContent#29775 883 MB  com.apple.WebKit.Networking#29776 144 MB  com.apple.WebKit.GPU#29777 175 MB  com.apple.WebKit.WebContent#29890 131 MB
+13:39:36 the Mac: { 91.52 202.05 190.53 } 37.2% 17MB iOS | 19.6% 4MB diagnosticd | 14.2% 16MB log | 10.8% 408MB iOS | 8.1% 45MB iOS | System-wide memory free percentage: 45%
+13:39:37 == page: 13:39:37.168 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/113.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:39:41 SafariLinkExtension#20648 149 MB  MobileSafari#29681 409 MB  com.apple.WebKit.WebContent#29775 879 MB  com.apple.WebKit.Networking#29776 138 MB  com.apple.WebKit.GPU#29777 187 MB  com.apple.WebKit.WebContent#29890 131 MB
+13:39:41 the Mac: { 84.35 198.73 189.43 } 99.5% 881MB iOS | 11.7% 16MB iOS | 7.9% 4MB diagnosticd | 6.8% 44MB iOS | 1.2% 187MB iOS | System-wide memory free percentage: 45%
+13:39:41 == private words are covered by themselves, 13 of 13, 4s
+13:39:42 == page: 13:39:42.461 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/116.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:39:45 SafariLinkExtension#20648 149 MB  MobileSafari#29681 409 MB  com.apple.WebKit.WebContent#29775 884 MB  com.apple.WebKit.Networking#29776 137 MB  com.apple.WebKit.GPU#29777 180 MB  com.apple.WebKit.WebContent#29890 131 MB
+13:39:45 the Mac: { 84.35 198.73 189.43 } 15.8% 16MB iOS | 12.4% 884MB iOS | 9.6% 4MB diagnosticd | 6.8% 45MB iOS | 1.9% 16MB log | System-wide memory free percentage: 45%
+13:39:45 == a table out of a photo: 19 of 19 cells looked for, 2s
+13:39:46 == it comes out as a spreadsheet
+13:39:46 == page: 13:39:46.524 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/121.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:39:48 == three parts are in the binder
+13:39:49 SafariLinkExtension#20648 149 MB  MobileSafari#29681 406 MB  com.apple.WebKit.WebContent#29775 867 MB  com.apple.WebKit.Networking#29776 142 MB  com.apple.WebKit.GPU#29777 183 MB  com.apple.WebKit.WebContent#29890 131 MB
+13:39:49 == they come out as one PDF, 1s
+13:39:49 == page: 13:39:49.867 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/127.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:39:49 the Mac: { 77.67 195.45 188.32 } 63.1% 16MB iOS | 34.0% 4MB diagnosticd | 27.7% 45MB iOS | 22.5% 867MB iOS | 19.6% 16MB log | System-wide memory free percentage: 43%
+13:39:51 == a smaller picture
+13:39:52 == page: 13:39:52.847 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/131.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:39:54 SafariLinkExtension#20648 149 MB  MobileSafari#29681 407 MB  com.apple.WebKit.WebContent#29775 827 MB  com.apple.WebKit.Networking#29776 144 MB  com.apple.WebKit.GPU#29777 211 MB  com.apple.WebKit.WebContent#29890 131 MB
+13:39:54 the Mac: { 71.69 192.25 187.24 } 53.0% 17MB iOS | 37.0% 4MB diagnosticd | 34.9% 46MB iOS | 5.7% 49MB iOS | 3.3% 827MB iOS | System-wide memory free percentage: 44%
+13:39:58 SafariLinkExtension#20648 149 MB  MobileSafari#29681 405 MB  com.apple.WebKit.WebContent#29775 858 MB  com.apple.WebKit.Networking#29776 146 MB  com.apple.WebKit.GPU#29777 283 MB  com.apple.WebKit.WebContent#29890 131 MB
+13:39:58 the Mac: { 68.52 189.59 186.33 } 95.2% 858MB iOS | 42.0% 16MB iOS | 29.1% 4MB diagnosticd | 27.2% 46MB iOS | 4.5% 49MB iOS | System-wide memory free percentage: 45%
+13:40:01 == a page on its side becomes an upright PDF, 7s
+13:40:01 == page: 13:40:01.744 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/135.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:40:02 == page: 13:40:02.324 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/136.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:40:02 SafariLinkExtension#20648 149 MB  MobileSafari#29681 405 MB  com.apple.WebKit.WebContent#29775 845 MB  com.apple.WebKit.Networking#29776 146 MB  com.apple.WebKit.GPU#29777 237 MB  com.apple.WebKit.WebContent#29890 131 MB
+13:40:03 the Mac: { 63.11 186.46 185.24 } 95.4% 856MB iOS | 41.7% 18MB iOS | 27.6% 4MB diagnosticd | 26.3% 46MB iOS | 9.7% 24MB provjobd4223654505 | System-wide memory free percentage: 44%
+13:40:07 SafariLinkExtension#20648 149 MB  MobileSafari#29681 401 MB  com.apple.WebKit.WebContent#29775 832 MB  com.apple.WebKit.Networking#29776 146 MB  com.apple.WebKit.GPU#29777 251 MB  com.apple.WebKit.WebContent#29890 130 MB
+13:40:07 the Mac: { 64.30 184.66 184.61 } 100.0% 832MB iOS | 27.7% 46MB iOS | 26.2% 4MB diagnosticd | 25.4% 16MB iOS | 8.5% 23MB provjobd4223654505 | System-wide memory free percentage: 45%
+13:40:11 SafariLinkExtension#20648 149 MB  MobileSafari#29681 398 MB  com.apple.WebKit.WebContent#29775 867 MB  com.apple.WebKit.Networking#29776 143 MB  com.apple.WebKit.GPU#29777 195 MB  com.apple.WebKit.WebContent#29890 130 MB
+13:40:11 the Mac: { 59.31 181.63 183.54 } 103.2% 867MB iOS | 28.6% 22MB mobileassetd | 24.0% 35MB helpd | 16.5% 14MB assetsubscriptiond | 11.2% 14MB iOS | System-wide memory free percentage: 44%
+13:40:16 SafariLinkExtension#20648 149 MB  MobileSafari#29681 397 MB  com.apple.WebKit.WebContent#29775 888 MB  com.apple.WebKit.Networking#29776 143 MB  com.apple.WebKit.GPU#29777 215 MB  com.apple.WebKit.WebContent#29890 130 MB
+13:40:16 the Mac: { 54.88 178.68 182.49 } 100.9% 884MB iOS | 48.6% 43MB corespotlightd | 39.0% 62MB helpd | 8.9% 14MB iOS | 5.8% 4MB diagnosticd | System-wide memory free percentage: 44%
+13:40:20 SafariLinkExtension#20648 149 MB  MobileSafari#29681 394 MB  com.apple.WebKit.WebContent#29775 846 MB  com.apple.WebKit.Networking#29776 143 MB  com.apple.WebKit.GPU#29777 227 MB  com.apple.WebKit.WebContent#29890 130 MB
+13:40:20 the Mac: { 54.88 178.68 182.49 } 100.1% 846MB iOS | 14.0% 23MB provjobd4223654505 | 11.5% 13MB iOS | 8.1% 4MB diagnosticd | 7.0% 44MB iOS | System-wide memory free percentage: 44%
+13:40:24 SafariLinkExtension#20648 149 MB  MobileSafari#29681 393 MB  com.apple.WebKit.WebContent#29775 849 MB  com.apple.WebKit.Networking#29776 142 MB  com.apple.WebKit.GPU#29777 215 MB  com.apple.WebKit.WebContent#29890 129 MB
+13:40:24 the Mac: { 51.05 175.83 181.46 } 101.0% 849MB iOS | 12.3% 13MB iOS | 8.2% 4MB diagnosticd | 7.4% 44MB iOS | 1.7% 49MB iOS | System-wide memory free percentage: 44%
+13:40:28 SafariLinkExtension#20648 149 MB  MobileSafari#29681 394 MB  com.apple.WebKit.WebContent#29775 866 MB  com.apple.WebKit.Networking#29776 143 MB  com.apple.WebKit.GPU#29777 225 MB  com.apple.WebKit.WebContent#29890 129 MB
+13:40:28 the Mac: { 47.20 172.96 180.42 } 102.8% 866MB iOS | 12.3% 13MB iOS | 7.9% 4MB diagnosticd | 7.0% 44MB iOS | 1.5% 21MB Python | System-wide memory free percentage: 44%
+13:40:33 SafariLinkExtension#20648 149 MB  MobileSafari#29681 394 MB  com.apple.WebKit.WebContent#29775 889 MB  com.apple.WebKit.Networking#29776 143 MB  com.apple.WebKit.GPU#29777 248 MB  com.apple.WebKit.WebContent#29890 129 MB
+13:40:33 the Mac: { 43.50 170.10 179.37 } 11.7% 13MB iOS | 8.5% 4MB diagnosticd | 7.4% 44MB iOS | 4.7% 889MB iOS | 2.7% 49MB iOS | System-wide memory free percentage: 44%
+13:40:37 SafariLinkExtension#20648 148 MB  MobileSafari#29681 382 MB  com.apple.WebKit.WebContent#29775 851 MB  com.apple.WebKit.Networking#29776 142 MB  com.apple.WebKit.GPU#29777 233 MB  com.apple.WebKit.WebContent#29890 127 MB
+13:40:37 the Mac: { 40.34 167.35 178.34 } 90.5% 878MB iOS | 12.7% 23MB provjobd4223654505 | 12.3% 256MB iOS | 7.4% 15MB iOS | 4.9% 4MB diagnosticd | System-wide memory free percentage: 44%
+13:40:41 SafariLinkExtension#20648 148 MB  MobileSafari#29681 378 MB  com.apple.WebKit.WebContent#29775 891 MB  com.apple.WebKit.Networking#29776 142 MB  com.apple.WebKit.GPU#29777 256 MB  com.apple.WebKit.WebContent#29890 127 MB
+13:40:41 the Mac: { 37.35 164.62 177.31 } 99.8% 891MB iOS | 11.5% 15MB iOS | 7.5% 4MB diagnosticd | 7.2% 44MB iOS | 7.0% 7MB diskarbitrationd | System-wide memory free percentage: 44%
+13:40:45 == a screenshot 15,000 dots long: 1200 of 1200 words, 42s
+13:40:45 == page: 13:40:45.058 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/139.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:40:46 SafariLinkExtension#20648 148 MB  MobileSafari#29681 378 MB  com.apple.WebKit.WebContent#29775 879 MB  com.apple.WebKit.Networking#29776 142 MB  com.apple.WebKit.GPU#29777 177 MB  com.apple.WebKit.WebContent#29890 127 MB
+13:40:46 the Mac: { 37.35 164.62 177.31 } 13.8% 18MB iOS | 8.4% 4MB diagnosticd | 6.3% 45MB iOS | 2.8% 879MB iOS | 2.7% 78MB iOS | System-wide memory free percentage: 43%
+13:40:50 SafariLinkExtension#20648 148 MB  MobileSafari#29681 370 MB  com.apple.WebKit.WebContent#29775 911 MB  com.apple.WebKit.Networking#29776 150 MB  com.apple.WebKit.GPU#29777 281 MB  com.apple.WebKit.WebContent#29890 126 MB
+13:40:50 the Mac: { 34.52 161.92 176.28 } 46.7% 911MB iOS | 26.2% 17MB iOS | 20.5% 96MB iOS | 18.6% 12MB iOS | 17.7% 114MB iOS | System-wide memory free percentage: 44%
+13:40:54 SafariLinkExtension#20648 148 MB  MobileSafari#29681 370 MB  com.apple.WebKit.WebContent#29775 999 MB  com.apple.WebKit.Networking#29776 150 MB  com.apple.WebKit.GPU#29777 293 MB  com.apple.WebKit.WebContent#29890 126 MB
+13:40:54 the Mac: { 31.91 159.26 175.26 } 89.4% 999MB iOS | 22.7% 17MB iOS | 14.6% 4MB diagnosticd | 14.1% 44MB iOS | 10.9% 293MB iOS | System-wide memory free percentage: 43%
+13:40:59 SafariLinkExtension#20648 148 MB  MobileSafari#29681 370 MB  com.apple.WebKit.WebContent#29775 953 MB  com.apple.WebKit.Networking#29776 150 MB  com.apple.WebKit.GPU#29777 320 MB  com.apple.WebKit.WebContent#29890 126 MB
+13:40:59 the Mac: { 32.24 157.22 174.44 } 82.1% 953MB iOS | 43.9% 17MB iOS | 29.4% 4MB diagnosticd | 25.1% 46MB iOS | 10.2% 302MB iOS | System-wide memory free percentage: 43%
+13:41:03 SafariLinkExtension#20648 148 MB  MobileSafari#29681 370 MB  com.apple.WebKit.WebContent#29775 954 MB  com.apple.WebKit.Networking#29776 150 MB  com.apple.WebKit.GPU#29777 341 MB  com.apple.WebKit.WebContent#29890 126 MB
+13:41:03 the Mac: { 32.86 155.27 173.66 } 100.6% 954MB iOS | 41.6% 17MB iOS | 29.2% 46MB iOS | 27.4% 4MB diagnosticd | 11.7% 28MB provjobd4223654505 | System-wide memory free percentage: 44%
+13:41:08 SafariLinkExtension#20648 148 MB  MobileSafari#29681 370 MB  com.apple.WebKit.WebContent#29775 862 MB  com.apple.WebKit.Networking#29776 154 MB  com.apple.WebKit.GPU#29777 310 MB  com.apple.WebKit.WebContent#29890 126 MB
+13:41:08 == it becomes a PDF of several pages, 21s
+13:41:08 the Mac: { 33.59 153.39 172.88 } 51.9% 17MB iOS | 33.2% 4MB diagnosticd | 31.5% 46MB iOS | 19.4% 862MB iOS | 15.2% 28MB provjobd4223654505 | System-wide memory free percentage: 42%
+13:41:10 == page: 13:41:10.425 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/144.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:11 == the timeline has the papers
+13:41:12 == page: 13:41:12.265 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/146.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:12 SafariLinkExtension#20648 148 MB  MobileSafari#29681 370 MB  com.apple.WebKit.WebContent#29775 836 MB  com.apple.WebKit.Networking#29776 153 MB  com.apple.WebKit.GPU#29777 236 MB  com.apple.WebKit.WebContent#29890 126 MB
+13:41:12 the Mac: { 33.78 151.44 172.08 } 56.9% 18MB iOS | 35.2% 4MB diagnosticd | 30.1% 46MB iOS | 5.4% 16MB log | 5.0% 49MB iOS | System-wide memory free percentage: 43%
+13:41:13 == two texts are compared
+13:41:14 == page: 13:41:14.597 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/151.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:15 == start fits the screen
+13:41:16 == page: 13:41:16.303 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/153.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:16 SafariLinkExtension#20648 148 MB  MobileSafari#29681 371 MB  com.apple.WebKit.WebContent#29775 839 MB  com.apple.WebKit.Networking#29776 153 MB  com.apple.WebKit.GPU#29777 237 MB  com.apple.WebKit.WebContent#29890 126 MB
+13:41:16 the Mac: { 32.44 149.21 171.17 } 10.9% 18MB iOS | 8.5% 4MB diagnosticd | 3.7% 16MB log | 3.3% 371MB iOS | 2.9% 45MB iOS | System-wide memory free percentage: 43%
+13:41:17 == timeline fits the screen
+13:41:17 == page: 13:41:17.910 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/155.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:18 == install fits the screen
+13:41:19 == page: 13:41:19.492 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/157.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:20 == guide fits the screen
+13:41:21 == page: 13:41:21.140 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/159.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:21 SafariLinkExtension#20648 148 MB  MobileSafari#29681 373 MB  com.apple.WebKit.WebContent#29775 843 MB  com.apple.WebKit.Networking#29776 154 MB  com.apple.WebKit.GPU#29777 237 MB  com.apple.WebKit.WebContent#29890 126 MB
+13:41:21 the Mac: { 32.44 149.21 171.17 } 30.7% 18MB iOS | 19.0% 16MB log | 17.6% 4MB diagnosticd | 14.8% 28MB provjobd4223654505 | 13.5% 373MB iOS | System-wide memory free percentage: 43%
+13:41:22 == more fits the screen
+13:41:22 == page: 13:41:22.787 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/161.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:23 == tools fits the screen
+13:41:24 == page: 13:41:24.298 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/163.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:25 == tool/binder fits the screen
+13:41:25 SafariLinkExtension#20648 147 MB  MobileSafari#29681 371 MB  com.apple.WebKit.WebContent#29775 827 MB  com.apple.WebKit.Networking#29776 153 MB  com.apple.WebKit.GPU#29777 238 MB  com.apple.WebKit.WebContent#29890 125 MB
+13:41:25 the Mac: { 32.88 147.36 170.39 } 27.1% 21MB simctl | 12.5% 18MB iOS | 12.2% 17MB launchd | 7.8% 4MB diagnosticd | 5.0% 44MB iOS | System-wide memory free percentage: 43%
+13:41:26 == page: 13:41:26.004 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/165.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:27 == tool/table fits the screen
+13:41:27 == page: 13:41:27.892 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/167.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:29 == tool/shrink fits the screen
+13:41:30 == page: 13:41:30.054 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/169.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:29 SafariLinkExtension#20648 133 MB  MobileSafari#29681 356 MB  com.apple.WebKit.WebContent#29775 725 MB  com.apple.WebKit.Networking#29776 153 MB  com.apple.WebKit.GPU#29777 237 MB  com.apple.WebKit.WebContent#29890 115 MB
+13:41:30 the Mac: { 30.41 144.95 169.41 } 61.2% 20MB iOS | 34.0% 4MB diagnosticd | 28.0% 46MB iOS | 17.3% 16MB log | 14.8% 356MB iOS | System-wide memory free percentage: 43%
+13:41:31 == tool/compare fits the screen
+13:41:32 == page: 13:41:32.159 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/171.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:33 == tool/tidy fits the screen
+13:41:34 == page: 13:41:34.375 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/173.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:34 SafariLinkExtension#20648 131 MB  MobileSafari#29681 353 MB  com.apple.WebKit.WebContent#29775 699 MB  com.apple.WebKit.Networking#29776 152 MB  com.apple.WebKit.GPU#29777 236 MB  com.apple.WebKit.WebContent#29890 114 MB
+13:41:34 the Mac: { 28.46 142.64 168.45 } 58.6% 20MB iOS | 33.9% 4MB diagnosticd | 26.0% 45MB iOS | 19.4% 20MB triald | 13.0% 16MB log | System-wide memory free percentage: 43%
+13:41:35 == tool/days fits the screen
+13:41:36 == page: 13:41:36.672 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/175.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:37 == tool/cover fits the screen
+13:41:38 SafariLinkExtension#20648 125 MB  MobileSafari#29681 318 MB  com.apple.WebKit.WebContent#29775 798 MB  com.apple.WebKit.Networking#29776 139 MB  com.apple.WebKit.GPU#29777 198 MB  com.apple.WebKit.WebContent#29890 110 MB
+13:41:39 the Mac: { 34.59 142.02 168.08 } 99.3% 798MB iOS | 39.2% 18MB iOS | 27.5% 4MB diagnosticd | 27.1% 46MB iOS | 13.6% 15MB simctl | System-wide memory free percentage: 43%
+13:41:40 == page: 13:41:40.343 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/177.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:41:41 == tool/text fits the screen
+13:41:43 == page: 13:41:43.053 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/180.js:1:510
+13:41:43 SafariLinkExtension#20648 123 MB  MobileSafari#29681 313 MB  com.apple.WebKit.WebContent#29775 742 MB  com.apple.WebKit.Networking#29776 139 MB  com.apple.WebKit.GPU#29777 202 MB  com.apple.WebKit.WebContent#29890 109 MB
+13:41:43 the Mac: { 39.34 141.22 167.64 } 100.1% 742MB iOS | 24.3% 18MB iOS | 23.6% 26MB mds | 14.8% 4MB diagnosticd | 14.7% 28MB mdworker_shared | System-wide memory free percentage: 42%
+13:41:46 == a letter stays at the line you were reading while another file is read
+13:41:47 SafariLinkExtension#20648 123 MB  MobileSafari#29681 314 MB  com.apple.WebKit.WebContent#29775 730 MB  com.apple.WebKit.Networking#29776 140 MB  com.apple.WebKit.GPU#29777 159 MB  com.apple.WebKit.WebContent#29890 109 MB
+13:41:47 the Mac: { 39.31 139.52 166.89 } 12.0% 33MB SimRenderServer | 11.9% 18MB iOS | 7.0% 4MB diagnosticd | 6.8% 44MB iOS | 5.0% 21MB (simctl) | System-wide memory free percentage: 42%
+13:41:47 == page: 13:41:47.821 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/181.js:1:482
+13:41:51 == page: 13:41:50.944 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/181.js:1:482
+13:41:51 SafariLinkExtension#20648 123 MB  MobileSafari#29681 314 MB  com.apple.WebKit.WebContent#29775 734 MB  com.apple.WebKit.Networking#29776 139 MB  com.apple.WebKit.GPU#29777 159 MB  com.apple.WebKit.WebContent#29890 109 MB
+13:41:52 the Mac: { 36.41 137.25 165.93 } 23.6% 18MB iOS | 16.2% 14MB storagekitd | 14.8% 4MB diagnosticd | 11.7% 28MB provjobd4223654505 | 10.7% 44MB iOS | System-wide memory free percentage: 43%
+13:41:54 == page: 13:41:54.054 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/181.js:1:482
+13:41:56 SafariLinkExtension#20648 123 MB  MobileSafari#29681 314 MB  com.apple.WebKit.WebContent#29775 735 MB  com.apple.WebKit.Networking#29776 139 MB  com.apple.WebKit.GPU#29777 159 MB  com.apple.WebKit.WebContent#29890 109 MB
+13:41:56 the Mac: { 36.41 137.25 165.93 } 21.3% 18MB iOS | 15.3% 28MB provjobd4223654505 | 12.6% 4MB diagnosticd | 8.7% 45MB iOS | 3.1% 314MB iOS | System-wide memory free percentage: 43%
+13:41:57 == page: 13:41:57.165 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/181.js:1:482
+13:42:00 == what you unfolded stays open, and your place stays, on four screens
+13:42:00 == page: 13:42:00.318 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/182.js:1:725
+13:42:00 == page: 13:42:00.327 arwpixtaxuc blur visible 
+13:42:00 == page: 13:42:00.327 arwpixtaxuc focus visible 
+13:42:00 == page: 13:42:00.363 arwpixtaxuc blur visible 
+13:42:00 == page: 13:42:00.364 arwpixtaxuc focus visible 
+13:42:00 SafariLinkExtension#20648 123 MB  MobileSafari#29681 316 MB  com.apple.WebKit.WebContent#29775 736 MB  com.apple.WebKit.Networking#29776 139 MB  com.apple.WebKit.GPU#29777 160 MB  com.apple.WebKit.WebContent#29890 109 MB
+13:42:00 the Mac: { 33.65 135.01 164.97 } 21.5% 19MB iOS | 19.3% 319MB iOS | 17.8% 4MB diagnosticd | 16.8% 16MB log | 13.9% 139MB iOS | System-wide memory free percentage: 43%
+13:42:03 == page: 13:42:03.280 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/182.js:1:1074
+13:42:04 == lines that come in above don't push the one you're looking at
+13:42:05 SafariLinkExtension#20648 123 MB  MobileSafari#29681 324 MB  com.apple.WebKit.WebContent#29775 743 MB  com.apple.WebKit.Networking#29776 139 MB  com.apple.WebKit.GPU#29777 160 MB  com.apple.WebKit.WebContent#29890 109 MB
+13:42:05 the Mac: { 31.04 132.78 164.01 } 15.1% 19MB iOS | 10.6% 4MB diagnosticd | 8.6% 45MB iOS | 1.7% 743MB iOS | 1.5% 47MB iOS | System-wide memory free percentage: 43%
+13:42:05 == a row you slid sideways stays there after a tap on it
+13:42:05 == page: 13:42:05.489 arwpixtaxuc focus visible 
+13:42:05 == page: 13:42:05.484 arwpixtaxuc focus visible 
+13:42:05 == page: 13:42:05.483 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/184.js:1:432
+13:42:05 == page: 13:42:05.488 arwpixtaxuc blur visible 
+13:42:05 == page: 13:42:05.484 arwpixtaxuc blur visible 
+13:42:08 == words you picked to copy stay picked, and the news comes after
+13:42:09 == page: 13:42:08.938 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/185.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:42:09 SafariLinkExtension#20648 123 MB  MobileSafari#29681 322 MB  com.apple.WebKit.WebContent#29775 711 MB  com.apple.WebKit.Networking#29776 133 MB  com.apple.WebKit.GPU#29777 159 MB  com.apple.WebKit.WebContent#29890 109 MB
+13:42:09 the Mac: { 28.71 130.61 163.06 } 21.9% 20MB iOS | 19.9% 41MB Software | 19.0% 28MB provjobd4223654505 | 12.7% 4MB diagnosticd | 12.2% 16MB log | System-wide memory free percentage: 43%
+13:42:12 == page: 13:42:11.769 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/188.js:1:500
+13:42:13 == page: 13:42:13.272 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/188.js:1:543
+13:42:13 SafariLinkExtension#20648 122 MB  MobileSafari#29681 319 MB  com.apple.WebKit.WebContent#29775 759 MB  com.apple.WebKit.Networking#29776 131 MB  com.apple.WebKit.GPU#29777 186 MB  com.apple.WebKit.WebContent#29890 108 MB
+13:42:13 the Mac: { 32.26 129.66 162.53 } 117.9% 755MB iOS | 33.2% 24MB iOS | 22.3% 4MB diagnosticd | 19.0% 45MB iOS | 7.6% 16MB log | System-wide memory free percentage: 44%
+13:42:14 == the check goes on while the lists are made anew and while you look elsewhere
+13:42:18 SafariLinkExtension#20648 122 MB  MobileSafari#29681 317 MB  com.apple.WebKit.WebContent#29775 733 MB  com.apple.WebKit.Networking#29776 129 MB  com.apple.WebKit.GPU#29777 175 MB  com.apple.WebKit.WebContent#29890 107 MB
+13:42:18 the Mac: { 30.15 127.60 161.61 } 116.9% 745MB iOS | 35.0% 21MB iOS | 24.4% 45MB iOS | 23.8% 4MB diagnosticd | 12.6% 51MB Software | System-wide memory free percentage: 45%
+13:42:22 SafariLinkExtension#20648 116 MB  MobileSafari#29681 307 MB  com.apple.WebKit.WebContent#29775 737 MB  com.apple.WebKit.Networking#29776 123 MB  com.apple.WebKit.GPU#29777 170 MB  com.apple.WebKit.WebContent#29890 104 MB
+13:42:22 the Mac: { 35.83 127.16 161.26 } 99.3% 734MB iOS | 32.7% 21MB iOS | 31.8% 131MB iOS | 23.0% 4MB diagnosticd | 21.3% 43MB iOS | System-wide memory free percentage: 45%
+13:42:27 SafariLinkExtension#20648 116 MB  MobileSafari#29681 307 MB  com.apple.WebKit.WebContent#29775 735 MB  com.apple.WebKit.Networking#29776 123 MB  com.apple.WebKit.GPU#29777 170 MB  com.apple.WebKit.WebContent#29890 104 MB
+13:42:27 the Mac: { 42.65 127.06 161.02 } 99.4% 735MB iOS | 35.3% 21MB iOS | 27.7% 46MB iOS | 24.7% 4MB diagnosticd | 9.5% 26MB provjobd4223654505 | System-wide memory free percentage: 45%
+13:42:31 SafariLinkExtension#20648 116 MB  MobileSafari#29681 307 MB  com.apple.WebKit.WebContent#29775 739 MB  com.apple.WebKit.Networking#29776 123 MB  com.apple.WebKit.GPU#29777 170 MB  com.apple.WebKit.WebContent#29890 104 MB
+13:42:31 the Mac: { 47.96 126.76 160.71 } 100.5% 743MB iOS | 37.4% 21MB iOS | 25.8% 4MB diagnosticd | 24.1% 46MB iOS | 11.9% 55MB Software | System-wide memory free percentage: 45%
+13:42:36 SafariLinkExtension#20648 116 MB  MobileSafari#29681 307 MB  com.apple.WebKit.WebContent#29775 744 MB  com.apple.WebKit.Networking#29776 123 MB  com.apple.WebKit.GPU#29777 169 MB  com.apple.WebKit.WebContent#29890 104 MB
+13:42:36 the Mac: { 47.96 126.76 160.71 } 98.9% 744MB iOS | 36.0% 21MB iOS | 25.8% 25MB mds | 25.5% 4MB diagnosticd | 22.4% 44MB iOS | System-wide memory free percentage: 45%
+13:42:40 SafariLinkExtension#20648 115 MB  MobileSafari#29681 306 MB  com.apple.WebKit.WebContent#29775 744 MB  com.apple.WebKit.Networking#29776 123 MB  com.apple.WebKit.GPU#29777 169 MB  com.apple.WebKit.WebContent#29890 103 MB
+13:42:40 the Mac: { 52.93 126.48 160.42 } 99.0% 744MB iOS | 46.0% 21MB iOS | 29.0% 4MB diagnosticd | 25.3% 46MB iOS | 12.9% 65MB Software | System-wide memory free percentage: 45%
+13:42:45 SafariLinkExtension#20648 113 MB  MobileSafari#29681 298 MB  com.apple.WebKit.WebContent#29775 731 MB  com.apple.WebKit.Networking#29776 121 MB  com.apple.WebKit.GPU#29777 155 MB  com.apple.WebKit.WebContent#29890 99 MB  com.apple.WebKit.WebContent#48377 31 MB  com.apple.WebKit.Networking#48383 19 MB
+13:42:45 the Mac: { 53.65 125.41 159.84 } 100.1% 729MB iOS | 32.6% 16MB iOS | 23.1% 4MB diagnosticd | 20.1% 45MB iOS | 7.9% 26MB provjobd4223654505 | System-wide memory free percentage: 45%
+13:42:49 SafariLinkExtension#20648 113 MB  MobileSafari#29681 299 MB  com.apple.WebKit.WebContent#29775 737 MB  com.apple.WebKit.Networking#29776 121 MB  com.apple.WebKit.GPU#29777 155 MB  com.apple.WebKit.WebContent#29890 99 MB  com.apple.WebKit.WebContent#48377 31 MB  com.apple.WebKit.Networking#48383 19 MB
+13:42:49 the Mac: { 56.48 124.80 159.42 } 98.7% 737MB iOS | 52.8% 16MB iOS | 34.8% 4MB diagnosticd | 28.0% 46MB iOS | 12.2% 27MB mobileassetd | System-wide memory free percentage: 45%
+13:42:50 == and ends with its result: Everything works on this phone.
+13:42:50 == adding chat.png
+13:42:50 == a screenshot is read, 0s
+13:42:50 == page: 13:42:50.484 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/193.js:1:302
+13:42:50 == adding live.txt message_1.html sms.db
+13:42:50 == page: 13:42:50.489 arwpixtaxuc blur visible 
+13:42:50 == page: 13:42:50.490 arwpixtaxuc focus visible 
+13:42:50 == page: 13:42:50.502 arwpixtaxuc blur visible 
+13:42:50 == page: 13:42:50.503 arwpixtaxuc focus visible 
+13:42:51 == page: 13:42:51.355 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/195.js:1:302
+13:42:51 == a log, a web page and a message database are read, 1s
+13:42:51 == adding facebook-big.zip
+13:42:53 SafariLinkExtension#20648 108 MB  MobileSafari#29681 293 MB  com.apple.WebKit.WebContent#29775 722 MB  com.apple.WebKit.Networking#29776 124 MB  com.apple.WebKit.GPU#29777 151 MB  com.apple.WebKit.WebContent#29890 93 MB  com.apple.WebKit.WebContent#48377 31 MB  com.apple.WebKit.Networking#48383 19 MB
+13:42:54 the Mac: { 58.53 124.09 158.97 } 98.9% 722MB iOS | 45.1% 25MB iOS | 30.3% 4MB diagnosticd | 27.8% 46MB iOS | 4.6% 46MB iOS | System-wide memory free percentage: 44%
+13:42:58 SafariLinkExtension#20648 108 MB  MobileSafari#29681 291 MB  com.apple.WebKit.WebContent#29775 691 MB  com.apple.WebKit.Networking#29776 124 MB  com.apple.WebKit.GPU#29777 151 MB  com.apple.WebKit.WebContent#29890 93 MB  com.apple.WebKit.WebContent#48377 31 MB  com.apple.WebKit.Networking#48383 19 MB  com.apple.WebKit.WebContent#49136 31 MB  com.apple.WebKit.Networking#49137 19 MB  com.apple.WebKit.WebContent#49141 31 MB
+13:42:58 the Mac: { 54.00 122.07 158.05 } 99.9% 691MB iOS | 49.4% 25MB iOS | 31.5% 46MB iOS | 30.5% 4MB diagnosticd | 5.1% 46MB iOS | System-wide memory free percentage: 44%
+13:43:02 SafariLinkExtension#20648 108 MB  MobileSafari#29681 291 MB  com.apple.WebKit.WebContent#29775 691 MB  com.apple.WebKit.Networking#29776 124 MB  com.apple.WebKit.GPU#29777 151 MB  com.apple.WebKit.WebContent#29890 93 MB  com.apple.WebKit.WebContent#48377 31 MB  com.apple.WebKit.Networking#48383 19 MB  com.apple.WebKit.WebContent#49136 31 MB  com.apple.WebKit.Networking#49137 19 MB  com.apple.WebKit.WebContent#49141 31 MB
+13:43:03 the Mac: { 56.00 121.35 157.59 } 100.0% 691MB iOS | 36.0% 25MB iOS | 25.7% 44MB iOS | 25.3% 4MB diagnosticd | 4.8% 46MB iOS | System-wide memory free percentage: 44%
+13:43:08 == a Facebook zip with 598 chats is read, 17s
+13:43:09 == adding demo.txt
+13:43:08 SafariLinkExtension#20648 108 MB  MobileSafari#29681 287 MB  com.apple.WebKit.WebContent#29775 837 MB  com.apple.WebKit.Networking#29776 200 MB  com.apple.WebKit.GPU#29777 149 MB  com.apple.WebKit.WebContent#29890 92 MB  com.apple.WebKit.WebContent#48377 27 MB  com.apple.WebKit.Networking#48383 17 MB  com.apple.WebKit.WebContent#49136 31 MB  com.apple.WebKit.Networking#49137 19 MB  com.apple.WebKit.WebContent#49141 31 MB
+13:43:09 the Mac: { 60.49 121.20 157.32 } 81.2% 829MB iOS | 39.7% 16MB iOS | 26.3% 4MB diagnosticd | 24.6% 45MB iOS | 5.6% 201MB iOS | System-wide memory free percentage: 43%
+13:43:11 == a small log on top of it, 3s
+13:43:13 SafariLinkExtension#20648 108 MB  MobileSafari#29681 284 MB  com.apple.WebKit.WebContent#29775 899 MB  com.apple.WebKit.Networking#29776 233 MB  com.apple.WebKit.GPU#29777 149 MB  com.apple.WebKit.WebContent#29890 91 MB  com.apple.WebKit.Networking#48383 17 MB  com.apple.WebKit.WebContent#49141 24 MB
+13:43:14 the Mac: { 64.13 120.94 157.02 } 81.1% 14MB iOS | 47.1% 4MB diagnosticd | 36.1% 46MB iOS | 21.6% 19MB simctl | 13.5% 21MB diskimagesiod | System-wide memory free percentage: 44%
+13:43:15 == the big list is on screen
+13:43:15 == adding slides.mp4
+13:43:18 SafariLinkExtension#20648 108 MB  MobileSafari#29681 281 MB  com.apple.WebKit.WebContent#29775 816 MB  com.apple.WebKit.Networking#29776 219 MB  com.apple.WebKit.GPU#29777 177 MB  com.apple.WebKit.WebContent#29890 91 MB  com.apple.WebKit.Networking#48383 17 MB  com.apple.WebKit.WebContent#49141 24 MB
+13:43:19 the Mac: { 65.32 120.25 156.56 } 59.9% 27MB iOS | 54.6% 811MB iOS | 45.6% 175MB iOS | 34.8% 4MB diagnosticd | 22.5% 16MB log | System-wide memory free percentage: 44%
+13:43:24 == page: 13:43:24.035 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/205.js
+13:43:24 == slides.mp4: 16 of 16 lines, 9s
+13:43:24 == adding slides_hevc.mov
+13:43:23 SafariLinkExtension#20648 105 MB  MobileSafari#29681 275 MB  com.apple.WebKit.WebContent#29775 888 MB  com.apple.WebKit.Networking#29776 220 MB  com.apple.WebKit.GPU#29777 161 MB  com.apple.WebKit.WebContent#29890 88 MB  com.apple.WebKit.Networking#48383 17 MB  com.apple.WebKit.WebContent#49141 24 MB
+13:43:24 the Mac: { 60.73 118.38 155.69 } 65.1% 32MB iOS | 50.4% 16MB log | 37.4% 5MB diagnosticd | 30.5% 182MB iOS | 19.4% 46MB iOS | System-wide memory free percentage: 44%
+13:43:29 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 922 MB  com.apple.WebKit.Networking#29776 194 MB  com.apple.WebKit.GPU#29777 165 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:43:30 the Mac: { 62.67 117.83 155.28 } 100.8% 922MB iOS | 46.2% 32MB iOS | 31.9% 4MB diagnosticd | 28.7% 46MB iOS | 10.2% 25MB provjobd4223654505 | System-wide memory free percentage: 44%
+13:43:31 == page: 13:43:31.328 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/208.js
+13:43:31 == slides_hevc.mov: 16 of 16 lines, 7s
+13:43:31 == adding captions.mp4
+13:43:34 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 888 MB  com.apple.WebKit.Networking#29776 212 MB  com.apple.WebKit.GPU#29777 182 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:43:34 the Mac: { 62.70 116.92 154.73 } 53.0% 32MB iOS | 47.3% 16MB log | 46.8% 182MB iOS | 27.9% 5MB diagnosticd | 13.9% 888MB iOS | System-wide memory free percentage: 45%
+13:43:38 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 899 MB  com.apple.WebKit.Networking#29776 214 MB  com.apple.WebKit.GPU#29777 179 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:43:38 the Mac: { 59.12 115.27 153.93 } 83.4% 899MB iOS | 23.1% 32MB iOS | 15.4% 179MB iOS | 15.1% 16MB log | 14.5% 5MB diagnosticd | System-wide memory free percentage: 45%
+13:43:43 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 903 MB  com.apple.WebKit.Networking#29776 214 MB  com.apple.WebKit.GPU#29777 180 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:43:43 the Mac: { 54.87 113.46 153.07 } 53.9% 903MB iOS | 29.3% 32MB iOS | 25.6% 16MB log | 24.4% 180MB iOS | 16.6% 5MB diagnosticd | System-wide memory free percentage: 45%
+13:43:47 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 902 MB  com.apple.WebKit.Networking#29776 214 MB  com.apple.WebKit.GPU#29777 179 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:43:47 the Mac: { 53.27 112.16 152.37 } 75.6% 902MB iOS | 26.4% 32MB iOS | 19.7% 179MB iOS | 15.4% 5MB diagnosticd | 14.7% 16MB log | System-wide memory free percentage: 45%
+13:43:49 == page: 13:43:49.615 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/211.js
+13:43:49 == captions.mp4: 11 of 11 lines, 18s
+13:43:49 == adding article.mp4
+13:43:51 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 902 MB  com.apple.WebKit.Networking#29776 176 MB  com.apple.WebKit.GPU#29777 193 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:43:51 the Mac: { 53.27 112.16 152.37 } 44.5% 193MB iOS | 35.1% 32MB iOS | 29.7% 16MB log | 19.7% 5MB diagnosticd | 10.6% 902MB iOS | System-wide memory free percentage: 45%
+13:43:55 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 901 MB  com.apple.WebKit.Networking#29776 176 MB  com.apple.WebKit.GPU#29777 173 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:43:55 the Mac: { 49.65 110.43 151.53 } 101.5% 901MB iOS | 18.6% 32MB iOS | 11.4% 5MB diagnosticd | 10.9% 16MB log | 8.5% 45MB iOS | System-wide memory free percentage: 45%
+13:44:00 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 951 MB  com.apple.WebKit.Networking#29776 174 MB  com.apple.WebKit.GPU#29777 174 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:44:00 the Mac: { 45.99 108.66 150.66 } 144.7% 948MB iOS | 13.7% 20MB iOS | 8.5% 4MB diagnosticd | 6.9% 45MB iOS | 4.0% 23MB ControlCenter | System-wide memory free percentage: 44%
+13:44:04 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 946 MB  com.apple.WebKit.Networking#29776 174 MB  com.apple.WebKit.GPU#29777 170 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:44:04 the Mac: { 42.63 106.92 149.80 } 108.3% 946MB iOS | 19.0% 26MB provjobd4223654505 | 13.2% 21MB iOS | 8.7% 5MB diagnosticd | 5.8% 43MB iOS | System-wide memory free percentage: 45%
+13:44:08 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 945 MB  com.apple.WebKit.Networking#29776 175 MB  com.apple.WebKit.GPU#29777 149 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:44:08 the Mac: { 39.54 105.21 148.95 } 104.5% 946MB iOS | 11.2% 21MB iOS | 7.8% 5MB diagnosticd | 6.3% 44MB iOS | 2.1% 278MB iOS | System-wide memory free percentage: 45%
+13:44:09 == page: 13:44:09.066 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/215.js:1:302
+13:44:09 == article.mp4: 20 of 20 lines, 19s
+13:44:09 == and that although its player was closed 3 times in the middle
+13:44:09 == adding camera.mp4
+13:44:13 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 888 MB  com.apple.WebKit.Networking#29776 201 MB  com.apple.WebKit.GPU#29777 182 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:44:13 the Mac: { 36.69 103.53 148.10 } 59.9% 182MB iOS | 41.8% 880MB iOS | 23.2% 29MB iOS | 15.9% 16MB log | 13.2% 5MB diagnosticd | System-wide memory free percentage: 44%
+13:44:17 SafariLinkExtension#20648 105 MB  MobileSafari#29681 277 MB  com.apple.WebKit.WebContent#29775 860 MB  com.apple.WebKit.Networking#29776 197 MB  com.apple.WebKit.GPU#29777 150 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:44:17 the Mac: { 38.24 102.74 147.56 } 100.3% 860MB iOS | 10.8% 23MB provjobd4223654505 | 10.4% 28MB iOS | 7.8% 5MB diagnosticd | 7.4% 43MB iOS | System-wide memory free percentage: 45%
+13:44:18 == page: 13:44:18.794 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/219.js:1:302
+13:44:19 == camera.mp4: 5 of 5 lines, 10s
+13:44:19 == adding rec_chat.mov broken.mov
+13:44:22 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 894 MB  com.apple.WebKit.Networking#29776 194 MB  com.apple.WebKit.GPU#29777 174 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:44:22 the Mac: { 37.26 101.47 146.85 } 48.6% 174MB iOS | 41.8% 30MB iOS | 30.8% 16MB log | 22.6% 5MB diagnosticd | 10.9% 891MB iOS | System-wide memory free percentage: 44%
+13:44:26 SafariLinkExtension#20648 105 MB  MobileSafari#29681 278 MB  com.apple.WebKit.WebContent#29775 920 MB  com.apple.WebKit.Networking#29776 161 MB  com.apple.WebKit.GPU#29777 174 MB  com.apple.WebKit.WebContent#29890 88 MB
+13:44:26 the Mac: { 37.26 101.47 146.85 } 69.7% 920MB iOS | 33.1% 16MB log | 32.1% 29MB iOS | 31.0% 25MB duetexpertd | 30.3% 174MB iOS | System-wide memory free percentage: 44%
+13:44:31 SafariLinkExtension#20648 104 MB  MobileSafari#29681 277 MB  com.apple.WebKit.WebContent#29775 927 MB  com.apple.WebKit.Networking#29776 160 MB  com.apple.WebKit.GPU#29777 150 MB  com.apple.WebKit.WebContent#29890 87 MB
+13:44:31 the Mac: { 35.15 99.97 146.05 } 12.4% 29MB iOS | 9.8% 5MB diagnosticd | 8.0% 43MB iOS | 5.9% 16MB log | 4.2% 927MB iOS | System-wide memory free percentage: 44%
+13:44:33 == page: 13:44:33.105 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/222.js:1:302
+13:44:33 == a chat recording becomes a chat, 28 of 28 messages, 14s
+13:44:33 == a broken video says why
+13:44:34 == adding bill.pdf
+13:44:35 == page: 13:44:34.991 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/225.js:1:302
+13:44:35 SafariLinkExtension#20648 104 MB  MobileSafari#29681 275 MB  com.apple.WebKit.WebContent#29775 945 MB  com.apple.WebKit.Networking#29776 197 MB  com.apple.WebKit.GPU#29777 150 MB  com.apple.WebKit.WebContent#29890 87 MB
+13:44:35 the Mac: { 32.50 98.34 145.21 } 29.9% 945MB iOS | 28.4% 28MB iOS | 16.6% 5MB diagnosticd | 14.9% 27MB provjobd4223654505 | 14.7% 16MB log | System-wide memory free percentage: 44%
+13:44:35 == bill.pdf gives its words, 1s
+13:44:35 == adding letter.docx
+13:44:35 == page: 13:44:35.851 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/228.js:1:302
+13:44:36 == letter.docx gives its words, 0s
+13:44:36 == adding scan.pdf
+13:44:39 == page: 13:44:38.934 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/231.js:1:302
+13:44:39 SafariLinkExtension#20648 103 MB  MobileSafari#29681 268 MB  com.apple.WebKit.WebContent#29775 1108 MB  com.apple.WebKit.Networking#29776 127 MB  com.apple.WebKit.GPU#29777 146 MB  com.apple.WebKit.WebContent#29890 87 MB
+13:44:39 the Mac: { 30.14 96.76 144.37 } 21.1% 19MB iOS | 12.6% 4MB diagnosticd | 11.0% 1108MB iOS | 9.3% 43MB iOS | 6.6% 268MB iOS | System-wide memory free percentage: 43%
+13:44:39 == scan.pdf gives its words, 3s
+13:44:39 == adding scan_g4.pdf
+13:44:41 == page: 13:44:41.917 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/234.js:1:302
+13:44:43 == scan_g4.pdf gives its words, 3s
+13:44:43 == adding scan_jp2.pdf
+13:44:43 SafariLinkExtension#20648 103 MB  MobileSafari#29681 268 MB  com.apple.WebKit.WebContent#29775 1072 MB  com.apple.WebKit.Networking#29776 126 MB  com.apple.WebKit.GPU#29777 162 MB  com.apple.WebKit.WebContent#29890 87 MB
+13:44:43 the Mac: { 28.04 95.22 143.55 } 105.3% 1158MB iOS | 23.6% 215MB iOS | 17.2% 19MB iOS | 17.0% 49MB duetexpertd | 10.5% 4MB diagnosticd | System-wide memory free percentage: 43%
+13:44:45 == page: 13:44:45.761 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/237.js:1:302
+13:44:46 == scan_jp2.pdf gives its words, 2s
+13:44:47 == adding silent.mp4
+13:44:48 == page: 13:44:47.952 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/240.js:1:302
+13:44:48 == a silent recording says so
+13:44:48 == page: 13:44:47.955 arwpixtaxuc blur visible 
+13:44:48 == adding jfk.wav
+13:44:48 == page: 13:44:47.956 arwpixtaxuc focus visible 
+13:44:48 == page: 13:44:47.962 arwpixtaxuc blur visible 
+13:44:48 == page: 13:44:47.963 arwpixtaxuc focus visible 
+13:44:48 SafariLinkExtension#20648 103 MB  MobileSafari#29681 270 MB  com.apple.WebKit.WebContent#29775 1121 MB  com.apple.WebKit.Networking#29776 134 MB  com.apple.WebKit.GPU#29777 144 MB  com.apple.WebKit.WebContent#29890 87 MB
+13:44:49 the Mac: { 26.52 93.79 142.76 } 41.2% 245MB iOS | 31.9% 1085MB iOS | 22.8% 20MB iOS | 13.8% 4MB diagnosticd | 11.7% 16MB log | System-wide memory free percentage: 43%
+13:44:53 SafariLinkExtension#20648 102 MB  MobileSafari#29681 265 MB  com.apple.WebKit.WebContent#29775 1239 MB  com.apple.WebKit.Networking#29776 220 MB  com.apple.WebKit.GPU#29777 139 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:44:53 the Mac: { 24.55 92.26 141.94 } 125.0% 1245MB iOS | 16.4% 15MB iOS | 15.8% 27MB provjobd4223654505 | 10.7% 4MB diagnosticd | 10.0% 41MB iOS | System-wide memory free percentage: 43%
+13:44:54 == page: 13:44:53.800 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/242.js:1:302
+13:44:55 == speech from jfk.wav, 7s
+13:44:55 == adding voice.mp4
+13:44:57 == page: 13:44:57.368 arwpixtaxuc navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/245.js:1:302
+13:44:58 == speech from voice.mp4, 2s
+13:44:58 SafariLinkExtension#20648 100 MB  MobileSafari#29681 266 MB  com.apple.WebKit.WebContent#29775 1195 MB  com.apple.WebKit.Networking#29776 152 MB  com.apple.WebKit.GPU#29777 149 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:44:58 the Mac: { 22.75 90.76 141.12 } 66.2% 16MB log | 51.0% 5MB diagnosticd | 50.1% 58MB iOS | 7.8% 42MB iOS | 7.4% 18MB dasd | System-wide memory free percentage: 43%
+13:45:01 == page: 13:45:01.123 arwpixtaxuc navigate replace, by the person: false, only the #: false, @https://localhost:8443/h/ocr/__agent.js:5:197 < replaceState@[native code] < @https://localhost:8443/h/ocr/__cmd/248.js:1:98
+13:45:01 == page: 13:45:01.129 arwpixtaxuc navigate reload, by the person: false, only the #: false, @https://localhost:8443/h/ocr/__agent.js:5:197
+13:45:01 == page: 13:45:01.250 arwpixtaxuc visibilitychange hidden 
+13:45:01 == page: 13:45:01.250 arwpixtaxuc pagehide visible false
+13:45:01 == page: 13:45:01.586 qraefj8u1ce pageshow visible false
+13:45:02 == page: 13:45:01.989 qraefj8u1ce focus visible 
+13:45:02 == a reload brings it all back, 1.1s
+13:45:02 == page: 13:45:02.232 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/253.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:03 == today fits and shows
+13:45:03 SafariLinkExtension#20648 100 MB  MobileSafari#29681 275 MB  com.apple.WebKit.WebContent#29775 1223 MB  com.apple.WebKit.Networking#29776 163 MB  com.apple.WebKit.GPU#29777 146 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:03 the Mac: { 27.97 90.72 140.81 } 18.7% 59MB iOS | 11.2% 5MB diagnosticd | 7.2% 10MB simctl | 7.1% 16MB log | 7.1% 1218MB iOS | System-wide memory free percentage: 43%
+13:45:04 == page: 13:45:04.020 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/255.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:05 == chats fits and shows
+13:45:05 == page: 13:45:05.645 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/257.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:06 == people fits and shows
+13:45:07 == page: 13:45:07.246 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/259.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:07 SafariLinkExtension#20648 100 MB  MobileSafari#29681 276 MB  com.apple.WebKit.WebContent#29775 1209 MB  com.apple.WebKit.Networking#29776 163 MB  com.apple.WebKit.GPU#29777 146 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:07 the Mac: { 30.22 90.14 140.31 } 25.8% 1209MB iOS | 24.9% 58MB iOS | 19.9% 16MB log | 14.2% 5MB diagnosticd | 11.8% 276MB iOS | System-wide memory free percentage: 43%
+13:45:08 == plans fits and shows
+13:45:08 == page: 13:45:08.814 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/261.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:09 == insights fits and shows
+13:45:10 == page: 13:45:10.303 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/263.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:10 == page: 13:45:10.367 qraefj8u1ce blur visible 
+13:45:10 == page: 13:45:10.368 qraefj8u1ce focus visible 
+13:45:11 == search fits and shows
+13:45:11 SafariLinkExtension#20648 100 MB  MobileSafari#29681 318 MB  com.apple.WebKit.WebContent#29775 1138 MB  com.apple.WebKit.Networking#29776 163 MB  com.apple.WebKit.GPU#29777 146 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:12 the Mac: { 30.22 90.14 140.31 } 35.5% 33MB iOS | 26.3% 57MB iOS | 25.2% 319MB iOS | 21.5% 79MB iOS | 19.3% 14MB simctl | System-wide memory free percentage: 43%
+13:45:13 == page: 13:45:12.906 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/265.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:13 == page: 13:45:12.915 qraefj8u1ce focus visible 
+13:45:13 == more fits and shows
+13:45:14 == page: 13:45:14.494 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/267.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:15 == connect fits and shows
+13:45:16 == page: 13:45:16.227 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/269.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:16 SafariLinkExtension#20648 100 MB  MobileSafari#29681 321 MB  com.apple.WebKit.WebContent#29775 1078 MB  com.apple.WebKit.Networking#29776 162 MB  com.apple.WebKit.GPU#29777 147 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:16 the Mac: { 27.96 88.68 139.50 } 27.4% 59MB iOS | 24.4% 46MB duetexpertd | 17.1% 5MB diagnosticd | 16.2% 16MB log | 16.1% 77MB iOS | System-wide memory free percentage: 43%
+13:45:17 == tools fits and shows
+13:45:17 == page: 13:45:17.774 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/271.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:17 == page: 13:45:17.775 qraefj8u1ce focus visible 
+13:45:17 == page: 13:45:17.775 qraefj8u1ce blur visible 
+13:45:17 == page: 13:45:17.781 qraefj8u1ce blur visible 
+13:45:17 == page: 13:45:17.781 qraefj8u1ce focus visible 
+13:45:18 == files fits and shows
+13:45:19 == page: 13:45:19.425 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/273.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:20 == settings fits and shows
+13:45:20 SafariLinkExtension#20648 100 MB  MobileSafari#29681 321 MB  com.apple.WebKit.WebContent#29775 980 MB  com.apple.WebKit.Networking#29776 162 MB  com.apple.WebKit.GPU#29777 147 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:20 the Mac: { 26.12 87.29 138.71 } 22.1% 27MB provjobd4223654505 | 18.2% 21MB simctl | 14.2% 33MB SimRenderServer | 13.7% 60MB iOS | 8.5% 5MB diagnosticd | System-wide memory free percentage: 44%
+13:45:21 == page: 13:45:20.967 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/275.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:21 == page: 13:45:20.969 qraefj8u1ce focus visible 
+13:45:21 == page: 13:45:20.968 qraefj8u1ce blur visible 
+13:45:21 == page: 13:45:20.975 qraefj8u1ce blur visible 
+13:45:21 == page: 13:45:20.975 qraefj8u1ce focus visible 
+13:45:22 == backup fits and shows
+13:45:22 == page: 13:45:22.579 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/277.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:23 == install fits and shows
+13:45:24 == page: 13:45:24.067 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/279.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:24 SafariLinkExtension#20648 100 MB  MobileSafari#29681 321 MB  com.apple.WebKit.WebContent#29775 981 MB  com.apple.WebKit.Networking#29776 162 MB  com.apple.WebKit.GPU#29777 147 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:25 == guide fits and shows
+13:45:25 the Mac: { 24.11 85.86 137.90 } 14.0% 60MB iOS | 8.4% 5MB diagnosticd | 6.8% 41MB iOS | 5.7% 321MB iOS | 4.9% 16MB launchd | System-wide memory free percentage: 44%
+13:45:26 == page: 13:45:25.902 qraefj8u1ce navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/281.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:26 == check fits and shows
+13:45:27 == its parts are saved for offline use
+13:45:28 == page: 13:45:27.999 qraefj8u1ce navigate reload, by the person: false, only the #: false, @https://localhost:8443/h/ocr/__agent.js:5:197
+13:45:28 == page: 13:45:28.424 mpb7oegqjpm pageshow visible false
+13:45:28 == page: 13:45:27.998 qraefj8u1ce navigate replace, by the person: false, only the #: false, @https://localhost:8443/h/ocr/__agent.js:5:197 < replaceState@[native code] < @https://localhost:8443/h/ocr/__cmd/285.js:1:98
+13:45:28 == page: 13:45:28.058 qraefj8u1ce visibilitychange hidden 
+13:45:28 == page: 13:45:28.058 qraefj8u1ce pagehide visible false
+13:45:28 == page: 13:45:28.565 mpb7oegqjpm focus visible 
+13:45:29 SafariLinkExtension#20648 100 MB  MobileSafari#29681 321 MB  com.apple.WebKit.WebContent#29775 991 MB  com.apple.WebKit.Networking#29776 163 MB  com.apple.WebKit.GPU#29777 147 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:29 the Mac: { 22.26 84.45 137.10 } 38.2% 9MB (mlhostd) | 21.2% 61MB iOS | 12.0% 5MB diagnosticd | 11.4% 16MB log | 7.1% 42MB iOS | System-wide memory free percentage: 44%
+13:45:29 == with no signal it opens
+13:45:30 == adding dark.png
+13:45:33 SafariLinkExtension#20648 100 MB  MobileSafari#29681 322 MB  com.apple.WebKit.WebContent#29775 907 MB  com.apple.WebKit.Networking#29776 176 MB  com.apple.WebKit.GPU#29777 156 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:33 the Mac: { 26.40 84.27 136.73 } 120.9% 907MB iOS | 12.9% 27MB provjobd4223654505 | 7.5% 60MB iOS | 5.7% 5MB accountsd | 5.4% 5MB diagnosticd | System-wide memory free percentage: 44%
+13:45:37 == page: 13:45:36.891 mpb7oegqjpm navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < add@https://localhost:8443/h/ocr/app/main.js:91:63 < async starDefault@https://localhost:8443/h/ocr/__cmd/291.js:1:302
+13:45:37 == and still reads a screenshot, 7s
+13:45:37 == page: 13:45:37.201 mpb7oegqjpm navigate push, by the person: false, only the #: true, @https://localhost:8443/h/ocr/__agent.js:5:197 < starDefault@https://localhost:8443/h/ocr/__cmd/292.js:1:43 < module code@https://localhost:8443/h/ocr/__agent.js:12:92
+13:45:37 SafariLinkExtension#20648 100 MB  MobileSafari#29681 321 MB  com.apple.WebKit.WebContent#29775 955 MB  com.apple.WebKit.Networking#29776 192 MB  com.apple.WebKit.GPU#29777 166 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:37 the Mac: { 25.09 83.04 135.99 } 38.9% 19MB triald | 16.3% 26MB provjobd4223654505 | 15.6% 27MB iOS | 9.4% 5MB diagnosticd | 5.7% 40MB iOS | System-wide memory free percentage: 44%
+13:45:42 SafariLinkExtension#20648 100 MB  MobileSafari#29681 321 MB  com.apple.WebKit.WebContent#29775 987 MB  com.apple.WebKit.Networking#29776 189 MB  com.apple.WebKit.GPU#29777 181 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:42 the Mac: { 25.09 83.04 135.99 } 102.7% 988MB iOS | 7.1% 25MB iOS | 4.9% 4MB diagnosticd | 2.8% 41MB iOS | 0.8% 63MB Python | System-wide memory free percentage: 45%
+13:45:46 SafariLinkExtension#20648 100 MB  MobileSafari#29681 321 MB  com.apple.WebKit.WebContent#29775 1003 MB  com.apple.WebKit.Networking#29776 189 MB  com.apple.WebKit.GPU#29777 181 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:46 the Mac: { 23.16 81.68 135.20 } 100.1% 1003MB iOS | 9.3% 25MB iOS | 6.5% 4MB diagnosticd | 5.2% 41MB iOS | 0.9% 41MB iOS | System-wide memory free percentage: 45%
+13:45:50 SafariLinkExtension#20648 100 MB  MobileSafari#29681 321 MB  com.apple.WebKit.WebContent#29775 1003 MB  com.apple.WebKit.Networking#29776 189 MB  com.apple.WebKit.GPU#29777 181 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:51 the Mac: { 21.46 80.35 134.42 } 95.5% 1003MB iOS | 23.9% 25MB iOS | 14.7% 5MB diagnosticd | 7.8% 26MB provjobd4223654505 | 7.3% 96MB iOS | System-wide memory free percentage: 45%
+13:45:55 SafariLinkExtension#20648 100 MB  MobileSafari#29681 317 MB  com.apple.WebKit.WebContent#29775 882 MB  com.apple.WebKit.Networking#29776 157 MB  com.apple.WebKit.GPU#29777 161 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:55 the Mac: { 19.98 79.07 133.65 } 100.1% 877MB iOS | 9.0% 21MB iOS | 6.0% 4MB diagnosticd | 5.1% 41MB iOS | 5.1% 12MB AMPLibraryAgent | System-wide memory free percentage: 45%
+13:45:59 SafariLinkExtension#20648 100 MB  MobileSafari#29681 316 MB  com.apple.WebKit.WebContent#29775 821 MB  com.apple.WebKit.Networking#29776 147 MB  com.apple.WebKit.GPU#29777 161 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:45:59 the Mac: { 21.83 78.47 133.11 } 100.1% 821MB iOS | 9.7% 20MB iOS | 6.7% 4MB diagnosticd | 6.1% 220MB iOS | 5.3% 41MB iOS | System-wide memory free percentage: 44%
+13:46:03 SafariLinkExtension#20648 100 MB  MobileSafari#29681 316 MB  com.apple.WebKit.WebContent#29775 821 MB  com.apple.WebKit.Networking#29776 147 MB  com.apple.WebKit.GPU#29777 161 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:46:03 the Mac: { 20.56 77.27 132.37 } 98.0% 821MB iOS | 18.2% 26MB provjobd4223654505 | 16.7% 16MB mdsync | 10.7% 20MB iOS | 9.9% 20MB AMPArtworkAgent | System-wide memory free percentage: 44%
+13:46:07 SafariLinkExtension#20648 100 MB  MobileSafari#29681 316 MB  com.apple.WebKit.WebContent#29775 813 MB  com.apple.WebKit.Networking#29776 147 MB  com.apple.WebKit.GPU#29777 161 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:46:08 the Mac: { 19.47 76.10 131.63 } 99.4% 813MB iOS | 47.0% 16MB mdsync | 45.3% 30MB accountsd | 11.9% 20MB iOS | 8.5% 4MB diagnosticd | System-wide memory free percentage: 44%
+13:46:12 SafariLinkExtension#20648 100 MB  MobileSafari#29681 316 MB  com.apple.WebKit.WebContent#29775 710 MB  com.apple.WebKit.Networking#29776 145 MB  com.apple.WebKit.GPU#29777 161 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:46:12 the Mac: { 19.47 76.10 131.63 } 100.1% 710MB iOS | 25.7% 38MB ecosystemanalyticsd | 23.1% 16MB mdsync | 11.8% 20MB iOS | 7.7% 4MB diagnosticd | System-wide memory free percentage: 45%
+13:46:15 == its own check: Everything works on this phone.
+13:46:16 SafariLinkExtension#20648 100 MB  MobileSafari#29681 316 MB  com.apple.WebKit.WebContent#29775 713 MB  com.apple.WebKit.Networking#29776 146 MB  com.apple.WebKit.GPU#29777 161 MB  com.apple.WebKit.WebContent#29890 86 MB
+13:46:16 the Mac: { 18.07 74.87 130.87 } 21.6% 21MB simctl | 14.7% 16MB mdsync | 14.1% 21MB iOS | 9.0% 4MB diagnosticd | 8.4% 41MB iOS | System-wide memory free percentage: 44%
+13:46:18 == page: 13:46:17.749 mpb7oegqjpm navigate replace, by the person: false, only the #: false, @https://localhost:8443/h/ocr/__agent.js:5:197 < replaceState@[native code] < @https://localhost:8443/h/ocr/__cmd/299.js:1:98
+13:46:18 == page: 13:46:17.753 mpb7oegqjpm navigate reload, by the person: false, only the #: false, @https://localhost:8443/h/ocr/__agent.js:5:197
+13:46:18 == page: 13:46:17.849 mpb7oegqjpm pagehide visible false
+13:46:18 == page: 13:46:17.849 mpb7oegqjpm visibilitychange hidden 
+13:46:19 == page: 13:46:18.178 ha5rx948f28 pageshow visible false
+13:46:19 == page: 13:46:18.256 ha5rx948f28 focus visible 
+13:46:20 == with a passcode it asks first
+13:46:20 SafariLinkExtension#20648 99 MB  MobileSafari#29681 323 MB  com.apple.WebKit.WebContent#29775 750 MB  com.apple.WebKit.Networking#29776 188 MB  com.apple.WebKit.GPU#29777 140 MB  com.apple.WebKit.WebContent#29890 85 MB
+13:46:20 the Mac: { 20.31 74.39 130.38 } 20.9% 24MB provjobd4223654505 | 16.8% 13MB mdsync | 13.2% 28MB iOS | 11.0% 33MB SimRenderServer | 8.4% 4MB diagnosticd | System-wide memory free percentage: 45%
+13:46:21 == page: 13:46:21.324 ha5rx948f28 focus visible 
+13:46:21 == the right one opens it
+13:46:21 == nothing failed behind the scenes
+13:46:24 == the page's process never crashed

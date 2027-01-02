@@ -1,0 +1,153 @@
+PHONE iPhone 18 Pro iOS 27.3 0F779D4E-F2D6-4D0F-A0D2-F59347DD97E6
+
+Monitoring boot status for iPhone 18 Pro (0F779D4E-F2D6-4D0F-A0D2-F59347DD97E6).
+Device already booted, nothing to do.
+the phone was left alone for 602s, load now { 156.49 256.52 199.33 } on 3 cores
+trust ok
+open ok
+hello {'me': '7c6706ne05o', 'at': 'https://localhost:8443/h/ocr/'}
+version 4.2.1
+CAN {"ua":"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1","secure":true,"folder":true,"share":true,"badge":false,"clip":true,"wake":true,"mic":true,"rec":[true,true],"key":true,"speak":true,"size":[402,714,3],"cores":4}
+ok   the page is a secure one 
+ok   three videos read while somebody else kept asking for words, 57s 
+ok   all 591 questions in between were answered 
+ok   a video done behind the cover-up tool leaves the tool and its marks alone 
+ok   starters come with the reply box 
+ok   a starter lands in the box 
+ok   someone who gave a number gets no draft first 
+ok   picking counts 
+ok   two papers with their dates and total 
+ok   the dates come out as a calendar file 
+ok   the papers come out as a spreadsheet 
+ok   a dated record of a chat, as a PDF 
+ok   the day sheet, as a PDF 
+ok   two photographed pages are listed 
+ok   they come out as one PDF, 3s 
+ok   qr_short.png is read 
+ok   qr_wifi.png is read 
+ok   a code is drawn 
+ok   papers fits the screen 
+ok   tool/scan fits the screen 
+ok   tool/qr fits the screen 
+ok   tool/voice fits the screen 
+ok   insights fits the screen 
+ok   settings fits the screen 
+ok   the kept screenshot is there after a reload 
+ok   a photo of a page, p05.jpg: 127 of 127 words, 5s 
+ok   with its total and who sent it 
+ok   a photo of a page, side90.jpg: 113 of 114 words, 9s 
+ok   a photo of a page, receipt.jpg: 34 of 34 words, 1s 
+ok   picture to text, a dark chat: 42 of 42 words, 3s 
+ok   private words are covered by themselves, 13 of 13, 4s 
+ok   a table out of a photo: 19 of 19 cells looked for, 2s 
+ok   it comes out as a spreadsheet 
+ok   three parts are in the binder 
+ok   they come out as one PDF, 1s 
+ok   a smaller picture 
+ok   a page on its side becomes an upright PDF, 7s 
+ok   a screenshot 15,000 dots long: 1200 of 1200 words, 42s 
+ok   it becomes a PDF of several pages, 21s 
+ok   the timeline has the papers 
+ok   two texts are compared 
+ok   start fits the screen 
+ok   timeline fits the screen 
+ok   install fits the screen 
+ok   guide fits the screen 
+ok   more fits the screen 
+ok   tools fits the screen 
+ok   tool/binder fits the screen 
+ok   tool/table fits the screen 
+ok   tool/shrink fits the screen 
+ok   tool/compare fits the screen 
+ok   tool/tidy fits the screen 
+ok   tool/days fits the screen 
+ok   tool/cover fits the screen 
+ok   tool/text fits the screen 
+ok   a letter stays at the line you were reading while another file is read 
+ok   what you unfolded stays open, and your place stays, on four screens 
+ok   lines that come in above don't push the one you're looking at 
+ok   a row you slid sideways stays there after a tap on it 
+ok   words you picked to copy stay picked, and the news comes after 
+ok   the check goes on while the lists are made anew and while you look elsewhere 
+ok   and ends with its result: Everything works on this phone. 
+ok   a screenshot is read, 0s 
+ok   a log, a web page and a message database are read, 1s 
+ok   a Facebook zip with 598 chats is read, 17s 
+ok   a small log on top of it, 3s 
+ok   the big list is on screen 
+ok   slides.mp4: 16 of 16 lines, 9s 
+ok   slides_hevc.mov: 16 of 16 lines, 7s 
+ok   captions.mp4: 11 of 11 lines, 18s 
+ok   article.mp4: 20 of 20 lines, 19s 
+ok   and that although its player was closed 3 times in the middle 
+ok   camera.mp4: 5 of 5 lines, 10s 
+ok   a chat recording becomes a chat, 28 of 28 messages, 14s 
+ok   a broken video says why 
+ok   bill.pdf gives its words, 1s 
+       / Page of paper, 8 lines. Added Today, 1:44 PM. /  / From	River Parish Water / Kind	Bill / Total	$184.20 / Due	Sat, Jan 9, due in 7 days
+ok   letter.docx gives its words, 0s 
+       / Page of paper, 2 lines. Added Today, 1:44 PM. /  / From	See you Friday / Kind	Letter / Mark as done / Change it
+ok   scan.pdf gives its words, 3s 
+       / Page of paper, 3 lines. Added Today, 1:44 PM. /  / From	Parish Library / Kind	Page / Total	$2.50 / Mark as done
+ok   scan_g4.pdf gives its words, 3s 
+       / Page of paper, 3 lines. Added Today, 1:44 PM. /  / From	Parish Library / Kind	Page / Total	$2.50 / Mark as done
+ok   scan_jp2.pdf gives its words, 2s 
+       / Page of paper, 3 lines. Added Today, 1:44 PM. /  / From	Parish Library / Kind	Page / Total	$2.50 / Mark as done
+ok   a silent recording says so 
+ok   speech from jfk.wav, 7s 
+ok   speech from voice.mp4, 2s 
+ok   a reload brings it all back, 1.1s 
+ok   today fits and shows 
+ok   chats fits and shows 
+ok   people fits and shows 
+ok   plans fits and shows 
+ok   insights fits and shows 
+ok   search fits and shows 
+ok   more fits and shows 
+ok   connect fits and shows 
+ok   tools fits and shows 
+ok   files fits and shows 
+ok   settings fits and shows 
+ok   backup fits and shows 
+ok   install fits and shows 
+ok   guide fits and shows 
+ok   check fits and shows 
+ok   its parts are saved for offline use 
+ok   with no signal it opens 
+ok   and still reads a screenshot, 7s 
+ok   its own check: Everything works on this phone. 
+Keeps things between visits
+
+282 MB used
+
+Scrambles with a passcode
+Works with no signal
+
+2 parts saved
+
+Reads letters
+
+Dinner Friday at seven
+
+Finds a plan and a number
+
+225-555-0142, Baton Rouge area
+
+Reads a video
+
+Bring the blue folder
+
+Makes a PDF and reads it back
+
+one page
+
+Makes and finds a QR code
+The program's own test
+
+self-test: 372 of 372 enhancements checked, 2425 checks, 0 failed, 1 skipped
+ok   with a passcode it asks first 
+ok   the right one opens it 
+ok   nothing failed behind the scenes 
+crash reports: []
+ok   the page's process never crashed 
+ALL OK (107)

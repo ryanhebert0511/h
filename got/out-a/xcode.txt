@@ -1,0 +1,330 @@
+Command line invocation:
+    /Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project Taps.xcodeproj -scheme Taps -destination id=E3DD4D05-D373-4049-BBE8-9AA0F4170035 -derivedDataPath dd
+
+2027-01-02 12:54:31.989698+0000 Taps-Runner[33222:91638] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'All tests' started at 2027-01-02 12:54:44.821.
+Test Suite 'Taps.xctest' started at 2027-01-02 12:54:44.822.
+Test Suite 'Power' started at 2027-01-02 12:54:44.822.
+Test Case '-[Taps.Power testNoPreviews]' started.
+    t =     0.01s Start Test at 2027-01-02 12:54:44.830
+    t =     0.09s Set Up
+    t =     0.11s Open com.apple.Preferences
+    t =     0.11s     Launch com.apple.Preferences
+    t =     0.72s         Setting up automation session
+objc[33222]: Class UIAccessibilityLoaderWebShared is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.3.64.0.5SZvob/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.3.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x10a9e8310) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.3.64.0.5SZvob/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.3.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x10a97c398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+objc[33222]: Class AXSpringBoardUtilities is implemented in both /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.3.64.0.5SZvob/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.3.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/SpringBoardUIServices.axbundle/SpringBoardUIServices (0x22dea1ea0) and /private/var/run/com.apple.security.cryptexd/mnt/com.apple.iPhoneOS.SimulatorRuntime-v24.3.64.0.5SZvob/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.3.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/SpringBoardFoundation.axbundle/SpringBoardFoundation (0x10aa3c438). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     4.51s         Wait for com.apple.Preferences to idle
+    t =    11.49s Checking existence of `Any (First Match)`
+    t =    11.73s Find the Any (First Match)
+    t =    11.91s Tap "com.apple.settings.accessibility" Button
+    t =    11.91s     Wait for com.apple.Preferences to idle
+    t =    11.93s     Find the "com.apple.settings.accessibility" Button
+    t =    12.01s     Check for interrupting elements affecting "com.apple.settings.accessibility" Button
+    t =    12.20s     Synthesize event
+    t =    12.69s     Wait for com.apple.Preferences to idle
+    t =    19.30s Checking existence of `Any (First Match)`
+    t =    19.34s Find the Any (First Match)
+    t =    19.38s Tap "MOTION_TITLE" Cell
+    t =    19.38s     Wait for com.apple.Preferences to idle
+    t =    19.38s     Find the "MOTION_TITLE" Cell
+    t =    19.40s     Check for interrupting elements affecting "MOTION_TITLE" Cell
+    t =    19.52s     Synthesize event
+    t =    19.84s     Wait for com.apple.Preferences to idle
+    t =    22.31s Checking existence of `Any (First Match)`
+    t =    22.37s Find the Any (First Match)
+    t =    22.42s Find the Switch (First Match)
+SETTINGS switch was 1
+    t =    22.45s Find the "REDUCE_MOTION_AUTOPLAY_VIDEO_PREVIEWS" Switch
+    t =    22.47s Tap "REDUCE_MOTION_AUTOPLAY_VIDEO_PREVIEWS" Switch[0.93, 0.50]
+    t =    22.47s     Wait for com.apple.Preferences to idle
+    t =    22.47s     Find the "REDUCE_MOTION_AUTOPLAY_VIDEO_PREVIEWS" Switch
+    t =    22.50s     Check for interrupting elements affecting "REDUCE_MOTION_AUTOPLAY_VIDEO_PREVIEWS" Switch
+    t =    22.53s     Synthesize event
+    t =    22.53s         Find the "REDUCE_MOTION_AUTOPLAY_VIDEO_PREVIEWS" Switch
+    t =    22.56s         Find the "REDUCE_MOTION_AUTOPLAY_VIDEO_PREVIEWS" Switch
+    t =    22.59s         Find the "REDUCE_MOTION_AUTOPLAY_VIDEO_PREVIEWS" Switch
+    t =    22.91s     Wait for com.apple.Preferences to idle
+    t =    25.24s Find the "REDUCE_MOTION_AUTOPLAY_VIDEO_PREVIEWS" Switch
+SETTINGS switch is 0
+    t =    25.27s Find the "REDUCE_MOTION_AUTOPLAY_VIDEO_PREVIEWS" Switch
+    t =    25.30s Open com.apple.mobilesafari
+    t =    25.30s     Activate com.apple.mobilesafari
+    t =    30.49s         Wait for com.apple.mobilesafari to idle
+    t =    32.60s Tear Down
+Test Case '-[Taps.Power testNoPreviews]' passed (32.903 seconds).
+Test Case '-[Taps.Power testTap]' started.
+    t =     0.00s Start Test at 2027-01-02 12:55:17.734
+    t =     0.04s Set Up
+    t =     0.04s Open com.apple.mobilesafari
+    t =     0.04s     Activate com.apple.mobilesafari
+    t =     0.10s         Wait for com.apple.mobilesafari to idle
+    t =     3.13s Tap Application 'com.apple.mobilesafari'[0.50, 0.50]
+    t =     3.13s     Wait for com.apple.mobilesafari to idle
+    t =     3.13s     Find the Application 'com.apple.mobilesafari'
+    t =     3.49s     Check for interrupting elements affecting "Safari" Application
+    t =     3.64s     Synthesize event
+    t =     3.67s         Find the Application 'com.apple.mobilesafari'
+    t =     3.80s         Find the Application 'com.apple.mobilesafari'
+    t =     3.92s         Find the Application 'com.apple.mobilesafari'
+    t =     4.32s     Wait for com.apple.mobilesafari to idle
+    t =     5.34s Tear Down
+Test Case '-[Taps.Power testTap]' passed (5.389 seconds).
+Test Suite 'Power' passed at 2027-01-02 12:55:23.122.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 38.291 (38.300) seconds
+Test Suite 'Taps' started at 2027-01-02 12:55:23.128.
+Test Case '-[Taps.Taps testInstall]' started.
+    t =     0.00s Start Test at 2027-01-02 12:55:23.129
+    t =     0.04s Set Up
+    t =     0.04s Opening default application for URL https://localhost:8443/h/ocr/#go
+    t =     0.16s     Wait for com.apple.mobilesafari to idle
+    t =     6.69s Checking existence of `"Open" Button`
+    t =     6.88s Checking existence of `"Open" Button`
+    t =     7.09s Checking existence of `"Open" Button`
+2027-01-02 12:55:30.460038+0000 Taps-Runner[33222:93488] [connection] nw_socket_handle_socket_event [C1.1.1.1:3] Socket SO_ERROR [61: Connection refused]
+2027-01-02 12:55:30.469883+0000 Taps-Runner[33222:93488] [connection] nw_endpoint_flow_failed_with_error [C1.1.1.1 ::1.8443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2027-01-02 12:55:30.470516+0000 Taps-Runner[33222:93488] [connection] nw_endpoint_flow_failed_with_error [C1.1.1.1 ::1.8443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+    t =    12.25s Requesting snapshot of accessibility hierarchy for app with pid 4100
+    t =    12.73s Requesting snapshot of accessibility hierarchy for app with pid 4100
+    t =    12.82s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =    15.38s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =    15.60s Checking existence of `Any (First Match)`
+    t =    15.67s Checking existence of `Any (First Match)`
+    t =    15.71s Tap Any (First Match)
+    t =    15.71s     Wait for com.apple.mobilesafari to idle
+    t =    15.72s     Find the Any (First Match)
+    t =    15.77s     Check for interrupting elements affecting "Cancel" Button
+    t =    15.88s     Synthesize event
+    t =    16.39s     Wait for com.apple.mobilesafari to idle
+    t =    17.73s Opening default application for URL https://localhost:8443/h/ocr/#install
+    t =    17.81s     Wait for com.apple.mobilesafari to idle
+    t =    21.21s Waiting 60.0s for Any (First Match) to exist
+    t =    22.25s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    22.25s         Checking existence of `Any (First Match)`
+    t =    22.33s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =    23.90s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =    27.88s Tap Any (First Match)
+    t =    27.88s     Wait for com.apple.mobilesafari to idle
+    t =    27.89s     Find the Any (First Match)
+    t =    28.00s     Check for interrupting elements affecting "Install everything" Link
+    t =    28.13s     Synthesize event
+    t =    28.57s     Wait for com.apple.mobilesafari to idle
+    t =    31.07s Checking existence of `"Open" Button`
+    t =    31.16s Checking existence of `"Open" Button`
+    t =    31.21s Checking existence of `"Open" Button`
+    t =    31.32s Tap "Open" Button
+    t =    31.32s     Wait for com.apple.mobilesafari to idle
+    t =    31.32s     Find the "Open" Button
+    t =    31.44s     Check for interrupting elements affecting "Open" Button
+    t =    31.52s     Synthesize event
+    t =    32.06s     Wait for com.apple.mobilesafari to idle
+    t =    32.53s Waiting 20.0s for "line" StaticText to exist
+    t =    33.54s     Checking `Expect predicate `existsNoRetry == 1` for object "line" StaticText`
+    t =    33.54s         Checking existence of `"line" StaticText`
+    t =    36.57s Find the "line" StaticText
+    t =    36.58s Find the "line" StaticText
+    t =    59.91s Waiting 40.0s for Any (First Match) to exist
+    t =    60.92s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    60.92s         Checking existence of `Any (First Match)`
+    t =    61.07s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =    64.27s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   105.68s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   109.19s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   109.45s Checking existence of `Any (First Match)`
+    t =   109.58s Checking existence of `Any (First Match)`
+    t =   109.61s Find the Any (First Match)
+    t =   109.64s Find the "MoreMenuButton" Button
+    t =   109.69s Find the "MoreMenuButton" Button
+    t =   109.98s Tap "MoreMenuButton" Button
+    t =   109.98s     Wait for com.apple.mobilesafari to idle
+    t =   109.99s     Find the "MoreMenuButton" Button
+    t =   110.03s     Check for interrupting elements affecting "MoreMenuButton" Button
+    t =   110.20s     Synthesize event
+    t =   110.57s     Wait for com.apple.mobilesafari to idle
+    t =   114.87s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   119.99s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   198.74s Find the "MoreMenuButton" Button
+    t =   198.86s Checking existence of `Any (First Match)`
+    t =   198.89s Find the Any (First Match)
+    t =   198.93s Find the "ShareButton" Button
+    t =   198.98s Find the "ShareButton" Button
+    t =   199.21s Tap "ShareButton" Button
+    t =   199.21s     Wait for com.apple.mobilesafari to idle
+    t =   199.22s     Find the "ShareButton" Button
+    t =   199.24s     Check for interrupting elements affecting "ShareButton" Button
+    t =   199.42s     Synthesize event
+    t =   200.01s     Wait for com.apple.mobilesafari to idle
+    t =   204.95s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   211.03s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   282.80s Checking existence of `Any (First Match)`
+    t =   283.14s Press Application 'com.apple.mobilesafari'[0.50, 0.80] for 0.1 seconds, then drag to Application 'com.apple.mobilesafari'[0.50, 0.35] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   283.14s     Wait for com.apple.mobilesafari to idle
+    t =   283.14s     Find the Application 'com.apple.mobilesafari'
+    t =   283.34s     Check for interrupting elements affecting "Safari" Application
+    t =   283.52s     Synthesize event
+    t =   283.56s         Find the Application 'com.apple.mobilesafari'
+    t =   283.76s         Find the Application 'com.apple.mobilesafari'
+    t =   283.91s         Find the Application 'com.apple.mobilesafari'
+    t =   284.06s         Find the Application 'com.apple.mobilesafari'
+    t =   284.20s         Find the Application 'com.apple.mobilesafari'
+    t =   285.60s     Wait for com.apple.mobilesafari to idle
+    t =   286.67s Checking existence of `Any (First Match)`
+    t =   287.01s Find the Any (First Match)
+    t =   287.37s Checking existence of `"actionGroupCell" Cell`
+    t =   287.72s Find the "actionGroupCell" Cell
+    t =   288.07s Checking existence of `"actionGroupCell" Cell`
+    t =   288.42s Find the "actionGroupCell" Cell
+    t =   288.93s Checking existence of `"actionGroupCell" Cell`
+    t =   289.19s Find the "actionGroupCell" Cell
+    t =   289.49s Checking existence of `"actionGroupCell" Cell`
+    t =   289.77s Find the "actionGroupCell" Cell
+    t =   290.12s Checking existence of `"actionGroupCell" Cell`
+    t =   290.48s Find the "actionGroupCell" Cell
+    t =   290.82s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   296.24s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   371.27s Checking existence of `"actionGroupCell" Cell`
+    t =   371.63s Tap "actionGroupCell" Cell
+    t =   371.63s     Wait for com.apple.mobilesafari to idle
+    t =   371.64s     Find the "actionGroupCell" Cell
+    t =   371.99s     Check for interrupting elements affecting "actionGroupCell" Cell
+    t =   372.60s     Synthesize event
+    t =   373.41s     Wait for com.apple.mobilesafari to idle
+    t =   376.81s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   392.34s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   476.76s Get all elements bound by index for: Elements matching predicate 'label ==[c] "Add"'
+    t =   477.26s Find the Any (Element at index 0)
+    t =   477.82s Find the Any (Element at index 1)
+    t =   478.26s Find the "AddToHomeScreenAddButton" Button
+    t =   478.67s Find the "AddToHomeScreenAddButton" Button
+    t =   479.06s Find the "AddToHomeScreenAddButton" Button
+    t =   479.86s Find the "AddToHomeScreenAddButton" Button
+    t =   480.28s Find the "AddToHomeScreenAddButton" Button
+    t =   480.69s Tap "AddToHomeScreenAddButton" Button
+    t =   480.69s     Wait for com.apple.mobilesafari to idle
+    t =   480.70s     Find the "AddToHomeScreenAddButton" Button
+    t =   481.12s     Check for interrupting elements affecting "AddToHomeScreenAddButton" Button
+    t =   481.51s     Synthesize event
+    t =   482.16s     Wait for com.apple.mobilesafari to idle
+    t =   493.95s Pressing Home button
+    t =   496.47s Waiting 20.0s for "OCR Plus" Icon to exist
+    t =   497.49s     Checking `Expect predicate `existsNoRetry == 1` for object "OCR Plus" Icon`
+    t =   497.49s         Checking existence of `"OCR Plus" Icon`
+    t =   497.88s Requesting snapshot of accessibility hierarchy for app with pid 4100
+    t =   499.20s Requesting snapshot of accessibility hierarchy for app with pid 4100
+    t =   499.41s Checking existence of `"OCR Plus" Icon`
+    t =   499.59s Find the "OCR Plus" Icon
+    t =   499.72s Swipe left Application 'com.apple.springboard'
+    t =   499.72s     Wait for com.apple.springboard to idle
+    t =   499.73s     Find the Application 'com.apple.springboard'
+    t =   499.81s     Check for interrupting elements affecting " " Application
+    t =   499.90s     Synthesize event
+    t =   500.34s     Wait for com.apple.springboard to idle
+    t =   503.65s Tap "OCR Plus" Icon
+    t =   503.65s     Wait for com.apple.springboard to idle
+    t =   503.65s     Find the "OCR Plus" Icon
+    t =   503.76s     Check for interrupting elements affecting "OCR Plus" Icon
+    t =   503.89s     Synthesize event
+    t =   504.56s     Wait for com.apple.springboard to idle
+    t =   560.21s Waiting 10.0s for Any (First Match) to exist
+    t =   561.24s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   561.24s         Checking existence of `Any (First Match)`
+    t =   562.16s Tap Any (First Match)
+    t =   562.16s     Wait for com.apple.webapp to idle
+    t =   562.17s     Find the Any (First Match)
+    t =   562.26s     Check for interrupting elements affecting "Install everything" Link
+    t =   562.49s     Synthesize event
+    t =   562.90s     Wait for com.apple.webapp to idle
+    t =   566.73s Checking existence of `"Open" Button`
+    t =   566.84s Checking existence of `"Open" Button`
+    t =   567.22s Checking existence of `"Open" Button`
+    t =   567.26s Checking existence of `"Open" Button`
+    t =   567.61s Checking existence of `"Open" Button`
+    t =   567.66s Checking existence of `"Open" Button`
+    t =   568.02s Checking existence of `"Open" Button`
+    t =   568.11s Checking existence of `"Open" Button`
+    t =   568.45s Checking existence of `"Open" Button`
+    t =   568.52s Checking existence of `"Open" Button`
+    t =   568.89s Checking existence of `"Open" Button`
+    t =   568.92s Checking existence of `"Open" Button`
+    t =   569.26s Checking existence of `"Open" Button`
+    t =   569.30s Checking existence of `"Open" Button`
+    t =   569.64s Checking existence of `"Open" Button`
+    t =   569.68s Checking existence of `"Open" Button`
+    t =   570.03s Waiting 15.0s for "line" StaticText to exist
+    t =   571.07s     Checking `Expect predicate `existsNoRetry == 1` for object "line" StaticText`
+    t =   571.08s         Checking existence of `"line" StaticText`
+    t =   576.12s Find the "line" StaticText
+    t =   576.15s Checking existence of `"line" StaticText`
+    t =   576.16s Find the "line" StaticText
+    t =   578.05s Opening default application for URL https://localhost:8443/h/ocr/__share.html
+    t =   578.49s     Wait for com.apple.mobilesafari to idle
+    t =   578.49s     Wait for test.ocrplus.ashell to idle
+    t =   578.52s Waiting 20.0s for "Share this page" Button to exist
+    t =   579.59s     Checking `Expect predicate `existsNoRetry == 1` for object "Share this page" Button`
+    t =   579.59s         Checking existence of `"Share this page" Button`
+    t =   581.09s Ignoring failure to get hierarchy for remote element in process 36034 (Error getting main window kAXErrorServerNotFound)
+    t =   581.09s         Capturing element debug description
+    t =   581.59s     Checking `Expect predicate `existsNoRetry == 1` for object "Share this page" Button`
+    t =   581.59s         Checking existence of `"Share this page" Button`
+    t =   581.71s         Capturing element debug description
+    t =   582.55s     Checking `Expect predicate `existsNoRetry == 1` for object "Share this page" Button`
+    t =   582.55s         Checking existence of `"Share this page" Button`
+    t =   582.81s Tap "Share this page" Button
+    t =   582.81s     Wait for com.apple.mobilesafari to idle
+    t =   582.82s     Find the "Share this page" Button
+    t =   582.85s     Check for interrupting elements affecting "Share this page" Button
+    t =   582.99s     Synthesize event
+    t =   583.46s     Wait for com.apple.mobilesafari to idle
+    t =   588.15s Press Application 'com.apple.mobilesafari'[0.50, 0.85] for 0.1 seconds, then drag to Application 'com.apple.mobilesafari'[0.50, 0.30] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   588.15s     Wait for com.apple.mobilesafari to idle
+    t =   588.15s     Find the Application 'com.apple.mobilesafari'
+    t =   588.22s     Check for interrupting elements affecting "Safari" Application
+    t =   588.27s     Synthesize event
+    t =   588.27s         Find the Application 'com.apple.mobilesafari'
+    t =   588.32s         Find the Application 'com.apple.mobilesafari'
+    t =   588.36s         Find the Application 'com.apple.mobilesafari'
+    t =   588.42s         Find the Application 'com.apple.mobilesafari'
+    t =   588.48s         Find the Application 'com.apple.mobilesafari'
+    t =   589.80s     Wait for com.apple.mobilesafari to idle
+    t =   590.41s Press Application 'com.apple.mobilesafari'[0.50, 0.85] for 0.1 seconds, then drag to Application 'com.apple.mobilesafari'[0.50, 0.30] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   590.41s     Wait for com.apple.mobilesafari to idle
+    t =   590.42s     Find the Application 'com.apple.mobilesafari'
+    t =   590.48s     Check for interrupting elements affecting "Safari" Application
+    t =   590.54s     Synthesize event
+    t =   590.55s         Find the Application 'com.apple.mobilesafari'
+    t =   590.60s         Find the Application 'com.apple.mobilesafari'
+    t =   590.67s         Find the Application 'com.apple.mobilesafari'
+    t =   590.73s         Find the Application 'com.apple.mobilesafari'
+    t =   590.78s         Find the Application 'com.apple.mobilesafari'
+    t =   592.11s     Wait for com.apple.mobilesafari to idle
+    t =   592.72s Press Application 'com.apple.mobilesafari'[0.50, 0.85] for 0.1 seconds, then drag to Application 'com.apple.mobilesafari'[0.50, 0.30] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   592.72s     Wait for com.apple.mobilesafari to idle
+    t =   592.73s     Find the Application 'com.apple.mobilesafari'
+    t =   592.80s     Check for interrupting elements affecting "Safari" Application
+    t =   592.87s     Synthesize event
+    t =   592.88s         Find the Application 'com.apple.mobilesafari'
+    t =   592.94s         Find the Application 'com.apple.mobilesafari'
+    t =   593.01s         Find the Application 'com.apple.mobilesafari'
+    t =   593.09s         Find the Application 'com.apple.mobilesafari'
+    t =   593.15s         Find the Application 'com.apple.mobilesafari'
+    t =   594.49s     Wait for com.apple.mobilesafari to idle
+    t =   595.10s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   595.80s Requesting snapshot of accessibility hierarchy for app with pid 26689
+    t =   619.08s Tear Down
+Test Case '-[Taps.Taps testInstall]' passed (631.186 seconds).
+Test Suite 'Taps' passed at 2027-01-02 13:05:54.316.
+	 Executed 1 test, with 0 failures (0 unexpected) in 631.186 (631.188) seconds
+Test Suite 'Taps.xctest' passed at 2027-01-02 13:05:54.321.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 669.477 (669.499) seconds
+Test Suite 'All tests' passed at 2027-01-02 13:05:54.321.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 669.477 (669.501) seconds
+2027-01-02 13:06:02.668 xcodebuild[32602:90057] [MT] IDETestOperationsObserverDebug: 696.735 elapsed -- Testing started completed.
+2027-01-02 13:06:02.674 xcodebuild[32602:90057] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2027-01-02 13:06:02.675 xcodebuild[32602:90057] [MT] IDETestOperationsObserverDebug: 696.735 sec, +696.735 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/h/h/taps/dd/Logs/Test/Test-Taps-2027.01.02_12-54-25-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
