@@ -1,0 +1,48 @@
+{
+ "name": "OCR Plus",
+ "short_name": "OCR Plus",
+ "id": "./",
+ "start_url": "./#today/ready",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#dfe8e2",
+ "theme_color": "#dfe8e2",
+ "lang": "en",
+ "categories": [
+  "utilities",
+  "productivity"
+ ],
+ "description": "Reads chat screenshots, recordings and message downloads on your phone and shows who is waiting on a reply.",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "Who is waiting",
+   "url": "./#today"
+  },
+  {
+   "name": "Paste a screenshot",
+   "url": "./#paste"
+  },
+  {
+   "name": "Search",
+   "url": "./#search"
+  },
+  {
+   "name": "Plans",
+   "url": "./#plans"
+  }
+ ]
+}

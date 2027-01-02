@@ -1,0 +1,53 @@
+name: OCR Plus on an iPhone
+on:
+  push:
+    branches: [ocr-shortcut]
+permissions:
+  contents: write
+concurrency: { group: iphone, cancel-in-progress: true }
+jobs:
+  phone:
+    if: "!contains(github.event.head_commit.message, '[real only]') && !contains(github.event.head_commit.message, '[diag')"
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - { id: a, parts: "taps" }
+          - { id: b, parts: "videos new both place voice check pictures papers pages screens offline lock" }
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: The site, big parts from the live page
+        run: |
+          mkdir -p site && cp -R small/. site/
+          while read f; do mkdir -p "site/$(dirname "$f")"; curl -fsSL "https://ryanhebert0511.github.io/h/ocr/$f" -o "site/$f"; done < big.txt
+          while read f; do mkdir -p "site/$(dirname "$f")"; curl -fsSL "https://huggingface.co/onnx-community/whisper-tiny.en/resolve/794207fec2761281fe63a23a94b7e9f53a4efbc1/${f#voice/model/}" -o "site/$f"; done < model.txt
+          (cd site && shasum -a 256 -c ../sums.txt | grep -v ': OK' || echo "every big part is the one that was built")
+      - name: The newest simulated iPhone Apple gives out
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.3.app && xcodebuild -version
+          sudo xcodebuild -runFirstLaunch 2>&1 | tail -2
+          time xcodebuild -downloadPlatform iOS 2>&1 | tail -3
+          xcrun simctl list runtimes | tail -12
+          xcrun simctl list devices "iOS 27.3" available | grep -q "iPhone 18 Pro (" || xcrun simctl create "iPhone 18 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-3
+      - name: Drive it
+        env: { WANT_OS: "27.3", PARTS: "${{ matrix.parts }}", SETTLE: "600" }
+        run: python3 -u drive.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-${{ matrix.id }}", path: out }
+  keep:
+    needs: phone
+    if: "always() && !contains(github.event.head_commit.message, '[real only]') && !contains(github.event.head_commit.message, '[diag')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: got }
+      - run: |
+          git checkout --orphan ocr-shortcut-out && git rm -rfq --cached . && git add -f got
+          git -c user.name=ryanhebert0511 -c user.email=noreply@anthropic.com commit -qm "iPhone test result for ${GITHUB_SHA}" && git push -f origin HEAD:ocr-shortcut-out

@@ -1,0 +1,39 @@
+name: Taps
+options:
+  bundleIdPrefix: test.ocrplus
+  deploymentTarget: { iOS: "17.0" }
+settings:
+  base:
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    SWIFT_VERSION: "5.0"
+targets:
+  StandIn:
+    type: application
+    platform: iOS
+    sources: [StandIn]
+    info:
+      path: StandIn/Info.plist
+      properties:
+        CFBundleDisplayName: a-Shell
+        UILaunchScreen: {}
+        CFBundleURLTypes:
+          - CFBundleURLName: ashell
+            CFBundleURLSchemes: [ashell]
+    settings:
+      base: { PRODUCT_BUNDLE_IDENTIFIER: test.ocrplus.ashell }
+  Taps:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Taps]
+    dependencies:
+      - target: StandIn
+    settings:
+      base: { GENERATE_INFOPLIST_FILE: "YES", TEST_TARGET_NAME: StandIn, PRODUCT_BUNDLE_IDENTIFIER: test.ocrplus.taps }
+schemes:
+  Taps:
+    build:
+      targets: { StandIn: all, Taps: [test] }
+    test:
+      targets: [Taps]

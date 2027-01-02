@@ -1,0 +1,7 @@
+voice/model/config.json
+voice/model/generation_config.json
+voice/model/onnx/decoder_model_merged_quantized.onnx
+voice/model/onnx/encoder_model_quantized.onnx
+voice/model/preprocessor_config.json
+voice/model/tokenizer.json
+voice/model/tokenizer_config.json

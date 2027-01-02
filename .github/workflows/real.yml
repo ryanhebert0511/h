@@ -1,0 +1,84 @@
+name: The install in the real a-Shell
+on:
+  push:
+    branches: [ocr-shortcut]
+permissions:
+  contents: read
+  actions: read
+concurrency: { group: iphone-real, cancel-in-progress: true }
+jobs:
+  real:
+    if: contains(github.event.head_commit.message, '[real')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: a-Shell-mini, on: xcode-27, want: "27.3" }
+          - { app: a-Shell, on: xcode-27, want: "27.2" }
+          - { app: a-Shell-mini, on: macos-26, want: "26.5" }
+          - { app: a-Shell, on: macos-26, want: "26.5" }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: The site, big parts from the live page
+        run: |
+          mkdir -p site && cp -R small/. site/
+          while read f; do mkdir -p "site/$(dirname "$f")"; curl -fsSL "https://ryanhebert0511.github.io/h/ocr/$f" -o "site/$f"; done < big.txt
+          while read f; do mkdir -p "site/$(dirname "$f")"; curl -fsSL "https://huggingface.co/onnx-community/whisper-tiny.en/resolve/794207fec2761281fe63a23a94b7e9f53a4efbc1/${f#voice/model/}" -o "site/$f"; done < model.txt
+          (cd site && shasum -a 256 -c ../sums.txt | grep -v ': OK' || echo "every big part is the one that was built")
+      - name: The newest simulated iPhone Apple gives out
+        if: matrix.want == '27.3'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.3.app && xcodebuild -version
+          sudo xcodebuild -runFirstLaunch 2>&1 | tail -2
+          time xcodebuild -downloadPlatform iOS 2>&1 | tail -3
+          xcrun simctl list runtimes | tail -12
+          xcrun simctl list devices "iOS 27.3" available | head -8
+          xcrun simctl list devices "iOS 27.3" available | grep -q "iPhone 18 Pro (" || xcrun simctl create "iPhone 18 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-3
+      - name: Install it in the real a-Shell
+        env: { APP: "${{ matrix.app }}", WANT_OS: "${{ matrix.want }}", GH_TOKEN: "${{ github.token }}" }
+        run: python3 -u real/real.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "real-${{ matrix.app }}-${{ matrix.on }}", path: out }
+  diag:
+    if: contains(github.event.head_commit.message, '[diag')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: a-Shell-mini, on: xcode-27, want: "27.2" }
+          - { app: a-Shell, on: xcode-27, want: "27.2" }
+          - { app: a-Shell-mini, on: macos-26, want: "26.5" }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: The site, big parts from the live page
+        run: |
+          mkdir -p site && cp -R small/. site/
+          while read f; do mkdir -p "site/$(dirname "$f")"; curl -fsSL "https://ryanhebert0511.github.io/h/ocr/$f" -o "site/$f"; done < big.txt
+          while read f; do mkdir -p "site/$(dirname "$f")"; curl -fsSL "https://huggingface.co/onnx-community/whisper-tiny.en/resolve/794207fec2761281fe63a23a94b7e9f53a4efbc1/${f#voice/model/}" -o "site/$f"; done < model.txt
+          (cd site && shasum -a 256 -c ../sums.txt | grep -v ': OK' || echo "every big part is the one that was built")
+      - name: The newest simulated iPhone Apple gives out
+        if: matrix.want == '27.3'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.3.app && xcodebuild -version
+          sudo xcodebuild -runFirstLaunch 2>&1 | tail -2
+          time xcodebuild -downloadPlatform iOS 2>&1 | tail -3
+          xcrun simctl list runtimes | tail -12
+          xcrun simctl list devices "iOS 27.3" available | head -8
+          xcrun simctl list devices "iOS 27.3" available | grep -q "iPhone 18 Pro (" || xcrun simctl create "iPhone 18 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-3
+      - name: Install it in the real a-Shell
+        env: { APP: "${{ matrix.app }}", WANT_OS: "${{ matrix.want }}", GH_TOKEN: "${{ github.token }}", ONLY: "again doctor photos diag clip film cut" }
+        run: python3 -u real/real.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "diag-${{ matrix.app }}-${{ matrix.on }}", path: out }
