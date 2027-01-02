@@ -13,9 +13,14 @@ def begin():
     job.update(screens=[], odd=[], errors=[], skipped=[], print=None, gen=None, name="", pics=[], videos=[], mark=(0, 0, 0), small=None, reader=None)
 
 
-def taken():
-    """What the file just read gave, as JSON to keep. A later visit hands it back with keep()."""
+def taken(label=""):
+    """What the file just read gave, as JSON to keep, under the name it goes by here. A later visit hands it back with keep()."""
     d = {k: job[k] for k in ("screens", "odd", "errors", "skipped", "videos")}
+    if label:
+        for s in d["screens"] + d["videos"]:
+            s["file"] = label
+            for m in (s.get("messages") or []) + (s.get("rows") or []):
+                m["file"] = label
     if job["print"] and job["screens"]:
         d["print"] = [round(x, 1) for x in job["print"]]
     begin()
@@ -24,9 +29,12 @@ def taken():
 
 def keep(rid, text):
     lib[rid] = text
-    p = json.loads(text).get("print") if '"print"' in text else None
-    if p:
-        prints[rid] = p
+    try:
+        p = json.loads(text).get("print") if '"print"' in text else None
+        if isinstance(p, list) and all(isinstance(x, (int, float)) for x in p):
+            prints[rid] = p
+    except (ValueError, AttributeError):         # damaged: finish() leaves it out and says so
+        pass
 
 
 def drop(rid):
@@ -35,9 +43,61 @@ def drop(rid):
 
 
 def clear():
+    """Nothing kept any more. The file being read, if any, is not touched."""
     lib.clear()
     prints.clear()
-    begin()
+
+
+def _same(m):
+    return (m.get("side"), m.get("ts") or "", " ".join(str(m.get("text") or "").split()))
+
+
+def _who(s):
+    return (_low(s.get("app")), s.get("key") or _low(s.get("name")), bool(s.get("group")))
+
+
+def against(now):
+    """The log or download just read, beside the ones kept before -> which one already holds all of it ("have"), or which ones it holds itself ("over").
+    A newer copy takes the place of an older one, and brings along the older messages that only the older copy still had."""
+    new = [s for s in job["screens"] if s.get("imported")]
+    if not new or len(new) != len(job["screens"]):
+        return "{}"
+    since = (datetime.datetime.fromisoformat(now) - datetime.timedelta(days=o.KEEP_DAYS)).isoformat(timespec="minutes")
+    mine = {}
+    for s in new:
+        mine.setdefault(_who(s), set()).update(_same(m) for m in s["messages"])
+    count, over = sum(len(v) for v in mine.values()), []
+    for rid in sorted(lib):
+        if '"imported": true' not in lib[rid]:
+            continue
+        try:
+            old = [s for s in json.loads(lib[rid])["screens"] if s.get("imported")]
+            theirs = {}
+            for s in old:
+                theirs.setdefault(_who(s), set()).update(_same(m) for m in s["messages"])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if not theirs or not set(theirs) & set(mine):
+            continue
+        if all(v <= theirs.get(k, set()) for k, v in mine.items()):
+            if count < sum(len(v) for v in theirs.values()) or set(mine) == set(theirs):
+                return json.dumps({"have": rid})
+        if all(m in mine.get(k, ()) or m[1] and m[1] < since for k, v in theirs.items() for m in v):       # only messages too old for a new download are missing
+            over.append(rid)
+            for s in old:
+                extra = [m for m in s["messages"] if _same(m) not in mine.get(_who(s), ())]
+                if not extra:
+                    continue
+                home = next((x for x in new if _who(x) == _who(s)), None)
+                if home is None:
+                    home = dict(s, messages=[])
+                    new.append(home)
+                    job["screens"].append(home)
+                home["messages"] = sorted(extra + home["messages"], key=lambda m: m.get("ts") or "")
+                for n, m in enumerate(home["messages"]):
+                    m["index"] = n
+                mine.setdefault(_who(s), set()).update(_same(m) for m in extra)
+    return json.dumps({"over": over})
 
 
 def _opts(name, head, modified):
@@ -134,8 +194,8 @@ def _done_as(name, s):
     _done(s)
 
 
-def fail(name, why):
-    job["errors"].append((name, why))
+def note(name, why):
+    job["odd"].append({"file": name, "why": why})
 
 
 def video():
@@ -150,11 +210,13 @@ def plan(grey, w, h):
     return json.dumps(o.plan_frames([b[i:i + n] for i in range(0, len(b) - n + 1, n)], w, h))
 
 
-def chats():
+def chats(peek=0):
     """Did the last video turn out to be a chat or an inbox? If not, what was said about it is dropped: its words are read instead."""
     a, b, c = job["mark"]
     if len(job["screens"]) > a:
         return "yes"
+    if peek:
+        return ""
     del job["odd"][b:], job["errors"][c:]
     return ""
 
@@ -301,23 +363,61 @@ def _people(res, aliases):
     return out
 
 
+def _parts(text):
+    """One kept file, opened. Raises when what was kept of it is damaged."""
+    d = json.loads(text)
+    screens, videos = d["screens"], d.get("videos") or []
+    for s in screens:
+        if s["type"] not in ("chat", "inbox"):
+            raise ValueError("an unknown kind of screen")
+        k = "messages" if s["type"] == "chat" else "rows"
+        s[k] = s.get(k) or []
+        if not all(isinstance(m, dict) for m in s[k]):
+            raise ValueError("a line that is not one")
+    if not all(isinstance(v, dict) and isinstance(v.get("lines"), list) for v in videos):
+        raise ValueError("a video without its words")
+    return screens, videos, d.get("odd") or [], [tuple(e) for e in d.get("errors") or []], d.get("skipped") or []
+
+
 def finish(settings):
-    """Every file kept -> JSON for the page."""
-    c = json.loads(settings)
+    """Every file kept -> JSON for the page. A damaged file is left out and named in "bad", so one of them never hides the rest."""
+    c, bad = json.loads(settings), []
+    good = []
+    for rid in sorted(lib):                     # the same order on every visit, however the files came in
+        try:
+            _parts(lib[rid])
+            good.append(rid)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            bad.append(rid)
+    try:
+        out = _finish(c, good)
+    except Exception:
+        worse = []
+        for rid in good:
+            try:
+                _finish(c, [rid])
+            except Exception:
+                worse.append(rid)
+        if not worse:                           # none of them is to blame alone
+            raise
+        bad += worse
+        out = _finish(c, [r for r in good if r not in worse])
+    return json.dumps(dict(out, bad=bad))
+
+
+def _finish(c, ids):
     now = datetime.datetime.fromisoformat(c["now"])
     number, aliases = c.get("my_number", ""), {k: v for k, v in (c.get("aliases") or {}).items() if isinstance(v, list)}
     opts = o.default_opts(my_number=number, ignore=c.get("ignore", []), my_names=c.get("my_names", []), usernames=c.get("usernames") or {})
     screens, videos, odd, errors, skipped, src = [], [], [], [], [], []
-    for rid, text in lib.items():
-        d = json.loads(text)
-        for s in d["screens"]:
-            s["messages" if s["type"] == "chat" else "rows"] = s.get("messages" if s["type"] == "chat" else "rows") or []
-        screens += d["screens"]
-        videos += d["videos"]
-        src += [rid] * len(d["videos"])
-        odd += d["odd"]
-        errors += [tuple(e) for e in d["errors"]]
-        skipped += d["skipped"]
+    for rid in ids:
+        a, v, x, e, k = _parts(lib[rid])
+        screens += a
+        videos += v
+        src += [rid] * len(v)
+        odd += x
+        errors += e
+        skipped += k
     last = ""
     for s in screens:                       # an older screenshot added later still goes before the newer ones
         last = s["_at"] = s.get("shot") or last
@@ -337,9 +437,9 @@ def finish(settings):
     left = [i for i in res["waiting"] if "%s|%s" % (i["pk"], i["last"]) not in gone]
     late = o.due([dict(i, nudged=0) for i in left], int(c.get("remind") or 3))
     out = dict(res, waiting=left)
-    return json.dumps({"result": o.slim(res), "people": people, "report": o.report(out, errors), "waiting": "\n".join(o.waiting_lines(left)), "vcf": o.vcard(res), "ics": o.calendar(res),
+    return {"result": o.slim(res), "people": people, "report": o.report(out, errors), "waiting": "\n".join(o.waiting_lines(left)), "vcf": o.vcard(res), "ics": o.calendar(res),
                        "csv": o.to_csv(out), "timeline": "\n".join(o.timeline_lines(res, aliases)).strip(), "late": len(late), "reminder": o.reminder_ics(late, now),
-                       "clips": [{"from": rid, "words": o.video_words(v), "srt": o.video_srt(v), "clocks": [o.clock(x["t"]) for x in v["lines"]]} for v, rid in zip(videos, src)]})
+                       "clips": [{"from": rid, "words": o.video_words(v), "srt": o.video_srt(v), "clocks": [o.clock(x["t"]) for x in v["lines"]]} for v, rid in zip(videos, src)]}
 
 
 # ---------------------------------------------------------------- the small tools
@@ -395,16 +495,6 @@ def word_file(path):
     x = re.sub(r"</w:tc>(?=\s*<w:tc)|<w:tab ?/>", "<w:t>\t</w:t>", re.sub(r"<w:(?:br|cr)[^>]*/>", "<w:t>\n</w:t>", x))
     rows = ["".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)</w:t>", p)) for p in re.split(r"</w:p>(?!<w:t>\t)", x)]
     return json.dumps([unescape(y).rstrip() for p in rows for y in p.split("\n") if y.strip()])
-
-
-def fingerprint(path):
-    """SHA-256 of a big file, a piece at a time."""
-    import hashlib
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for part in iter(lambda: f.read(1 << 20), b""):
-            h.update(part)
-    return h.hexdigest()
 
 
 def self_check():

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' data: blob: https://huggingface.co https://*.hf.co; img-src 'self' blob: data:; media-src blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' data: blob:; img-src 'self' blob: data:; media-src blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <title>OCR Plus</title>
 <meta name="description" content="Reads chat screenshots, screen recordings and message downloads on your phone and shows who is waiting on a reply.">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -20,6 +20,7 @@
 <a class="skip" href="#main">Skip to the page</a>
 <nav id="nav" aria-label="Sections"></nav>
 <div id="stage">
+  <div id="setup" hidden></div>
   <div id="work" hidden role="status"><progress id="bar"></progress><span id="line"></span><button id="enough" type="button" hidden>Stop</button></div>
   <aside id="demo" hidden aria-label="Tour"><span>These people are made up</span> <button id="demoout" type="button">Clear them</button></aside>
   <p id="trouble" hidden role="alert"></p>
@@ -34,6 +35,7 @@
   <input type="file" id="picture" tabindex="-1" accept="image/*">
   <input type="file" id="pages" tabindex="-1" accept="image/*" multiple>
   <input type="file" id="backup" tabindex="-1" accept=".json,application/json">
+  <input type="file" id="any" tabindex="-1">
 </div>
 <script src="lib/tesseract.min.js" defer></script>
 <script type="module" src="app/main.js?v=@@BUILD@@"></script>
